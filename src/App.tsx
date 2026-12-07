@@ -1,5 +1,5 @@
 import { Route, Routes } from 'react-router-dom'
-import Landing from './screens/Landing'
+import Landing from './screens/landing/Landing'
 import AuthCallback from './screens/AuthCallback'
 import Lobby from './screens/Lobby'
 import WaitingRoom from './screens/WaitingRoom'

@@ -1,0 +1,53 @@
+import { CharQuest } from './CharQuest'
+
+export function Hero() {
+  return (
+    <section id="play" className="lz-hero">
+      <div className="lz-hero-bgword" aria-hidden="true">
+        妙语连珠
+      </div>
+
+      <div className="lz-hero-grid">
+        <div className="rise">
+          <p className="lz-kicker mono">CHINESE, BUT A GAME</p>
+          <h1 className="lz-h1">
+            <span className="txt-outline">10 minutes</span> a day
+            <br />
+            plays into <span className="lz-pink">real Chinese</span>
+          </h1>
+          <p className="lz-lede">
+            Characters, pinyin, dictation, idioms — daily Chinese practice your
+            kid will actually beg for. Play right here, no sign-up.
+          </p>
+          <div className="lz-hero-ctas">
+            <a href="#games" className="push-btn push-btn--lg">
+              Explore the Games
+            </a>
+            <a href="#parents" className="push-btn push-btn--ghost push-btn--lg">
+              How do parents track progress?
+            </a>
+          </div>
+          <dl className="lz-hero-stats">
+            <div>
+              <dt className="mono">Flashcards</dt>
+              <dd>46+</dd>
+            </div>
+            <div>
+              <dt className="mono">A Round</dt>
+              <dd>10 qs</dd>
+            </div>
+            <div>
+              <dt className="mono">Sign-up Needed</dt>
+              <dd>Zero</dd>
+            </div>
+          </dl>
+        </div>
+
+        <div className="rise">
+          <CharQuest />
+          <p className="lz-guest-note mono">Guest mode · scores stay on this device</p>
+        </div>
+      </div>
+    </section>
+  )
+}
