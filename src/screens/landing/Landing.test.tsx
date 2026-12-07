@@ -456,7 +456,22 @@ describe('Landing redesign smoke', () => {
     const h2s = Array.from(container.querySelectorAll('h2')).map((h) => h.textContent)
     expect(h2s).toContain('One plaza, every skill')
     expect(h2s).toContain('Play is the hook. Review is the engine.')
-    expect(container.textContent).toContain('For parents, not just for kids')
+    const parents = container.querySelector('#parents')
+    expect(parents).not.toBeNull()
+    expect(parents!.textContent).toContain('FOR PARENTS')
+    expect(parents!.textContent).toContain('Kids play. Reports give you peace of mind')
+    expect(parents!.textContent).toContain('No ads, no in-app purchases, no DMs')
+    // The sample-report modal actually opens on click — the section is live,
+    // not just rendered copy.
+    const reportBtn = Array.from(parents!.querySelectorAll('button')).find(
+      (b) => b.textContent?.trim() === 'See a sample report',
+    )
+    expect(reportBtn).toBeDefined()
+    await act(async () => {
+      reportBtn!.click()
+      for (let i = 0; i < 10; i++) await Promise.resolve()
+    })
+    expect(parents!.querySelector('[role="dialog"]')).not.toBeNull()
     // Idiom Chain stays last in the plaza (hardest game first-timers meet last)
     const names = Array.from(container.querySelectorAll('.lz-game-name')).map((n) => n.textContent)
     expect(names[names.length - 1]).toContain('Idiom Chain')
