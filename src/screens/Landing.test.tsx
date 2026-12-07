@@ -236,6 +236,29 @@ describe('Landing session check (CYJ-19)', () => {
     expect(container.querySelector('.landing-google')).toBeNull()
   })
 
+  // CYJ-36 AC #1/#3: lowercase display_name renders title-cased via the shared
+  // capitalizeName helper — "betfun coin" → "Welcome back Betfun Coin".
+  it('renders "Welcome back Betfun Coin" when display_name is "betfun coin"', async () => {
+    vi.stubGlobal(
+      'fetch',
+      sessionFetchStub({ ...sessionUser, display_name: 'betfun coin' }),
+    )
+    const container = await renderLanding('/')
+    await flushMicrotasks()
+
+    expect(container.textContent).toContain('Welcome back Betfun Coin')
+  })
+
+  // CYJ-36 AC #4: single-word display_name follows the helper's existing
+  // behavior — only the first letter is uppercased.
+  it('renders "Welcome back Wei" for a single-word display_name "wei"', async () => {
+    vi.stubGlobal('fetch', sessionFetchStub({ ...sessionUser, display_name: 'wei' }))
+    const container = await renderLanding('/')
+    await flushMicrotasks()
+
+    expect(container.textContent).toContain('Welcome back Wei')
+  })
+
   // AC #2: Go to Lobby navigates client-side — the router renders the lobby
   // route in place, and navigateTo (full-page navigation) never fires.
   it('clicking "Go to Lobby" router-navigates to /lobby with no full page reload', async () => {

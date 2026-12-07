@@ -8,6 +8,7 @@ import { FUNCTIONS_URL } from '../config'
 import { navigateTo, startGoogleSignIn } from '../auth/authStart'
 import { saveOauthState } from '../auth/oauthState'
 import { fetchCurrentUser, type AuthUser } from '../auth/sessionClient'
+import { capitalizeName } from '../lib/capitalizeName'
 import './Landing.css'
 
 /** Google "G" mark (multicolor), per Google's brand asset guidelines. */
@@ -134,7 +135,7 @@ export default function Landing() {
         ) : sessionStatus === 'signed-in' && authUser ? (
           <>
             <p className="landing-welcome">
-              Welcome back {authUser.display_name ?? authUser.email}
+              Welcome back {authUser.display_name ? capitalizeName(authUser.display_name) : authUser.email}
             </p>
             <button
               type="button"
