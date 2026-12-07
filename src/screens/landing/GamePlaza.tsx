@@ -1,0 +1,252 @@
+import { useState, type ReactNode } from 'react'
+
+interface Game {
+  id: string
+  name: string
+  cn: string
+  desc: string
+  skill: string
+  age: string
+  status: 'live' | 'soon'
+  accent: 'pink' | 'sun'
+  icon: ReactNode
+}
+
+const ICON_PROPS = {
+  width: 32,
+  height: 32,
+  fill: 'none',
+  stroke: 'currentColor',
+  strokeWidth: 2.2,
+  strokeLinecap: 'round' as const,
+  strokeLinejoin: 'round' as const,
+  viewBox: '0 0 24 24',
+}
+
+/** Easiest first; Idiom Chain is deliberately the last card (final boss). */
+const GAMES: Game[] = [
+  {
+    id: 'chars',
+    name: 'Char Quest',
+    cn: '识字大冒险',
+    desc: 'Pick the right character from pinyin, guess from pictures, and follow the level map from 100 characters all the way to 1,000. Try it right on this page!',
+    skill: 'Characters · Pinyin',
+    age: 'Ages 5–8',
+    status: 'soon',
+    accent: 'sun',
+    icon: (
+      <svg {...ICON_PROPS}>
+        <rect x="4" y="3" width="16" height="18" rx="2" />
+        <path d="M8 8h8M8 12h8M8 16h5" />
+      </svg>
+    ),
+  },
+  {
+    id: 'pinyin',
+    name: 'Pinyin Pop',
+    cn: '拼音消消乐',
+    desc: 'Match initials with finals, pop the four tones. Before they know it, pinyin is burned into their brains.',
+    skill: 'Pinyin · Tones',
+    age: 'Ages 5–8',
+    status: 'soon',
+    accent: 'pink',
+    icon: (
+      <svg {...ICON_PROPS}>
+        <circle cx="7" cy="7" r="3" />
+        <circle cx="17" cy="7" r="3" />
+        <circle cx="7" cy="17" r="3" />
+        <circle cx="17" cy="17" r="3" />
+      </svg>
+    ),
+  },
+  {
+    id: 'dictation',
+    name: 'Dictation Pro',
+    cn: '听写小达人',
+    desc: 'Hear the word, write the character — like a tiny spelling bee. Missed characters auto-enter the review book and come back in 3 days.',
+    skill: 'Dictation · Memory',
+    age: 'Ages 6–10',
+    status: 'soon',
+    accent: 'sun',
+    icon: (
+      <svg {...ICON_PROPS}>
+        <path d="M12 3v10" />
+        <path d="M8 7a4 4 0 0 1 8 0v3a4 4 0 0 1-8 0" />
+        <path d="M5 11a7 7 0 0 0 14 0M12 18v3" />
+      </svg>
+    ),
+  },
+  {
+    id: 'reading',
+    name: 'Reading Nook',
+    cn: '阅读小书屋',
+    desc: 'Three-line stories with three questions each. The feeling of getting them all right is how reading confidence starts.',
+    skill: 'Reading comprehension',
+    age: 'Ages 6–10',
+    status: 'soon',
+    accent: 'pink',
+    icon: (
+      <svg {...ICON_PROPS}>
+        <path d="M12 5c-2-1.5-4.5-2-8-2v15c3.5 0 6 .5 8 2 2-1.5 4.5-2 8-2V3c-3.5 0-6 .5-8 2Z" />
+        <path d="M12 5v15" />
+      </svg>
+    ),
+  },
+  {
+    id: 'words',
+    name: 'Word Factory',
+    cn: '组词工厂',
+    desc: 'How many words can one character make? Fire up the word assembly line: turn 学 into 学生, 学习, 学校, 好学…',
+    skill: 'Vocabulary · Word building',
+    age: 'Ages 6–9',
+    status: 'soon',
+    accent: 'sun',
+    icon: (
+      <svg {...ICON_PROPS}>
+        <path d="M3 21V10l6 4V10l6 4V6h6v15H3Z" />
+      </svg>
+    ),
+  },
+  {
+    id: 'chain',
+    name: 'Idiom Chain',
+    cn: '成语接龙',
+    desc: 'The final boss! Chain idioms by their last character — how many can you link in 60 seconds? Duo mode lets kids race mom or dad.',
+    skill: 'Idioms · Reflexes',
+    age: 'Ages 8–12',
+    status: 'live',
+    accent: 'pink',
+    icon: (
+      <svg {...ICON_PROPS}>
+        <path d="M4 12h5l2-3 2 6 2-3h5" />
+      </svg>
+    ),
+  },
+]
+
+export function GamePlaza() {
+  const [email, setEmail] = useState('')
+  const [game, setGame] = useState('every new game')
+  const [done, setDone] = useState(false)
+  const [error, setError] = useState('')
+
+  const notify = (name: string) => {
+    setGame(name)
+    setDone(false)
+    setError('')
+    document.getElementById('notify-form')?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+    window.setTimeout(() => document.getElementById('notify-email')?.focus(), 450)
+  }
+
+  const submit = (e: React.FormEvent) => {
+    e.preventDefault()
+    const value = email.trim()
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)) {
+      setError("That email doesn't look right — mind double-checking it?")
+      return
+    }
+    try {
+      const raw = localStorage.getItem('miaoyu-notify')
+      const list = raw ? (JSON.parse(raw) as unknown[]) : []
+      list.push({ game, email: value, at: new Date().toISOString() })
+      localStorage.setItem('miaoyu-notify', JSON.stringify(list))
+    } catch {
+      // storage unavailable — the success feedback still confirms intent
+    }
+    setDone(true)
+    setError('')
+    setEmail('')
+  }
+
+  return (
+    <section id="games" className="lz-section">
+      <div className="rise lz-plaza-head">
+        <div>
+          <p className="lz-eyebrow mono">GAME PLAZA</p>
+          <h2 className="lz-h2">One plaza, every skill</h2>
+        </div>
+        <p className="lz-plaza-lede">
+          Characters, words, sounds, reading — the full loop of learning Chinese.
+          Start with characters and work your way up to the final boss: Idiom Chain.
+        </p>
+      </div>
+
+      <div className="lz-plaza-grid">
+        {GAMES.map((g, i) => (
+          <article
+            key={g.id}
+            className="game-card rise lz-game-card"
+            style={{ transitionDelay: `${(i % 3) * 80}ms` }}
+          >
+            <div className="lz-game-card-top">
+              <span className={`lz-game-icon lz-game-icon--${g.accent}`}>{g.icon}</span>
+              <span className={`game-chip ${g.status === 'live' ? 'lz-chip-live' : 'lz-chip-soon'}`}>
+                {g.status === 'live' ? 'Live' : 'Coming soon'}
+              </span>
+            </div>
+            <h3 className="lz-game-name">
+              {g.name} <span className="lz-game-cn">{g.cn}</span>
+            </h3>
+            <p className="lz-game-desc">{g.desc}</p>
+            <div className="lz-game-tags mono">
+              <span className="lz-tag">{g.skill}</span>
+              <span className="lz-tag">{g.age}</span>
+            </div>
+            {g.status === 'live' ? (
+              <a href="/lobby" className="push-btn lz-game-btn">
+                Play multiplayer
+              </a>
+            ) : (
+              <button
+                type="button"
+                onClick={() => notify(g.name)}
+                className="push-btn push-btn--ghost lz-game-btn"
+              >
+                Notify me
+              </button>
+            )}
+          </article>
+        ))}
+      </div>
+
+      <div id="notify-form" className="game-card rise lz-notify">
+        <div className="lz-notify-inner">
+          <div>
+            <h3 className="lz-h3">New games, straight to your inbox</h3>
+            <p className="lz-notify-copy">
+              Leave your email and we'll tell you the day {game} launches. One
+              email per game — no spam.
+            </p>
+          </div>
+          {done ? (
+            <p className="push-btn push-btn--sun lz-notify-done" role="status">
+              You're on the list! See you soon
+            </p>
+          ) : (
+            <form onSubmit={submit} className="lz-notify-form" noValidate>
+              <label htmlFor="notify-email" className="sr-only">
+                Email address
+              </label>
+              <input
+                id="notify-email"
+                type="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder="you@example.com"
+                className="lz-input"
+              />
+              <button type="submit" className="push-btn">
+                Notify me
+              </button>
+            </form>
+          )}
+        </div>
+        {error && !done && (
+          <p className="lz-notify-error" role="alert">
+            {error}
+          </p>
+        )}
+      </div>
+    </section>
+  )
+}

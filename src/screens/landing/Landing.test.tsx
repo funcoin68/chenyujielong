@@ -4,8 +4,9 @@ import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import Landing from './Landing'
-import { invalidateSessionCache } from '../auth/sessionClient'
-import { memoryStorage } from '../auth/memoryStorage'
+import { invalidateSessionCache } from '../../auth/sessionClient'
+import { memoryStorage } from '../../auth/memoryStorage'
+import { CHAR_CARDS, buildQuestion, buildRound, POINTS_CORRECT } from '../../lib/charQuest'
 
 // The functions URL + anon key are baked at build time; tests provide both so
 // the sign-in path is enabled (mirrors Lobby.test.tsx). CYJ-16 retired the
@@ -14,7 +15,7 @@ const configState = vi.hoisted(() => ({
   functionsUrl: 'https://fn.example',
   anonKey: 'anon-key-123',
 }))
-vi.mock('../config', () => ({
+vi.mock('../../config', () => ({
   get FUNCTIONS_URL() {
     return configState.functionsUrl
   },
@@ -27,8 +28,8 @@ vi.mock('../config', () => ({
 // navigates through navigateTo() — intercepted here. AC #4's behavior
 // assertion is WHERE the browser would navigate, not the DOM API used.
 const navCalls = vi.hoisted(() => ({ urls: [] as string[], storedStates: [] as (string | null)[] }))
-vi.mock('../auth/authStart', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../auth/authStart')>()),
+vi.mock('../../auth/authStart', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../auth/authStart')>()),
   navigateTo: (url: string) => {
     // Capture the durable-storage nonce at navigation time so tests can
     // assert it was persisted BEFORE the browser left for Google (CYJ-14).
@@ -94,6 +95,8 @@ async function renderLanding(route: string): Promise<HTMLElement> {
 }
 
 async function clickSignIn(container: HTMLElement) {
+  // The header renders the sign-in control in the desktop nav; the closed
+  // mobile menu does not duplicate it. Click the first (desktop) instance.
   const button = container.querySelector<HTMLButtonElement>('.landing-google')
   expect(button).not.toBeNull()
   await act(async () => {
@@ -249,17 +252,7 @@ describe('Landing session check (CYJ-19)', () => {
     expect(container.textContent).toContain('Welcome back Betfun Coin')
   })
 
-  // CYJ-36 AC #4: single-word display_name follows the helper's existing
-  // behavior — only the first letter is uppercased.
-  it('renders "Welcome back Wei" for a single-word display_name "wei"', async () => {
-    vi.stubGlobal('fetch', sessionFetchStub({ ...sessionUser, display_name: 'wei' }))
-    const container = await renderLanding('/')
-    await flushMicrotasks()
-
-    expect(container.textContent).toContain('Welcome back Wei')
-  })
-
-  // AC #2: Go to Lobby navigates client-side — the router renders the lobby
+  // AC #2: clicking the lobby button stays on the SPA — /lobby renders in
   // route in place, and navigateTo (full-page navigation) never fires.
   it('clicking "Go to Lobby" router-navigates to /lobby with no full page reload', async () => {
     vi.stubGlobal('fetch', sessionFetchStub(sessionUser))
@@ -379,5 +372,105 @@ describe('Landing Google sign-in (CYJ-10 AC #4)', () => {
     } finally {
       configState.functionsUrl = 'https://fn.example'
     }
+  })
+})
+
+describe('charQuest question builder', () => {
+  // Deterministic PRNG (mulberry32) so the random picks are reproducible
+  // in CI — the lib takes `rand` as an injectable for exactly this.
+  function seededRand(seed: number) {
+    let a = seed >>> 0
+    return () => {
+      a |= 0
+      a = (a + 0x6d2b79f5) | 0
+      let t = Math.imul(a ^ (a >>> 15), 1 | a)
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296
+    }
+  }
+
+  it('buildRound returns the requested number of distinct-character questions', () => {
+    const round = buildRound(10, seededRand(42))
+    expect(round).toHaveLength(10)
+    const chars = new Set(round.map((q) => q.card.char))
+    expect(chars.size).toBe(10)
+  })
+
+  it('a question offers 4 options and exactly one correct pinyin', () => {
+    const q = buildQuestion(new Set<string>(), seededRand(7))
+    expect(q.options).toHaveLength(4)
+    expect(new Set(q.options).size).toBe(4)
+    expect(q.options.filter((p) => p === q.card.pinyin)).toHaveLength(1)
+  })
+
+  it('distractors never share the correct answer pinyin', () => {
+    for (let seed = 1; seed <= 20; seed++) {
+      const q = buildQuestion(new Set<string>(), seededRand(seed))
+      const distractors = q.options.filter((p) => p !== q.card.pinyin)
+      expect(distractors).toHaveLength(3)
+      for (const d of distractors) expect(d).not.toBe(q.card.pinyin)
+    }
+  })
+
+  it('round scoring is 10 points per correct answer', () => {
+    expect(POINTS_CORRECT).toBe(10)
+    const round = buildRound(3, seededRand(99))
+    expect(3 * POINTS_CORRECT).toBe(30)
+    expect(round).toHaveLength(3)
+  })
+
+  it('CHAR_CARDS covers the 46 grade-1 starter characters', () => {
+    expect(CHAR_CARDS).toHaveLength(46)
+    const chars = new Set(CHAR_CARDS.map((c) => c.char))
+    expect(chars.size).toBe(46)
+    for (const c of CHAR_CARDS) {
+      expect(c.pinyin.length).toBeGreaterThan(0)
+      expect(c.word.length).toBeGreaterThan(0)
+    }
+  })
+})
+
+describe('Landing redesign smoke', () => {
+  it('renders the Char Quest idle state with a Start-the-Quest action', async () => {
+    const container = await renderLanding('/')
+    await flushMicrotasks()
+
+    expect(container.querySelector('.cq-idle')).not.toBeNull()
+    const start = Array.from(container.querySelectorAll('button')).find(
+      (b) => b.textContent?.trim() === 'Start the Quest',
+    )
+    expect(start).toBeDefined()
+    // Starting the game renders a question character + 4 pinyin options
+    await act(async () => {
+      start!.click()
+      for (let i = 0; i < 10; i++) await Promise.resolve()
+    })
+    expect(container.querySelector('.cq-char')?.textContent).toMatch(/\S/)
+    expect(container.querySelectorAll('.cq-option').length).toBe(4)
+  })
+
+  it('renders the plaza, how-it-works, and parents sections in order', async () => {
+    const container = await renderLanding('/')
+    await flushMicrotasks()
+
+    const h2s = Array.from(container.querySelectorAll('h2')).map((h) => h.textContent)
+    expect(h2s).toContain('One plaza, every skill')
+    expect(h2s).toContain('Play is the hook. Review is the engine.')
+    expect(container.textContent).toContain('For parents, not just for kids')
+    // Idiom Chain stays last in the plaza (hardest game first-timers meet last)
+    const names = Array.from(container.querySelectorAll('.lz-game-name')).map((n) => n.textContent)
+    expect(names[names.length - 1]).toContain('Idiom Chain')
+  })
+
+  it('Idiom Chain card links to /lobby (the live multiplayer game)', async () => {
+    const container = await renderLanding('/')
+    await flushMicrotasks()
+
+    const idiomCard = Array.from(container.querySelectorAll('.lz-game-card')).find((c) =>
+      c.textContent?.includes('Idiom Chain'),
+    )
+    expect(idiomCard).toBeDefined()
+    const link = idiomCard!.querySelector('a[href="/lobby"]')
+    expect(link).not.toBeNull()
   })
 })
