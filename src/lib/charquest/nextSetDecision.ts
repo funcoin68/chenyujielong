@@ -27,18 +27,44 @@ export type NextSetDecision = {
 }
 
 /**
- * Builds the PostgREST path for the caller's recent history. The userId is
- * the SESSION-derived id (never client input) and the filter is always
- * user_id=eq.<caller> — this is the AC #9 read-scoping boundary. It lives
- * here (not inline in the transport) so the scoping is Vitest-covered; the
- * Edge Function uses this builder verbatim.
+ * Builds the PostgREST path for the caller's recent history (CYJ-45). The
+ * userId is the SESSION-derived id (never client input) and the filter is
+ * always user_id=eq.<caller> — this is the read-scoping boundary. The
+ * last-5 selection lives here: order="timestamp".desc&limit=5 IS the "5 most
+ * recent" rule (AC #4: 5+ rows → exactly the 5 most recent; AC #5: 1–4 rows
+ * → PostgREST returns all of them; 0 rows → the no-history branch below).
+ * "timestamp" is a quoted reserved word — in the select list and the order
+ * clause — and the quoting is Vitest-locked so a regression fails here, not
+ * in production. The Edge Function uses this builder verbatim.
  */
 export function recentSessionsPath(userId: string): string {
   return (
-    `/quiz_sessions?user_id=eq.${userId}` +
-    '&select=id,quiz_character_results(character,correct)' +
-    '&order=created_at.desc&limit=5'
+    `/game_results?user_id=eq.${userId}` +
+    '&select=id,"timestamp",result' +
+    '&order="timestamp".desc&limit=5'
   )
+}
+
+/** One game_results row as PostgREST returns it for the history query. */
+export interface GameResultRow {
+  id: string
+  result: Record<string, string>
+}
+
+/**
+ * Maps a stored game_results row (jsonb result: character → 'y'/'n') to the
+ * SessionHistoryEntry shape the prompt builder, the deterministic fallback,
+ * and the exclusion logic already consume — so llmPrompt.ts and
+ * deterministicSet.ts need no changes (CYJ-45).
+ */
+export function gameResultRowToHistoryEntry(row: GameResultRow): SessionHistoryEntry {
+  return {
+    sessionId: row.id,
+    results: Object.entries(row.result).map(([character, outcome]) => ({
+      character,
+      correct: outcome === 'y',
+    })),
+  }
 }
 
 /**

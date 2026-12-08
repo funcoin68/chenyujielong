@@ -32,6 +32,25 @@ describe('buildNextSetPrompt (CYJ-41)', () => {
     expect(prompt).toContain('7')
     expect(prompt).toMatch(/JSON array/)
   })
+
+  it('a 5-session history produces exactly 5 session lines in the prompt (CYJ-45 AC #4)', () => {
+    const five: SessionHistoryEntry[] = ['s-1', 's-2', 's-3', 's-4', 's-5'].map((id, i) => ({
+      sessionId: id,
+      results: [
+        { character: '一', correct: i % 2 === 0 },
+        { character: '学', correct: i % 2 === 1 },
+      ],
+    }))
+    const prompt = buildNextSetPrompt(five, 10, pool)
+    const sessionLines = prompt.split('\n').filter((line) => /^Session \d+: /.test(line))
+    expect(sessionLines).toHaveLength(5)
+    expect(sessionLines[0]).toMatch(/^Session 1: /)
+    expect(sessionLines[4]).toMatch(/^Session 5: /)
+    for (const line of sessionLines) {
+      expect(line).toContain('一')
+      expect(line).toContain('学')
+    }
+  })
 })
 
 describe('parseLlmCharacterList (CYJ-41)', () => {

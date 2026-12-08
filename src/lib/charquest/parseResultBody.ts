@@ -1,11 +1,9 @@
 /**
- * Char Quest result-body parser (CYJ-41). Transport-free so Vitest and the
+ * Char Quest result-body parser (CYJ-45). Transport-free so Vitest and the
  * Deno Edge Function share it verbatim (imported with explicit .ts
  * extensions). Validates the POST /result payload shape; the Edge Function
  * maps {ok:false} to 400 — malformed input is never a 500 (AC #3).
  */
-
-import { POINTS_CORRECT } from '../charQuest.ts'
 
 // Mirrors the public.game_type PG enum (migration 20261208123732_char_quest).
 // Same drift-discipline as RULES in src/lib/room/createRoom.ts: the DB enum
@@ -15,32 +13,33 @@ export const GAME_TYPES = ['char_quest'] as const
 export type GameType = (typeof GAME_TYPES)[number]
 
 // Realistic quiz sets are far smaller. The cap bounds the known-character
-// in-list URL length and the outcome-insert fan-out at validation time,
-// where oversized input belongs (400, never a downstream 500).
+// in-list URL length at validation time, where oversized input belongs
+// (400, never a downstream 500).
 export const MAX_RESULTS = 200
 
-export interface CharacterResultInput {
-  character: string
-  correct: boolean
-}
+export type CharacterOutcome = 'y' | 'n'
 
 export interface ParsedResult {
   gameType: GameType
   timestamp: string
-  score: number
-  results: CharacterResultInput[]
+  result: Record<string, CharacterOutcome>
+  score: string
 }
 
 export type ParseResultBodyResult =
   | { ok: true; result: ParsedResult }
   | { ok: false; reason: string }
 
+// The DB CHECK constraint (migration 20261208200000_game_results) enforces
+// the same shape; this copy makes a malformed score a 400, never a DB error.
+const SCORE_PATTERN = /^\d+\/\d+$/
+
 /**
- * Validates {game_type, timestamp, score, results}. score is bounded by
- * POINTS_CORRECT per answered character (one definition, rule 7 — imported
- * from src/lib/charQuest.ts). Duplicate characters are rejected here,
- * mirroring the quiz_character_results composite PK so the constraint can
- * never fire on client input.
+ * Validates {game_type, timestamp, result, score}. result is a plain object
+ * mapping each quizzed character to 'y'/'n' (duplicate characters are
+ * impossible in a JSON object, so the old duplicate check is moot); score is
+ * "N/M" text that must agree with the result object — N = the 'y' count,
+ * M = the key count — so a stored row can never contradict its own payload.
  */
 export function parseResultBody(input: unknown): ParseResultBodyResult {
   if (typeof input !== 'object' || input === null || Array.isArray(input)) {
@@ -56,52 +55,42 @@ export function parseResultBody(input: unknown): ParseResultBodyResult {
     return { ok: false, reason: 'timestamp must be a parseable date string' }
   }
 
-  if (!Array.isArray(body.results)) {
-    return { ok: false, reason: 'results must be an array' }
+  if (typeof body.result !== 'object' || body.result === null || Array.isArray(body.result)) {
+    return { ok: false, reason: "result must be an object mapping each character to 'y' or 'n'" }
   }
-  if (body.results.length === 0) {
-    return { ok: false, reason: 'results must be a non-empty array' }
+  const entries = Object.entries(body.result as Record<string, unknown>)
+  if (entries.length === 0) {
+    return { ok: false, reason: 'result must map at least one character' }
   }
-  if (body.results.length > MAX_RESULTS) {
-    return { ok: false, reason: `results must have at most ${MAX_RESULTS} entries` }
+  if (entries.length > MAX_RESULTS) {
+    return { ok: false, reason: `result must have at most ${MAX_RESULTS} entries` }
   }
-  const results: CharacterResultInput[] = []
-  const seen = new Set<string>()
-  for (const entry of body.results) {
-    if (typeof entry !== 'object' || entry === null) {
-      return { ok: false, reason: 'each result must be an object with character and correct' }
-    }
-    const { character, correct } = entry as Record<string, unknown>
+  const result: Record<string, CharacterOutcome> = {}
+  for (const [character, outcome] of entries) {
     // Single code point, same rule as parseLlmCharacterList (rule 7 — one
     // character validator). The filter-syntax characters are rejected because
     // the character reaches a PostgREST in.(...) quoted list downstream; a `"`
     // would break out of the quoting and turn an unknown character into a
     // query error (500), which AC #3 forbids.
-    if (
-      typeof character !== 'string' ||
-      Array.from(character).length !== 1 ||
-      '"(),'.includes(character)
-    ) {
+    if (Array.from(character).length !== 1 || '"(),'.includes(character)) {
       return { ok: false, reason: 'each result character must be a single character' }
     }
-    if (typeof correct !== 'boolean') {
-      return { ok: false, reason: 'each result must have a boolean correct' }
+    if (outcome !== 'y' && outcome !== 'n') {
+      return { ok: false, reason: "each result value must be 'y' or 'n'" }
     }
-    if (seen.has(character)) {
-      return { ok: false, reason: `duplicate character in results: ${character}` }
-    }
-    seen.add(character)
-    results.push({ character, correct })
+    result[character] = outcome
   }
 
-  const maxScore = POINTS_CORRECT * results.length
-  if (
-    typeof body.score !== 'number' ||
-    !Number.isInteger(body.score) ||
-    body.score < 0 ||
-    body.score > maxScore
-  ) {
-    return { ok: false, reason: `score must be an integer between 0 and ${maxScore}` }
+  if (typeof body.score !== 'string' || !SCORE_PATTERN.test(body.score)) {
+    return { ok: false, reason: 'score must be text in "N/M" form (e.g. "7/10")' }
+  }
+  const [correct, total] = body.score.split('/').map(Number)
+  const yCount = entries.filter(([, outcome]) => outcome === 'y').length
+  if (correct !== yCount || total !== entries.length) {
+    return {
+      ok: false,
+      reason: `score must match the result object (${yCount}/${entries.length})`,
+    }
   }
 
   return {
@@ -109,8 +98,8 @@ export function parseResultBody(input: unknown): ParseResultBodyResult {
     result: {
       gameType: body.game_type as GameType,
       timestamp: body.timestamp,
+      result,
       score: body.score,
-      results,
     },
   }
 }

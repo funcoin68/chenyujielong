@@ -1,19 +1,14 @@
 import { describe, it, expect } from 'vitest'
 import { parseResultBody, GAME_TYPES, MAX_RESULTS } from './parseResultBody.ts'
-import { POINTS_CORRECT } from '../charQuest.ts'
 
 const validBody = {
   game_type: 'char_quest',
   timestamp: '2026-12-08T10:00:00.000Z',
-  score: 20,
-  results: [
-    { character: '一', correct: true },
-    { character: '二', correct: true },
-    { character: '三', correct: false },
-  ],
+  result: { 一: 'y', 二: 'y', 三: 'n' },
+  score: '2/3',
 }
 
-describe('parseResultBody (CYJ-41)', () => {
+describe('parseResultBody (CYJ-45)', () => {
   it('mirrors the game_type PG enum (new values require a migration)', () => {
     expect(GAME_TYPES).toEqual(['char_quest'])
   })
@@ -25,12 +20,8 @@ describe('parseResultBody (CYJ-41)', () => {
       result: {
         gameType: 'char_quest',
         timestamp: '2026-12-08T10:00:00.000Z',
-        score: 20,
-        results: [
-          { character: '一', correct: true },
-          { character: '二', correct: true },
-          { character: '三', correct: false },
-        ],
+        result: { 一: 'y', 二: 'y', 三: 'n' },
+        score: '2/3',
       },
     })
   })
@@ -42,79 +33,59 @@ describe('parseResultBody (CYJ-41)', () => {
     }
   })
 
-  it('rejects a missing or non-array results field', () => {
-    for (const results of [undefined, null, 'x', 42, {}]) {
-      const parsed = parseResultBody({ ...validBody, results })
+  it('rejects a missing or non-object result field (AC #3)', () => {
+    for (const result of [undefined, null, 'x', 42, []]) {
+      const parsed = parseResultBody({ ...validBody, result, score: '0/1' })
       expect(parsed.ok).toBe(false)
-      if (!parsed.ok) expect(parsed.reason).toMatch(/results/)
+      if (!parsed.ok) expect(parsed.reason).toMatch(/result/)
     }
   })
 
-  it('rejects an empty results array', () => {
-    const parsed = parseResultBody({ ...validBody, results: [], score: 0 })
+  it('rejects an empty result object', () => {
+    const parsed = parseResultBody({ ...validBody, result: {}, score: '0/0' })
     expect(parsed.ok).toBe(false)
   })
 
-  it('rejects result entries missing character or correct', () => {
-    for (const entry of [
-      { correct: true },
-      { character: '一' },
-      { character: '', correct: true },
-      { character: 1, correct: true },
-      { character: '一', correct: 'yes' },
-      '一',
-      null,
-    ]) {
-      const parsed = parseResultBody({ ...validBody, results: [entry], score: 0 })
+  it("rejects result values that are not 'y' or 'n' (AC #3)", () => {
+    for (const value of ['yes', 'Y', 'N', true, false, 1, null, '']) {
+      const parsed = parseResultBody({ ...validBody, result: { 一: value }, score: '0/1' })
       expect(parsed.ok).toBe(false)
+      if (!parsed.ok) expect(parsed.reason).toMatch(/y.*n|'y'|'n'/)
     }
   })
 
   it('rejects characters that are not a single code point or carry PostgREST filter syntax (AC #3 — never a downstream 500)', () => {
-    for (const character of ['ab', '中国', '"', 'a"b', ',', '(', ')']) {
+    for (const character of ['ab', '中国', '"', ',', '(', ')']) {
       const parsed = parseResultBody({
         ...validBody,
-        results: [{ character, correct: true }],
-        score: 0,
+        result: { [character]: 'y' },
+        score: '1/1',
       })
       expect(parsed.ok).toBe(false)
       if (!parsed.ok) expect(parsed.reason).toMatch(/character/)
     }
   })
 
-  it('rejects results arrays above MAX_RESULTS (bounds in-list URL + insert fan-out)', () => {
-    const tooMany = Array.from({ length: MAX_RESULTS + 1 }, (_, i) => ({
-      character: String.fromCodePoint(0x4e00 + i),
-      correct: true,
-    }))
-    const parsed = parseResultBody({ ...validBody, results: tooMany, score: 0 })
+  it('rejects result objects above MAX_RESULTS entries (bounds in-list URL length)', () => {
+    const tooMany: Record<string, 'y'> = {}
+    for (let i = 0; i < MAX_RESULTS + 1; i++) {
+      tooMany[String.fromCodePoint(0x4e00 + i)] = 'y'
+    }
+    const parsed = parseResultBody({ ...validBody, result: tooMany, score: `${MAX_RESULTS + 1}/${MAX_RESULTS + 1}` })
     expect(parsed.ok).toBe(false)
     if (!parsed.ok) expect(parsed.reason).toMatch(/at most/)
   })
 
   it('accepts exactly MAX_RESULTS entries (boundary)', () => {
-    const atCap = Array.from({ length: MAX_RESULTS }, (_, i) => ({
-      character: String.fromCodePoint(0x4e00 + i),
-      correct: false,
-    }))
-    const parsed = parseResultBody({ ...validBody, results: atCap, score: 0 })
+    const atCap: Record<string, 'n'> = {}
+    for (let i = 0; i < MAX_RESULTS; i++) {
+      atCap[String.fromCodePoint(0x4e00 + i)] = 'n'
+    }
+    const parsed = parseResultBody({ ...validBody, result: atCap, score: `0/${MAX_RESULTS}` })
     expect(parsed.ok).toBe(true)
   })
 
-  it('rejects duplicate characters (mirrors the composite PK)', () => {
-    const parsed = parseResultBody({
-      ...validBody,
-      results: [
-        { character: '一', correct: true },
-        { character: '一', correct: false },
-      ],
-      score: 10,
-    })
-    expect(parsed.ok).toBe(false)
-    if (!parsed.ok) expect(parsed.reason).toMatch(/duplicate/)
-  })
-
-  it('rejects unknown game_type values (AC #2)', () => {
+  it('rejects unknown game_type values', () => {
     const parsed = parseResultBody({ ...validBody, game_type: 'idiom_chain' })
     expect(parsed.ok).toBe(false)
     if (!parsed.ok) expect(parsed.reason).toMatch(/game_type/)
@@ -126,17 +97,25 @@ describe('parseResultBody (CYJ-41)', () => {
     }
   })
 
-  it('accepts a score of exactly POINTS_CORRECT * results.length (boundary)', () => {
-    const parsed = parseResultBody({ ...validBody, score: POINTS_CORRECT * 3 })
-    expect(parsed.ok).toBe(true)
-  })
-
-  it('rejects score out of range: negative, non-integer, above the max', () => {
-    for (const score of [-1, 1.5, '20', NaN, POINTS_CORRECT * 3 + 1]) {
+  it('rejects a missing or malformed score (AC #3)', () => {
+    for (const score of [undefined, null, 20, '20', '2-3', '2/3 ', ' 2/3', 'a/b', '2/', '/3', '2/3/4', '']) {
       const parsed = parseResultBody({ ...validBody, score })
       expect(parsed.ok).toBe(false)
       if (!parsed.ok) expect(parsed.reason).toMatch(/score/)
     }
+  })
+
+  it('rejects a score inconsistent with the result object (N ≠ y-count or M ≠ key count)', () => {
+    for (const score of ['3/3', '1/3', '2/2', '2/4', '0/3']) {
+      const parsed = parseResultBody({ ...validBody, score })
+      expect(parsed.ok).toBe(false)
+      if (!parsed.ok) expect(parsed.reason).toMatch(/score/)
+    }
+  })
+
+  it('accepts boundary scores: all correct and none correct', () => {
+    expect(parseResultBody({ ...validBody, score: '3/3', result: { 一: 'y', 二: 'y', 三: 'y' } }).ok).toBe(true)
+    expect(parseResultBody({ ...validBody, score: '0/3', result: { 一: 'n', 二: 'n', 三: 'n' } }).ok).toBe(true)
   })
 
   it('rejects a missing or unparseable timestamp', () => {
