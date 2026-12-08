@@ -4,12 +4,10 @@
    secondary. Plain CSS per repo convention (no Tailwind). */
 
 .miaoyu {
-  /* pink accent family (OKLCH) + derived tints */
-  --lz-bg: 0 0% 100%;
-  --lz-ink: 300 12% 6%;
+  /* pink accent family (OKLCH) + derived tints; --lz-bg/--lz-ink/--lz-pink/
+     --lz-pink-deep and the display font are hoisted to :root (CYJ-38) so the
+     Lobby theme consumes the same values */
   --lz-ink-soft: 300 4% 34%;
-  --lz-pink: 317 100% 80%;
-  --lz-pink-deep: 317 84% 58%;
   --lz-pink-ghost: 317 100% 96%;
   --lz-sun: 55 100% 62%;
   --lz-sun-ghost: 55 100% 94%;
@@ -19,8 +17,7 @@
 
   background: hsl(var(--lz-bg));
   color: hsl(var(--lz-ink));
-  font-family: 'Baloo 2', 'Noto Sans SC', 'PingFang SC', 'Hiragino Sans GB',
-    'Microsoft YaHei', sans-serif;
+  font-family: var(--font-display);
   font-size: 17px;
   line-height: 1.65;
   min-height: 100vh;

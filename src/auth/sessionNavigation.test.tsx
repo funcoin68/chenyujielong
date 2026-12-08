@@ -2,7 +2,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
-import { MemoryRouter, Route, Routes } from 'react-router-dom'
+import { MemoryRouter, Route, Routes, useNavigate } from 'react-router-dom'
 import Landing from '../screens/landing/Landing'
 import Lobby from '../screens/Lobby'
 import WaitingRoom from '../screens/WaitingRoom'
@@ -92,6 +92,18 @@ async function flushMicrotasks() {
   })
 }
 
+// CYJ-38: Landing's signed-in CTA is now inert ("Continue playing"), so this
+// test-only probe preserves the exact Landing → Lobby SPA route-change
+// semantics that CYJ-26's one-/me-fetch assertion depends on.
+function NavProbe() {
+  const navigate = useNavigate()
+  return (
+    <button type="button" onClick={() => navigate('/lobby')}>
+      Go to Lobby
+    </button>
+  )
+}
+
 async function renderAt(route: string): Promise<HTMLElement> {
   const container = document.createElement('div')
   const root = createRoot(container)
@@ -100,7 +112,7 @@ async function renderAt(route: string): Promise<HTMLElement> {
     root.render(
       <MemoryRouter initialEntries={[route]}>
         <Routes>
-          <Route path="/" element={<Landing />} />
+          <Route path="/" element={<><Landing /><NavProbe /></>} />
           <Route path="/lobby" element={<Lobby />} />
           <Route path="/room/:roomId" element={<WaitingRoom />} />
         </Routes>
@@ -147,6 +159,8 @@ describe('session navigation — cached /me across screens (CYJ-26)', () => {
     const landing = await renderAt('/')
     expect(landing.textContent).toContain('Welcome back Test Player')
 
+    // CYJ-38: the Landing CTA no longer navigates; the test-only NavProbe
+    // performs the same SPA route change to /lobby.
     await clickButton(landing, 'Go to Lobby')
     expect(landing.textContent).toContain('Hi, Test Player!')
 

@@ -6,6 +6,23 @@
   max-width: 960px;
   margin: 0 auto;
   padding: var(--space-3);
+  /* CYJ-38: Lobby theme matches the Landing page — same hoisted tokens. */
+  background: hsl(var(--lz-bg));
+}
+
+/* CYJ-38: primary accent matches Landing's .push-btn pink. Scoped override —
+   the global .btn-primary primitive (index.css) is untouched. */
+.lobby .btn-primary {
+  background: hsl(var(--lz-pink));
+  color: hsl(var(--lz-ink));
+  box-shadow: 0 2px 0 hsl(var(--lz-pink-deep));
+}
+
+/* CYJ-38: headings use Landing's display stack. */
+.lobby h1,
+.lobby h2,
+.lobby h3 {
+  font-family: var(--font-display);
 }
 
 .lobby-header {

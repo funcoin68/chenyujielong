@@ -26,7 +26,8 @@ const NAV = [
  * Landing — the Miaoyu marketing page (redesign).
  *
  * Auth behavior is unchanged from the previous landing: session-aware header
- * (loading → welcome/lobby → Google sign-in), the CYJ-14 auth_error banner,
+ * (loading → welcome/Continue playing → Google sign-in), the CYJ-14
+ * auth_error banner,
  * the CYJ-14 oauth-state persistence before navigating to Google, and the
  * unconfigured-FUNCTIONS_URL local-dev fallback to /lobby.
  */
@@ -109,12 +110,10 @@ export default function Landing() {
                   Welcome back{' '}
                   {authUser.display_name ? capitalizeName(authUser.display_name) : authUser.email}
                 </span>
-                <button
-                  type="button"
-                  className="push-btn"
-                  onClick={() => navigate('/lobby')}
-                >
-                  Go to Lobby
+                {/* CYJ-38 AC #2: inert CTA — intentionally no onClick, so the
+                    URL and rendered route cannot change on click. */}
+                <button type="button" className="push-btn">
+                  Continue playing
                 </button>
               </>
             ) : sessionStatus === 'loading' ? (
