@@ -13,3 +13,8 @@ verify_jwt = true
 # Authenticates via the session cookie (same rationale as the auth pin
 # above); the gateway JWT would reject cookie-only requests.
 verify_jwt = false
+[functions.char-quest]
+# Session-cookie auth via the shared resolver (same rationale as the
+# room-authority pin above); the gateway JWT would reject cookie-only
+# requests.
+verify_jwt = false
