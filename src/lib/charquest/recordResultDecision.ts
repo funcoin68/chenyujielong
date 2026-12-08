@@ -11,6 +11,28 @@ export type RecordResultDecision = {
   body: { sessionId: string } | { error: string }
 }
 
+export interface QuizSessionInsertRow {
+  user_id: string
+  game_type: string
+  score: number
+  played_at: string
+}
+
+/**
+ * Builds the quiz_sessions insert row. user_id is ALWAYS the session-derived
+ * caller id — the AC #9 write-scoping boundary. It lives here (not inline in
+ * the transport) so the scoping is Vitest-covered; the Edge Function uses
+ * this builder verbatim, so a stored row can never carry another user's id.
+ */
+export function quizSessionInsertRow(
+  userId: string,
+  gameType: string,
+  score: number,
+  playedAt: string,
+): QuizSessionInsertRow {
+  return { user_id: userId, game_type: gameType, score, played_at: playedAt }
+}
+
 /**
  * Maps the record-result outcome to the HTTP response. `unknownCharacters`
  * are the submitted characters with no chinese_characters row; `inserted`

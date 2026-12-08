@@ -5,8 +5,8 @@
 // responses; src/lib/charquest/ owns every branch decision (400/401/201/200/
 // 500 mapping, set selection, fallback policy).
 import { parseResultBody } from '../../../src/lib/charquest/parseResultBody.ts'
-import { recordResultDecision } from '../../../src/lib/charquest/recordResultDecision.ts'
-import { nextSetDecision } from '../../../src/lib/charquest/nextSetDecision.ts'
+import { recordResultDecision, quizSessionInsertRow } from '../../../src/lib/charquest/recordResultDecision.ts'
+import { nextSetDecision, recentSessionsPath } from '../../../src/lib/charquest/nextSetDecision.ts'
 import type { SessionHistoryEntry } from '../../../src/lib/charquest/nextSetDecision.ts'
 import type { CharacterPoolRow } from '../../../src/lib/charquest/deterministicSet.ts'
 import { buildNextSetPrompt, parseLlmCharacterList } from '../../../src/lib/charquest/llmPrompt.ts'
@@ -66,9 +66,10 @@ async function lookupSession(
 
 // In-memory sliding-window write throttle (room-authority precedent,
 // CYJ-17/CYJ-23): per-isolate, so it bounds rather than hard-limits. The
-// next-set budget exists because each LLM call costs money; both budgets
-// count only requests that passed auth + validation (post-decision
-// placement, CYJ-23 review discipline).
+// next-set budget exists because each LLM call costs money. Both checks run
+// BEFORE the first PostgREST call of their handler, so an over-budget caller
+// cannot generate unbudgeted backend reads; they count only requests that
+// passed auth + body validation.
 const RATE_WINDOW_MS = 60_000
 const RESULT_MAX_PER_WINDOW = 10
 const NEXT_SET_MAX_PER_WINDOW = 20
@@ -131,7 +132,7 @@ async function insertQuizSession(
   const res = await rest('/quiz_sessions', {
     method: 'POST',
     headers: { Prefer: 'return=representation' },
-    body: JSON.stringify({ user_id: userId, game_type: gameType, score, played_at: playedAt }),
+    body: JSON.stringify(quizSessionInsertRow(userId, gameType, score, playedAt)),
   })
   if (!res.ok) {
     // Status only — PostgREST error bodies can echo constraint names/SQL
@@ -176,18 +177,14 @@ async function insertQuizOutcomes(
 }
 
 // The caller's last 5 sessions with their per-character outcomes embedded —
-// one round trip. userId is server-derived (session row), so it needs no
-// encoding (CYJ-23 discipline applies to client-supplied values only).
-// Every query is scoped user_id=eq.<caller>, so one user can never read
-// another user's history (AC #9).
+// one round trip. The path comes from the shared recentSessionsPath builder:
+// userId is server-derived (session row), the filter is always
+// user_id=eq.<caller>, and the scoping is Vitest-covered in src/lib
+// (AC #9).
 async function selectRecentSessions(
   userId: string,
 ): Promise<{ ok: true; sessions: SessionHistoryEntry[] } | { ok: false }> {
-  const res = await rest(
-    `/quiz_sessions?user_id=eq.${userId}` +
-      '&select=id,quiz_character_results(character,correct)' +
-      '&order=created_at.desc&limit=5',
-  )
+  const res = await rest(recentSessionsPath(userId))
   if (!res.ok) {
     console.error(`char-quest: history lookup failed: HTTP ${res.status}`)
     return { ok: false }
@@ -275,6 +272,13 @@ async function handlePostResult(req: Request): Promise<Response> {
     return json({ error: parsed.reason }, 400, headers)
   }
 
+  // Throttle BEFORE the first PostgREST read: an over-budget caller must not
+  // generate unbudgeted backend traffic. Counts requests that passed auth +
+  // body validation (CYJ-23 discipline).
+  if (writeThrottled(resultHits, userId, RESULT_MAX_PER_WINDOW)) {
+    return json({ error: 'too many results submitted, try again in a minute' }, 429, headers)
+  }
+
   // Existence is checked BEFORE any insert, so the character FK can never
   // fire on client input — an unknown character is a 400, never a 500 (AC #3).
   const known = await selectKnownCharacters(parsed.result.results.map((r) => r.character))
@@ -287,12 +291,6 @@ async function handlePostResult(req: Request): Promise<Response> {
   if (unknownCharacters.length > 0) {
     const decision = recordResultDecision({ unknownCharacters, inserted: null })
     return json(decision.body, decision.status, headers)
-  }
-
-  // Post-decision throttle (CYJ-23 discipline): only requests that passed
-  // auth, validation, and the known-character check count against the budget.
-  if (writeThrottled(resultHits, userId, RESULT_MAX_PER_WINDOW)) {
-    return json({ error: 'too many results submitted, try again in a minute' }, 429, headers)
   }
 
   const insertedSession = await insertQuizSession(
@@ -321,10 +319,9 @@ const DEFAULT_SET_SIZE = 10
 const MAX_SET_SIZE = 50
 
 // GET /next-set: the adaptive question set (AC #4/#5/#7). No history →
-// deterministic complexity-1 set (no LLM call, no throttle). With history →
-// the LLM picks from the caller's last 5 sessions; any LLM failure degrades
-// to the deterministic set with fallback: true — never an empty or silent
-// response.
+// deterministic complexity-1 set (no LLM call). With history → the LLM picks
+// from the caller's last 5 sessions; any LLM failure degrades to the
+// deterministic set with fallback: true — never an empty or silent response.
 async function handleNextSet(req: Request): Promise<Response> {
   const headers = withCors(new Headers())
 
@@ -350,6 +347,13 @@ async function handleNextSet(req: Request): Promise<Response> {
     }
   }
 
+  // Throttle BEFORE the first PostgREST read: an over-budget caller must not
+  // generate unbudgeted backend traffic (and the LLM route is the only paid
+  // call). Counts requests that passed auth + size validation.
+  if (writeThrottled(nextSetHits, userId, NEXT_SET_MAX_PER_WINDOW)) {
+    return json({ error: 'too many next-set requests, try again in a minute' }, 429, headers)
+  }
+
   const history = await selectRecentSessions(userId)
   if (!history.ok) {
     return json({ error: 'history lookup failed' }, 500, headers)
@@ -361,11 +365,6 @@ async function handleNextSet(req: Request): Promise<Response> {
 
   let llmOutput: string[] | null = null
   if (history.sessions.length > 0) {
-    // The LLM route is the only paid call — throttle it per user. Placed
-    // after auth + validation so 400s never drain the budget.
-    if (writeThrottled(nextSetHits, userId, NEXT_SET_MAX_PER_WINDOW)) {
-      return json({ error: 'too many next-set requests, try again in a minute' }, 429, headers)
-    }
     const raw = await callLlm(buildNextSetPrompt(history.sessions, size, pool.pool))
     llmOutput = raw === null ? null : parseLlmCharacterList(raw)
   }

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { parseResultBody, GAME_TYPES } from './parseResultBody.ts'
+import { parseResultBody, GAME_TYPES, MAX_RESULTS } from './parseResultBody.ts'
 import { POINTS_CORRECT } from '../charQuest.ts'
 
 const validBody = {
@@ -68,6 +68,37 @@ describe('parseResultBody (CYJ-41)', () => {
       const parsed = parseResultBody({ ...validBody, results: [entry], score: 0 })
       expect(parsed.ok).toBe(false)
     }
+  })
+
+  it('rejects characters that are not a single code point or carry PostgREST filter syntax (AC #3 — never a downstream 500)', () => {
+    for (const character of ['ab', '中国', '"', 'a"b', ',', '(', ')']) {
+      const parsed = parseResultBody({
+        ...validBody,
+        results: [{ character, correct: true }],
+        score: 0,
+      })
+      expect(parsed.ok).toBe(false)
+      if (!parsed.ok) expect(parsed.reason).toMatch(/character/)
+    }
+  })
+
+  it('rejects results arrays above MAX_RESULTS (bounds in-list URL + insert fan-out)', () => {
+    const tooMany = Array.from({ length: MAX_RESULTS + 1 }, (_, i) => ({
+      character: String.fromCodePoint(0x4e00 + i),
+      correct: true,
+    }))
+    const parsed = parseResultBody({ ...validBody, results: tooMany, score: 0 })
+    expect(parsed.ok).toBe(false)
+    if (!parsed.ok) expect(parsed.reason).toMatch(/at most/)
+  })
+
+  it('accepts exactly MAX_RESULTS entries (boundary)', () => {
+    const atCap = Array.from({ length: MAX_RESULTS }, (_, i) => ({
+      character: String.fromCodePoint(0x4e00 + i),
+      correct: false,
+    }))
+    const parsed = parseResultBody({ ...validBody, results: atCap, score: 0 })
+    expect(parsed.ok).toBe(true)
   })
 
   it('rejects duplicate characters (mirrors the composite PK)', () => {

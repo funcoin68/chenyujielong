@@ -27,15 +27,34 @@ export type NextSetDecision = {
 }
 
 /**
+ * Builds the PostgREST path for the caller's recent history. The userId is
+ * the SESSION-derived id (never client input) and the filter is always
+ * user_id=eq.<caller> — this is the AC #9 read-scoping boundary. It lives
+ * here (not inline in the transport) so the scoping is Vitest-covered; the
+ * Edge Function uses this builder verbatim.
+ */
+export function recentSessionsPath(userId: string): string {
+  return (
+    `/quiz_sessions?user_id=eq.${userId}` +
+    '&select=id,quiz_character_results(character,correct)' +
+    '&order=created_at.desc&limit=5'
+  )
+}
+
+/**
  * Maps history + pool + LLM output to the next-set response.
  *
- * - No history: deterministic complexity-1 set, no LLM call was made, so
- *   fallback is false (deterministic is the designed behavior here, AC #4).
+ * - No history: deterministic set of ONLY complexity-1 characters (AC #4 is
+ *   exclusive — a short complexity-1 pool yields a short set, never padding
+ *   with higher complexity). No LLM call was made, so fallback is false
+ *   (deterministic is the designed behavior here).
  * - History + LLM output yielding >= size known, deduped characters: the
  *   LLM-derived set (LLM order preserved), fallback false (AC #5).
  * - History + missing/invalid/short LLM output: deterministic set excluding
  *   the characters from the based-on sessions, fallback true (AC #7) — never
- *   an empty or short-and-silent response.
+ *   an empty or short-and-silent response. If the exclusion covers the whole
+ *   pool, the unexcluded deterministic set is returned instead (repeats beat
+ *   empty).
  */
 export function nextSetDecision(args: {
   history: SessionHistoryEntry[]
@@ -47,10 +66,11 @@ export function nextSetDecision(args: {
   const basedOnSessions = history.map((h) => h.sessionId)
 
   if (history.length === 0) {
+    const beginnerPool = pool.filter((row) => row.complexity === 1)
     return {
       status: 200,
       body: {
-        characters: deterministicSet(pool, new Set(), size),
+        characters: deterministicSet(beginnerPool, new Set(), size),
         based_on_sessions: [],
         fallback: false,
       },
@@ -81,10 +101,11 @@ export function nextSetDecision(args: {
   }
 
   const exclude = new Set(history.flatMap((h) => h.results.map((r) => r.character)))
+  const excludedSet = deterministicSet(pool, exclude, size)
   return {
     status: 200,
     body: {
-      characters: deterministicSet(pool, exclude, size),
+      characters: excludedSet.length > 0 ? excludedSet : deterministicSet(pool, new Set(), size),
       based_on_sessions: basedOnSessions,
       fallback: true,
     },

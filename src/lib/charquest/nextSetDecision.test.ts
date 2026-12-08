@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { nextSetDecision } from './nextSetDecision.ts'
+import { nextSetDecision, recentSessionsPath } from './nextSetDecision.ts'
 import type { CharacterPoolRow } from './deterministicSet.ts'
 import type { SessionHistoryEntry } from './nextSetDecision.ts'
 
@@ -39,6 +39,12 @@ describe('nextSetDecision (CYJ-41)', () => {
     })
   })
 
+  it('no history → ONLY complexity-1 characters, never padded with higher complexity (AC #4)', () => {
+    const decision = nextSetDecision({ history: [], pool, size: 5, llmOutput: null })
+    expect(decision.body.characters.map((r) => r.character)).toEqual(['一', '三', '二'])
+    expect(decision.body.characters.every((r) => r.complexity === 1)).toBe(true)
+  })
+
   it('history + valid LLM output → the LLM-derived set, based_on_sessions populated, fallback false (AC #5)', () => {
     const decision = nextSetDecision({ history, pool, size: 2, llmOutput: ['爱', '学'] })
     expect(decision.body.characters.map((r) => r.character)).toEqual(['爱', '学'])
@@ -72,6 +78,16 @@ describe('nextSetDecision (CYJ-41)', () => {
     expect(decision.body.characters.map((r) => r.character)).toEqual(['三', '爱'])
   })
 
+  it('fallback never returns empty: exclusion covering the whole pool repeats characters (AC #7)', () => {
+    const fullHistory: SessionHistoryEntry[] = [
+      { sessionId: 's-1', results: pool.map((row) => ({ character: row.character, correct: true })) },
+    ]
+    const decision = nextSetDecision({ history: fullHistory, pool, size: 3, llmOutput: null })
+    expect(decision.body.characters.map((r) => r.character)).toEqual(['一', '三', '二'])
+    expect(decision.body.fallback).toBe(true)
+    expect(decision.body.based_on_sessions).toEqual(['s-1'])
+  })
+
   it('based_on_sessions carries ONLY the ids of the history it was given (cross-user isolation, AC #9)', () => {
     // The transport filters history by the caller's user_id; the decision
     // layer must never invent or retain ids beyond that input.
@@ -88,5 +104,28 @@ describe('nextSetDecision (CYJ-41)', () => {
     }))
     const decision = nextSetDecision({ history: five, pool, size: 1, llmOutput: ['爱'] })
     expect(decision.body.based_on_sessions).toEqual(['s-1', 's-2', 's-3', 's-4', 's-5'])
+  })
+})
+
+describe('recentSessionsPath (AC #9 read scoping)', () => {
+  // The Edge Function fetches history via this builder verbatim, so these
+  // assertions cover the exact query PostgREST receives: the only user the
+  // query can return rows for is the session-derived caller.
+  const USER_A = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa'
+  const USER_B = 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb'
+
+  it('scopes the history query to the caller via user_id=eq.<caller>', () => {
+    const path = recentSessionsPath(USER_A)
+    expect(path).toContain(`user_id=eq.${USER_A}`)
+    expect(path).not.toContain(USER_B)
+  })
+
+  it('two callers get two disjointly-scoped queries — no shared or unscoped read', () => {
+    const pathA = recentSessionsPath(USER_A)
+    const pathB = recentSessionsPath(USER_B)
+    expect(pathA).not.toBe(pathB)
+    expect(pathA.replace(USER_A, USER_B)).toBe(pathB)
+    expect(pathB).toContain(`user_id=eq.${USER_B}`)
+    expect(pathB).not.toContain(USER_A)
   })
 })

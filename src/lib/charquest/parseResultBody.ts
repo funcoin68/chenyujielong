@@ -14,6 +14,11 @@ import { POINTS_CORRECT } from '../charQuest.ts'
 export const GAME_TYPES = ['char_quest'] as const
 export type GameType = (typeof GAME_TYPES)[number]
 
+// Realistic quiz sets are far smaller. The cap bounds the known-character
+// in-list URL length and the outcome-insert fan-out at validation time,
+// where oversized input belongs (400, never a downstream 500).
+export const MAX_RESULTS = 200
+
 export interface CharacterResultInput {
   character: string
   correct: boolean
@@ -57,6 +62,9 @@ export function parseResultBody(input: unknown): ParseResultBodyResult {
   if (body.results.length === 0) {
     return { ok: false, reason: 'results must be a non-empty array' }
   }
+  if (body.results.length > MAX_RESULTS) {
+    return { ok: false, reason: `results must have at most ${MAX_RESULTS} entries` }
+  }
   const results: CharacterResultInput[] = []
   const seen = new Set<string>()
   for (const entry of body.results) {
@@ -64,8 +72,17 @@ export function parseResultBody(input: unknown): ParseResultBodyResult {
       return { ok: false, reason: 'each result must be an object with character and correct' }
     }
     const { character, correct } = entry as Record<string, unknown>
-    if (typeof character !== 'string' || character === '') {
-      return { ok: false, reason: 'each result must have a non-empty character string' }
+    // Single code point, same rule as parseLlmCharacterList (rule 7 — one
+    // character validator). The filter-syntax characters are rejected because
+    // the character reaches a PostgREST in.(...) quoted list downstream; a `"`
+    // would break out of the quoting and turn an unknown character into a
+    // query error (500), which AC #3 forbids.
+    if (
+      typeof character !== 'string' ||
+      Array.from(character).length !== 1 ||
+      '"(),'.includes(character)
+    ) {
+      return { ok: false, reason: 'each result character must be a single character' }
     }
     if (typeof correct !== 'boolean') {
       return { ok: false, reason: 'each result must have a boolean correct' }
