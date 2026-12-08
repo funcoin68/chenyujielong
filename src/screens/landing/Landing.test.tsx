@@ -1,5 +1,9 @@
+/// <reference types="node" />
 // @vitest-environment jsdom
 import { describe, it, expect, vi, afterEach } from 'vitest'
+import { readFileSync } from 'node:fs'
+import { dirname, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
@@ -997,5 +1001,149 @@ describe('Char Quest next-set wiring (CYJ-43)', () => {
     expect(container.querySelector('.cq-result')?.textContent).toContain('Round complete!')
     expect(resultCallsOf(fetchSpy)).toHaveLength(0)
     expect(container.querySelector('.cq-result [role="alert"]')).toBeNull()
+  })
+})
+
+// ---- CYJ-46: enlarged Char Quest play area ----
+
+describe('Char Quest enlarged play area (CYJ-46)', () => {
+  const landingCss = readFileSync(
+    resolve(dirname(fileURLToPath(import.meta.url)), 'Landing.css'),
+    'utf8',
+  )
+
+  function findButton(container: HTMLElement, label: string) {
+    return Array.from(container.querySelectorAll('button')).find(
+      (b) => b.textContent?.trim() === label,
+    )
+  }
+
+  async function startGuestRound(container: HTMLElement) {
+    await act(async () => {
+      findButton(container, 'Start the Quest')!.click()
+      for (let i = 0; i < 10; i++) await Promise.resolve()
+    })
+  }
+
+  // Plays the 10-question local-deck round to completion (all correct) with
+  // fake timers covering the ADVANCE_MS inter-question delay — same pattern
+  // as the signed-out completion test above.
+  async function playFullGuestRound(container: HTMLElement) {
+    vi.useFakeTimers()
+    try {
+      for (let i = 0; i < QUESTIONS_PER_ROUND; i++) {
+        const char = container.querySelector('.cq-char')?.textContent
+        const card = CHAR_CARDS.find((c) => c.char === char)!
+        const correct = Array.from(
+          container.querySelectorAll<HTMLButtonElement>('.cq-option'),
+        ).find((b) => b.textContent === card.pinyin)
+        await act(async () => {
+          correct!.click()
+          vi.advanceTimersByTime(1000)
+        })
+      }
+    } finally {
+      vi.useRealTimers()
+    }
+    await flushMicrotasks()
+  }
+
+  // AC #1/#2: clicking "Start the Quest" expands the card; the question and
+  // all four options render inside the expanded card.
+  it('guest start expands the card; question and options render inside it', async () => {
+    const container = await renderLanding('/')
+    await flushMicrotasks()
+
+    // idle: the standard inline hero card, no expansion
+    expect(container.querySelector('.cq-card')).not.toBeNull()
+    expect(container.querySelector('.cq-card--expanded')).toBeNull()
+
+    await startGuestRound(container)
+
+    const expanded = container.querySelector('.cq-card.cq-card--expanded')
+    expect(expanded).not.toBeNull()
+    expect(expanded!.querySelector('.cq-char')?.textContent).toMatch(/\S/)
+    expect(expanded!.querySelectorAll('.cq-option')).toHaveLength(4)
+  })
+
+  // AC #3/#4: the result phase renders inside the same expanded card with
+  // both actions present without hover; "Play again" starts the next round
+  // still expanded.
+  it('result phase stays expanded with both actions; Play again starts the next round expanded', async () => {
+    const container = await renderLanding('/')
+    await flushMicrotasks()
+    await startGuestRound(container)
+    await playFullGuestRound(container)
+
+    const expanded = container.querySelector('.cq-card.cq-card--expanded')
+    expect(expanded).not.toBeNull()
+    expect(expanded!.querySelector('.cq-result')).not.toBeNull()
+    // Both actions are plain in-flow buttons inside the expanded card —
+    // rendered without any hover state.
+    const playAgain = findButton(container, 'Play again')
+    const takeBreak = findButton(container, 'Take a break')
+    expect(playAgain).toBeDefined()
+    expect(takeBreak).toBeDefined()
+    expect(expanded!.contains(playAgain!)).toBe(true)
+    expect(expanded!.contains(takeBreak!)).toBe(true)
+
+    await act(async () => {
+      playAgain!.click()
+      for (let i = 0; i < 10; i++) await Promise.resolve()
+    })
+
+    const again = container.querySelector('.cq-card.cq-card--expanded')
+    expect(again).not.toBeNull()
+    expect(again!.querySelector('.cq-result')).toBeNull()
+    expect(again!.querySelector('.cq-char')?.textContent).toMatch(/\S/)
+    expect(again!.querySelectorAll('.cq-option')).toHaveLength(4)
+  })
+
+  // AC #5: "Take a break" collapses the card back to the inline idle size.
+  it('Take a break removes the expansion and restores the idle card', async () => {
+    const container = await renderLanding('/')
+    await flushMicrotasks()
+    await startGuestRound(container)
+    await playFullGuestRound(container)
+    expect(container.querySelector('.cq-card--expanded')).not.toBeNull()
+
+    await act(async () => {
+      findButton(container, 'Take a break')!.click()
+      for (let i = 0; i < 10; i++) await Promise.resolve()
+    })
+
+    expect(container.querySelector('.cq-card--expanded')).toBeNull()
+    expect(container.querySelector('.cq-card .cq-idle')).not.toBeNull()
+  })
+
+  // AC #5: the enlarged state never persists — a fresh Landing mount renders
+  // the standard inline card.
+  it('a fresh Landing visit renders the standard-size card', async () => {
+    const container = await renderLanding('/')
+    await flushMicrotasks()
+
+    expect(container.querySelector('.cq-card')).not.toBeNull()
+    expect(container.querySelector('.cq-card--expanded')).toBeNull()
+  })
+
+  // AC #1/#3: the class toggle above is only meaningful if the CSS actually
+  // pins the expanded card to ≥90% of the viewport and suppresses the hover
+  // lift — jsdom does no layout, so assert the rules exist (tokens.test.ts
+  // readFileSync precedent). inset: 5vh 5vw = exactly 90vw × 90vh at any
+  // viewport, including the AC's 1280×800 and 375×667.
+  it('Landing.css pins the expanded card to 90% of the viewport with a no-flicker hover', () => {
+    expect(landingCss).toMatch(/\.cq-card--expanded\s*\{[^}]*inset:\s*5vh 5vw/)
+    // Tall result-phase content must scroll inside the card (375×667 AC) —
+    // overflow-y: auto absorbs it, overflow-x stays hidden from .cq-card.
+    expect(landingCss).toMatch(/\.cq-card--expanded\s*\{[^}]*overflow-y:\s*auto/)
+    expect(landingCss).toMatch(/\.cq-card--expanded:hover\s*\{[^}]*transform:\s*none/)
+    // A transformed .rise ancestor would become the containing block for the
+    // fixed card — the revealed transform is identity, so dropping it while
+    // expanded is a visual no-op that keeps the card viewport-anchored.
+    // transition: none is load-bearing: .rise transitions transform over
+    // 480ms, and any interpolated non-`none` value would keep it the
+    // containing block, anchoring the card to the hero cell before snapping.
+    expect(landingCss).toMatch(/\.rise:has\(\.cq-card--expanded\)\s*\{[^}]*transform:\s*none/)
+    expect(landingCss).toMatch(/\.rise:has\(\.cq-card--expanded\)\s*\{[^}]*transition:\s*none/)
   })
 })

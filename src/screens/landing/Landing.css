@@ -575,6 +575,46 @@
   margin: 1rem auto 0;
 }
 
+/* CYJ-46: every non-idle phase (loading/error/playing/over) expands the card
+   to exactly 90vw × 90vh, viewport-anchored above the fixed header
+   (z-index: 50). "Take a break" and fresh Landing visits drop the class and
+   restore the inline hero size. overflow-y absorbs tall content (the 375×667
+   result phase); overflow-x stays hidden from .cq-card — never a horizontal
+   scrollbar. */
+.miaoyu .cq-card--expanded {
+  position: fixed;
+  inset: 5vh 5vw;
+  z-index: 60;
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+}
+
+.miaoyu .cq-card--expanded .cq-play {
+  flex: 1;
+}
+
+/* The base .game-card hover lift would flicker a fixed 90% card — suppress
+   it (same precedent as .lz-modal:hover). */
+.miaoyu .cq-card--expanded:hover {
+  transform: none;
+  box-shadow: 7px 7px 0 0 hsl(var(--lz-ink));
+}
+
+/* A transformed ancestor becomes the containing block for position: fixed
+   descendants. The revealed .rise transform is identity, so dropping it
+   while expanded is a visual no-op that keeps the card viewport-anchored.
+   transition: none is required, not cosmetic: .rise transitions transform
+   over 480ms, and any interpolated non-`none` value would keep .rise as the
+   fixed card's containing block — the card would render at the hero cell's
+   inset for ~0.5s before snapping to the viewport. (:has() needs evergreen
+   browsers — all evergreen support it since 2023; this project has no
+   legacy-browser target.) */
+.miaoyu .rise:has(.cq-card--expanded) {
+  transform: none;
+  transition: none;
+}
+
 .miaoyu .cq-save-error {
   margin-top: 1rem;
 }
