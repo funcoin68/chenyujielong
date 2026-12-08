@@ -97,6 +97,25 @@ describe('nextSetDecision (CYJ-41)', () => {
     expect(empty.body.based_on_sessions).toEqual([])
   })
 
+  it('cross-user: one user\'s response never references another user\'s sessions (AC #9)', () => {
+    // Isolation holds by construction — the transport loads history via
+    // recentSessionsPath(sessionDerivedUserId), so the decision layer only
+    // ever sees the caller's rows. This test pins the seam: given user A's
+    // history, user B's session ids appear nowhere in A's response.
+    const historyA: SessionHistoryEntry[] = [
+      { sessionId: 'a-1', results: [{ character: '一', correct: true }] },
+    ]
+    const historyB: SessionHistoryEntry[] = [
+      { sessionId: 'b-1', results: [{ character: '二', correct: false }] },
+    ]
+    const decisionA = nextSetDecision({ history: historyA, pool, size: 2, llmOutput: null })
+    expect(decisionA.body.based_on_sessions).toEqual(['a-1'])
+    expect(decisionA.body.based_on_sessions).not.toContain('b-1')
+    const decisionB = nextSetDecision({ history: historyB, pool, size: 2, llmOutput: null })
+    expect(decisionB.body.based_on_sessions).toEqual(['b-1'])
+    expect(decisionB.body.based_on_sessions).not.toContain('a-1')
+  })
+
   it('only the last 5 session ids appear when more history exists (transport limits; decision passes through)', () => {
     const five: SessionHistoryEntry[] = ['s-1', 's-2', 's-3', 's-4', 's-5'].map((id) => ({
       sessionId: id,

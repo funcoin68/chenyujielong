@@ -83,6 +83,13 @@ function writeThrottled(
   now = Date.now(),
 ): boolean {
   const cutoff = now - RATE_WINDOW_MS
+  // Bound isolate memory: a one-shot user's entry is never revisited, so
+  // sweep fully-stale entries once the map passes a small ceiling.
+  if (hits.size >= 1024) {
+    for (const [id, timestamps] of hits) {
+      if (timestamps.every((t) => t <= cutoff)) hits.delete(id)
+    }
+  }
   const recent = (hits.get(userId) ?? []).filter((t) => t > cutoff)
   if (recent.length >= maxPerWindow) {
     hits.set(userId, recent)
@@ -148,30 +155,26 @@ async function insertQuizSession(
   return { ok: true, sessionId: rows[0].id }
 }
 
-// Chunked so a large results array never exceeds PostgREST's payload comfort
-// zone. There is no cross-PostgREST transaction: an outcome-insert failure
-// after the session insert is surfaced loudly as a 500 (rule 12) — the
-// residual is a session row with missing outcomes, visible in the data,
+// One insert for the whole outcome set: parseResultBody caps results at
+// MAX_RESULTS (200), well inside PostgREST's payload comfort zone, so no
+// chunking. There is no cross-PostgREST transaction: an outcome-insert
+// failure after the session insert is surfaced loudly as a 500 (rule 12) —
+// the residual is a session row with missing outcomes, visible in the data,
 // never a silent partial success (CYJ-24 precedent).
-const OUTCOME_INSERT_CHUNK = 500
-
 async function insertQuizOutcomes(
   sessionId: string,
   results: { character: string; correct: boolean }[],
 ): Promise<boolean> {
-  for (let i = 0; i < results.length; i += OUTCOME_INSERT_CHUNK) {
-    const chunk = results.slice(i, i + OUTCOME_INSERT_CHUNK)
-    const res = await rest('/quiz_character_results', {
-      method: 'POST',
-      headers: { Prefer: 'return=minimal' },
-      body: JSON.stringify(
-        chunk.map((r) => ({ session_id: sessionId, character: r.character, correct: r.correct })),
-      ),
-    })
-    if (!res.ok) {
-      console.error(`char-quest: outcome insert failed: HTTP ${res.status}`)
-      return false
-    }
+  const res = await rest('/quiz_character_results', {
+    method: 'POST',
+    headers: { Prefer: 'return=minimal' },
+    body: JSON.stringify(
+      results.map((r) => ({ session_id: sessionId, character: r.character, correct: r.correct })),
+    ),
+  })
+  if (!res.ok) {
+    console.error(`char-quest: outcome insert failed: HTTP ${res.status}`)
+    return false
   }
   return true
 }
@@ -361,6 +364,12 @@ async function handleNextSet(req: Request): Promise<Response> {
   const pool = await selectCharacterPool()
   if (!pool.ok) {
     return json({ error: 'character pool lookup failed' }, 500, headers)
+  }
+  if (pool.pool.length === 0) {
+    // AC #7's "never an empty response" is absolute: an empty dictionary is a
+    // server misconfiguration — a loud 500 (rule 12), never a silent 200 with
+    // characters: [].
+    return json({ error: 'character pool is empty' }, 500, headers)
   }
 
   let llmOutput: string[] | null = null
