@@ -35,7 +35,9 @@ export type NextSetDecision = {
  * → PostgREST returns all of them; 0 rows → the no-history branch below).
  * "timestamp" is a quoted reserved word — in the select list and the order
  * clause — and the quoting is Vitest-locked so a regression fails here, not
- * in production. The Edge Function uses this builder verbatim.
+ * in production. Verified live against PostgREST 16.7 (docker
+ * postgrest/postgrest): this exact select+order returns 200 with rows in
+ * descending timestamp order. The Edge Function uses this builder verbatim.
  */
 export function recentSessionsPath(userId: string): string {
   return (

@@ -55,7 +55,7 @@ describe('parseResultBody (CYJ-45)', () => {
   })
 
   it('rejects characters that are not a single code point or carry PostgREST filter syntax (AC #3 — never a downstream 500)', () => {
-    for (const character of ['ab', '中国', '"', ',', '(', ')']) {
+    for (const character of ['ab', '中国', '"', ',', '(', ')', '\\']) {
       const parsed = parseResultBody({
         ...validBody,
         result: { [character]: 'y' },

@@ -71,8 +71,10 @@ export function parseResultBody(input: unknown): ParseResultBodyResult {
     // character validator). The filter-syntax characters are rejected because
     // the character reaches a PostgREST in.(...) quoted list downstream; a `"`
     // would break out of the quoting and turn an unknown character into a
-    // query error (500), which AC #3 forbids.
-    if (Array.from(character).length !== 1 || '"(),'.includes(character)) {
+    // query error (500), which AC #3 forbids. `\` is rejected alongside them:
+    // it is PostgREST's in-list escape character, so a lone backslash is
+    // parser-ambiguous there — a quiz character never needs it.
+    if (Array.from(character).length !== 1 || '"(),\\'.includes(character)) {
       return { ok: false, reason: 'each result character must be a single character' }
     }
     if (outcome !== 'y' && outcome !== 'n') {
