@@ -145,11 +145,18 @@ export function CharQuest({ signedIn }: { signedIn: boolean }) {
 
   const saveRound = useCallback(() => {
     setSaveState('saving')
+    // CYJ-45: the persisted shape is a jsonb object mapping each quizzed
+    // character to 'y'/'n' plus an "N/M" score — the UI score display keeps
+    // points; only the persisted shape changed.
+    const resultMap: Record<string, 'y' | 'n'> = {}
+    for (const outcome of outcomes) {
+      resultMap[outcome.character] = outcome.correct ? 'y' : 'n'
+    }
     void saveResult({
       game_type: 'char_quest',
       timestamp: new Date().toISOString(),
-      score,
-      results: outcomes,
+      result: resultMap,
+      score: `${correctCount}/${outcomes.length}`,
     }).then((result) => {
       if (result.kind === 'ok') {
         setSaveState('saved')
@@ -162,7 +169,7 @@ export function CharQuest({ signedIn }: { signedIn: boolean }) {
           : result.message,
       )
     })
-  }, [score, outcomes])
+  }, [correctCount, outcomes])
 
   // CYJ-44 AC #4: completing a signed-in round fires exactly one result-save
   // (the ref blocks re-render/StrictMode double-fires; retry re-runs

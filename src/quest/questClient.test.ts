@@ -128,11 +128,8 @@ describe('saveResult (CYJ-44)', () => {
   const PAYLOAD: SaveResultPayload = {
     game_type: 'char_quest',
     timestamp: '2026-12-08T12:00:00.000Z',
-    score: 20,
-    results: [
-      { character: '一', correct: true },
-      { character: '好', correct: false },
-    ],
+    result: { 一: 'y', 好: 'n' },
+    score: '1/2',
   }
 
   const okResponse = () =>
