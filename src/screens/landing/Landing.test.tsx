@@ -6,7 +6,8 @@ import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
 import Landing from './Landing'
 import { invalidateSessionCache } from '../../auth/sessionClient'
 import { memoryStorage } from '../../auth/memoryStorage'
-import { CHAR_CARDS, buildQuestion, buildRound, buildRoundFromCharacters, POINTS_CORRECT } from '../../lib/charQuest'
+import { CHAR_CARDS, buildQuestion, buildRound, buildRoundFromCharacters, POINTS_CORRECT, QUESTIONS_PER_ROUND } from '../../lib/charQuest'
+import { parseResultBody } from '../../lib/charquest/parseResultBody'
 
 // The functions URL + anon key are baked at build time; tests provide both so
 // the sign-in path is enabled (mirrors Lobby.test.tsx). CYJ-16 retired the
@@ -609,7 +610,13 @@ describe('Char Quest next-set wiring (CYJ-43)', () => {
     )
   }
 
-  function signedInFetchStub(nextSet: (call: number) => Promise<Response>) {
+  function signedInFetchStub(
+    nextSet: (call: number) => Promise<Response>,
+    // CYJ-44: completing a signed-in round fires a result-save POST; the
+    // default keeps pre-CYJ-44 tests on the success path.
+    result: () => Promise<Response> = () =>
+      Promise.resolve(new Response('{"sessionId":"s1"}', { status: 201 })),
+  ) {
     let calls = 0
     return vi.fn((input: RequestInfo | URL) => {
       const url = String(input)
@@ -622,12 +629,43 @@ describe('Char Quest next-set wiring (CYJ-43)', () => {
         calls += 1
         return nextSet(calls)
       }
+      if (url.includes('/char-quest/result')) {
+        return result()
+      }
       return Promise.resolve(new Response('{"error":"unauthorized"}', { status: 401 }))
     })
   }
 
   const nextSetCallsOf = (spy: ReturnType<typeof vi.fn>) =>
     spy.mock.calls.filter(([url]) => String(url).includes('/char-quest/next-set'))
+
+  const resultCallsOf = (spy: ReturnType<typeof vi.fn>) =>
+    spy.mock.calls.filter(([url]) => String(url).includes('/char-quest/result'))
+
+  // Plays the loaded API_ROWS round to completion: every question correct
+  // except the last, which picks a wrong option — so the save payload
+  // carries both correct:true and correct:false outcomes.
+  async function playMixedRound(container: HTMLElement) {
+    vi.useFakeTimers()
+    try {
+      for (const [i, row] of API_ROWS.entries()) {
+        const options = Array.from(
+          container.querySelectorAll<HTMLButtonElement>('.cq-option'),
+        )
+        const target =
+          i === API_ROWS.length - 1
+            ? options.find((b) => b.textContent !== row.pinyin[0])
+            : options.find((b) => b.textContent === row.pinyin[0])
+        await act(async () => {
+          target!.click()
+          vi.advanceTimersByTime(1000)
+        })
+      }
+    } finally {
+      vi.useRealTimers()
+    }
+    await flushMicrotasks()
+  }
 
   // AC #1/#2/#5: signed-in success — immediate loading state, one request
   // across a double click, and a round of exactly the returned characters.
@@ -683,7 +721,10 @@ describe('Char Quest next-set wiring (CYJ-43)', () => {
     } finally {
       vi.useRealTimers()
     }
-    expect(container.querySelector('[role="dialog"]')?.textContent).toContain('Round complete!')
+    // CYJ-44: the result is an inline phase inside the gameplay card, not a
+    // fixed-position modal.
+    expect(container.querySelector('.cq-result')?.textContent).toContain('Round complete!')
+    expect(container.querySelector('.lz-modal-backdrop')).toBeNull()
     expect(nextSetCallsOf(fetchSpy)).toHaveLength(1)
   })
 
@@ -781,5 +822,184 @@ describe('Char Quest next-set wiring (CYJ-43)', () => {
     const shownChar = container.querySelector('.cq-char')?.textContent
     expect(CHAR_CARDS.map((c) => c.char)).toContain(shownChar)
     expect(nextSetCallsOf(fetchSpy)).toHaveLength(0)
+  })
+
+  // ---- CYJ-44: result-save wiring + inline result phase ----
+
+  async function startSignedInRound(fetchSpy: ReturnType<typeof vi.fn>) {
+    vi.stubGlobal('fetch', fetchSpy)
+    const container = await renderLanding('/')
+    await flushMicrotasks()
+    await act(async () => {
+      findButton(container, 'Start the Quest')!.click()
+      for (let i = 0; i < 10; i++) await Promise.resolve()
+    })
+    return container
+  }
+
+  // AC #4: completing a signed-in round fires exactly one result-save POST
+  // whose body matches the answers clicked AND passes the server's own
+  // CYJ-41 validator — shape drift fails here, not in production.
+  it('signed-in completion sends exactly one result-save POST with the clicked outcomes', async () => {
+    const fetchSpy = signedInFetchStub(() =>
+      Promise.resolve(new Response(okBody(), { status: 200 })),
+    )
+    const container = await startSignedInRound(fetchSpy)
+    await playMixedRound(container)
+
+    const saveCalls = resultCallsOf(fetchSpy)
+    expect(saveCalls).toHaveLength(1)
+    const [url, init] = saveCalls[0] as unknown as [string, RequestInit]
+    expect(url).toBe('https://fn.example/char-quest/result')
+    expect(init.method).toBe('POST')
+    const body = JSON.parse(init.body as string)
+    expect(body.game_type).toBe('char_quest')
+    // 3 correct × 10 points; the last question was answered wrong.
+    expect(body.score).toBe(30)
+    expect(body.results).toEqual([
+      { character: '甲', correct: true },
+      { character: '乙', correct: true },
+      { character: '丙', correct: true },
+      { character: '丁', correct: false },
+    ])
+    expect(parseResultBody(body).ok).toBe(true)
+
+    // AC #1/#2 (structural): the result is an inline phase inside the
+    // gameplay card — same card as gameplay, no fixed-position modal.
+    const result = container.querySelector('.cq-card .cq-result')
+    expect(result).not.toBeNull()
+    expect(container.querySelector('.lz-modal-backdrop')).toBeNull()
+    expect(result!.textContent).toContain('Round complete!')
+    expect(result!.textContent).toContain('30')
+    // Both actions are plain in-flow buttons, present without hover.
+    expect(findButton(container, 'Play again')).toBeDefined()
+    expect(findButton(container, 'Take a break')).toBeDefined()
+  })
+
+  // AC #5: a non-2xx save failure is a visible error with a retry control,
+  // and "Play again" stays enabled and starts a new round via the CYJ-43
+  // next-set flow.
+  it('save failure (500) shows a retryable error; Play again still starts a new round', async () => {
+    const fetchSpy = signedInFetchStub(
+      () => Promise.resolve(new Response(okBody(), { status: 200 })),
+      () => Promise.resolve(new Response('{"error":"result recording failed"}', { status: 500 })),
+    )
+    const container = await startSignedInRound(fetchSpy)
+    await playMixedRound(container)
+
+    expect(container.querySelector('.cq-result [role="alert"]')?.textContent).toContain(
+      'result recording failed',
+    )
+    expect(findButton(container, 'Retry save')).toBeDefined()
+
+    const playAgain = findButton(container, 'Play again')
+    expect(playAgain).toBeDefined()
+    await act(async () => {
+      playAgain!.click()
+      for (let i = 0; i < 10; i++) await Promise.resolve()
+    })
+    expect(nextSetCallsOf(fetchSpy)).toHaveLength(2)
+    expect(container.querySelector('.cq-char')?.textContent).toBe('甲')
+  })
+
+  // AC #5: a network-level failure surfaces the same retryable error.
+  it('save network failure shows a retryable error', async () => {
+    const fetchSpy = signedInFetchStub(
+      () => Promise.resolve(new Response(okBody(), { status: 200 })),
+      () => Promise.reject(new TypeError('Failed to fetch')),
+    )
+    const container = await startSignedInRound(fetchSpy)
+    await playMixedRound(container)
+
+    expect(container.querySelector('.cq-result [role="alert"]')?.textContent).toContain(
+      'network error',
+    )
+    expect(findButton(container, 'Retry save')).toBeDefined()
+  })
+
+  // AC #6: retry re-sends the same request; on success the error is gone.
+  it('Retry save re-sends the request and dismisses the error on success', async () => {
+    let resultCalls = 0
+    const fetchSpy = signedInFetchStub(
+      () => Promise.resolve(new Response(okBody(), { status: 200 })),
+      () => {
+        resultCalls += 1
+        return resultCalls === 1
+          ? Promise.resolve(new Response('{"error":"result recording failed"}', { status: 500 }))
+          : Promise.resolve(new Response('{"sessionId":"s1"}', { status: 201 }))
+      },
+    )
+    const container = await startSignedInRound(fetchSpy)
+    await playMixedRound(container)
+    expect(container.querySelector('.cq-result [role="alert"]')).not.toBeNull()
+
+    await act(async () => {
+      findButton(container, 'Retry save')!.click()
+      for (let i = 0; i < 10; i++) await Promise.resolve()
+    })
+
+    expect(resultCalls).toBe(2)
+    expect(container.querySelector('.cq-result [role="alert"]')).toBeNull()
+    expect(container.querySelector('.cq-result')).not.toBeNull()
+  })
+
+  // AC #3: "Take a break" leaves the result screen for the card's idle
+  // (Landing) state.
+  it('Take a break returns the card to the idle state', async () => {
+    const fetchSpy = signedInFetchStub(() =>
+      Promise.resolve(new Response(okBody(), { status: 200 })),
+    )
+    const container = await startSignedInRound(fetchSpy)
+    await playMixedRound(container)
+    expect(container.querySelector('.cq-result')).not.toBeNull()
+
+    await act(async () => {
+      findButton(container, 'Take a break')!.click()
+      for (let i = 0; i < 10; i++) await Promise.resolve()
+    })
+
+    expect(container.querySelector('.cq-result')).toBeNull()
+    expect(container.querySelector('.cq-idle')).not.toBeNull()
+  })
+
+  // Guest regression: a signed-out round completes with zero save calls —
+  // the result phase renders, scores stay in localStorage only.
+  it('signed-out completion shows the result with no result-save request', async () => {
+    const fetchSpy = vi.fn((input: RequestInfo | URL) => {
+      const url = String(input)
+      if (url.endsWith('/auth/me')) {
+        return Promise.resolve(new Response('{"error":"no session"}', { status: 401 }))
+      }
+      return Promise.resolve(new Response('{"error":"unauthorized"}', { status: 401 }))
+    })
+    vi.stubGlobal('fetch', fetchSpy)
+    const container = await renderLanding('/')
+    await flushMicrotasks()
+    await act(async () => {
+      findButton(container, 'Start the Quest')!.click()
+      for (let i = 0; i < 10; i++) await Promise.resolve()
+    })
+
+    vi.useFakeTimers()
+    try {
+      for (let i = 0; i < QUESTIONS_PER_ROUND; i++) {
+        const char = container.querySelector('.cq-char')?.textContent
+        const card = CHAR_CARDS.find((c) => c.char === char)!
+        const correct = Array.from(
+          container.querySelectorAll<HTMLButtonElement>('.cq-option'),
+        ).find((b) => b.textContent === card.pinyin)
+        await act(async () => {
+          correct!.click()
+          vi.advanceTimersByTime(1000)
+        })
+      }
+    } finally {
+      vi.useRealTimers()
+    }
+    await flushMicrotasks()
+
+    expect(container.querySelector('.cq-result')?.textContent).toContain('Round complete!')
+    expect(resultCallsOf(fetchSpy)).toHaveLength(0)
+    expect(container.querySelector('.cq-result [role="alert"]')).toBeNull()
   })
 })

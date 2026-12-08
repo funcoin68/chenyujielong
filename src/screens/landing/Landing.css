@@ -562,6 +562,23 @@
   color: hsl(var(--lz-destructive));
 }
 
+/* CYJ-44: the round result is an inline phase inside the gameplay card —
+   same width as gameplay by construction, no fixed-position modal, no
+   second hover surface. */
+.miaoyu .cq-result {
+  padding: 1rem 0;
+  text-align: center;
+}
+
+.miaoyu .cq-result .lz-practiced {
+  max-width: 24rem;
+  margin: 1rem auto 0;
+}
+
+.miaoyu .cq-save-error {
+  margin-top: 1rem;
+}
+
 .miaoyu .cq-question {
   text-align: center;
 }

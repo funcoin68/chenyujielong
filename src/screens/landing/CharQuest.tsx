@@ -7,7 +7,7 @@ import {
   buildRoundFromCharacters,
   type Question,
 } from '../../lib/charQuest'
-import { fetchNextSet } from '../../quest/questClient'
+import { fetchNextSet, saveResult } from '../../quest/questClient'
 
 const HINTS_PER_ROUND = 3
 const BEST_KEY = 'miaoyu-charquest-best'
@@ -66,13 +66,21 @@ export function CharQuest({ signedIn }: { signedIn: boolean }) {
   const [hintsLeft, setHintsLeft] = useState(HINTS_PER_ROUND)
   const [confetti, setConfetti] = useState<ConfettiBit[]>([])
   const [shake, setShake] = useState(false)
-  const [practiced, setPracticed] = useState<string[]>([])
+  // CYJ-44: per-question outcomes — the payload the result endpoint needs;
+  // the "Characters practiced" line derives from it.
+  const [outcomes, setOutcomes] = useState<{ character: string; correct: boolean }[]>([])
   const [errorMessage, setErrorMessage] = useState('')
+  const [saveState, setSaveState] = useState<'idle' | 'saving' | 'saved' | 'failed'>('idle')
+  const [saveError, setSaveError] = useState('')
   const [best, setBest] = useState<number>(readBest)
   // CYJ-43 AC #5: an in-flight next-set request dedupes repeat CTA clicks —
   // state alone can't, because a same-tick double click lands before the
   // re-render that hides the button.
   const inFlightRef = useRef(false)
+  // CYJ-44 AC #4: one result-save per finished round — re-renders and
+  // StrictMode double-effects must not double-send. Reset per round in
+  // beginRound (same discipline as inFlightRef).
+  const saveFiredRef = useRef(false)
 
   const question = round[index]
 
@@ -92,7 +100,10 @@ export function CharQuest({ signedIn }: { signedIn: boolean }) {
       setCorrectCount(0)
       setStreak(0)
       setHintsLeft(HINTS_PER_ROUND)
-      setPracticed([])
+      setOutcomes([])
+      setSaveState('idle')
+      setSaveError('')
+      saveFiredRef.current = false
       setPhase('playing')
     }
     if (!signedIn) {
@@ -132,10 +143,40 @@ export function CharQuest({ signedIn }: { signedIn: boolean }) {
     }
   }, [phase, score, best])
 
+  const saveRound = useCallback(() => {
+    setSaveState('saving')
+    void saveResult({
+      game_type: 'char_quest',
+      timestamp: new Date().toISOString(),
+      score,
+      results: outcomes,
+    }).then((result) => {
+      if (result.kind === 'ok') {
+        setSaveState('saved')
+        return
+      }
+      setSaveState('failed')
+      setSaveError(
+        result.kind === 'unauthorized'
+          ? 'Your session has expired — sign in again, then retry.'
+          : result.message,
+      )
+    })
+  }, [score, outcomes])
+
+  // CYJ-44 AC #4: completing a signed-in round fires exactly one result-save
+  // (the ref blocks re-render/StrictMode double-fires; retry re-runs
+  // saveRound directly). Guests never call the session-gated endpoint.
+  useEffect(() => {
+    if (phase !== 'over' || !signedIn || saveFiredRef.current) return
+    saveFiredRef.current = true
+    saveRound()
+  }, [phase, signedIn, saveRound])
+
   const pick = (option: string) => {
     if (phase !== 'playing' || picked || eliminated.has(option)) return
     setPicked(option)
-    setPracticed((l) => [...l, question.card.char])
+    setOutcomes((l) => [...l, { character: question.card.char, correct: option === question.answer }])
     if (option === question.answer) {
       const newScore = score + POINTS_CORRECT
       const newStreak = streak + 1
@@ -300,19 +341,8 @@ export function CharQuest({ signedIn }: { signedIn: boolean }) {
             </div>
           </>
         )}
-      </div>
-
-      {phase === 'over' && (
-        <div
-          className="lz-modal-backdrop"
-          role="dialog"
-          aria-modal="true"
-          aria-label="Round results"
-          onClick={(e) => {
-            if (e.target === e.currentTarget) setPhase('idle')
-          }}
-        >
-          <div className="game-card lz-modal">
+        {phase === 'over' && (
+          <div className="cq-result">
             <p className="lz-modal-kicker mono">Round complete!</p>
             <p className="lz-modal-score">
               {score}
@@ -322,10 +352,31 @@ export function CharQuest({ signedIn }: { signedIn: boolean }) {
               {correctCount} of {round.length} correct
               {score >= best && score > 0 && <span className="lz-record">New record!</span>}
             </p>
-            {practiced.length > 0 && (
+            {outcomes.length > 0 && (
               <div className="lz-practiced">
                 <p className="lz-practiced-label">Characters practiced</p>
-                <p className="lz-practiced-chars">{practiced.join(' ')}</p>
+                <p className="lz-practiced-chars">
+                  {outcomes.map((o) => o.character).join(' ')}
+                </p>
+              </div>
+            )}
+            {saveState === 'saving' && (
+              <p className="cq-status mono" role="status">
+                Saving your results…
+              </p>
+            )}
+            {saveState === 'failed' && (
+              <div className="cq-save-error">
+                <p className="cq-status cq-status--error" role="alert">
+                  {saveError}
+                </p>
+                <button
+                  type="button"
+                  onClick={() => saveRound()}
+                  className="push-btn push-btn--ghost"
+                >
+                  Retry save
+                </button>
               </div>
             )}
             <div className="lz-modal-actions">
@@ -341,8 +392,8 @@ export function CharQuest({ signedIn }: { signedIn: boolean }) {
               </button>
             </div>
           </div>
-        </div>
-      )}
+        )}
+      </div>
     </div>
   )
 }
