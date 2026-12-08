@@ -1,7 +1,8 @@
 // char-quest: Char Quest persistence + adaptive next-set selection (CYJ-41).
 // Transport only — decision logic lives in src/lib/charquest/ (see
 // supabase/functions/README.md): this file owns env checks, session-cookie
-// resolution, PostgREST IO, the Anthropic Messages API call, and HTTP
+// resolution, PostgREST IO, the Kimi (Anthropic-compatible) Messages API
+// call, and HTTP
 // responses; src/lib/charquest/ owns every branch decision (400/401/201/200/
 // 500 mapping, set selection, fallback policy).
 import { parseResultBody } from '../../../src/lib/charquest/parseResultBody.ts'
@@ -13,10 +14,10 @@ import { buildNextSetPrompt, parseLlmCharacterList } from '../../../src/lib/char
 import { resolveUserId } from '../../../src/lib/auth/session.ts'
 
 // AC #8: missing config must be a loud cold-start error, not a silent 500.
-// ANTHROPIC_API_KEY is required at cold start (a missing key 500s every
-// request); a request-TIME LLM failure degrades to the deterministic
-// fallback with fallback: true instead (AC #7).
-const REQUIRED_ENV = ['APP_BASE_URL', 'SUPABASE_URL', 'SUPABASE_SERVICE_ROLE_KEY', 'ANTHROPIC_API_KEY']
+// KIMI_API_KEY is required at cold start (a missing key 500s every request);
+// a request-TIME LLM failure degrades to the deterministic fallback with
+// fallback: true instead (AC #7).
+const REQUIRED_ENV = ['APP_BASE_URL', 'SUPABASE_URL', 'SUPABASE_SERVICE_ROLE_KEY', 'KIMI_API_KEY']
 const missingEnv = REQUIRED_ENV.filter((name) => !Deno.env.get(name))
 if (missingEnv.length > 0) {
   console.error(
@@ -29,8 +30,9 @@ const CONFIG = {
   appBaseUrl: (Deno.env.get('APP_BASE_URL') ?? '').replace(/\/+$/, ''),
   supabaseUrl: (Deno.env.get('SUPABASE_URL') ?? '').replace(/\/+$/, ''),
   serviceRoleKey: Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '',
-  anthropicApiKey: Deno.env.get('ANTHROPIC_API_KEY') ?? '',
-  anthropicModel: Deno.env.get('ANTHROPIC_MODEL') ?? 'claude-haiku-5-5',
+  kimiApiKey: Deno.env.get('KIMI_API_KEY') ?? '',
+  kimiModel: Deno.env.get('KIMI_MODEL') ?? 'kimi-k2.8',
+  kimiBaseUrl: (Deno.env.get('KIMI_BASE_URL') ?? 'https://api.moonshot.ai/anthropic').replace(/\/+$/, ''),
 }
 
 // PostgREST via the service role — RLS is enabled with no policies, so ONLY
@@ -216,18 +218,20 @@ async function selectCharacterPool(): Promise<{ ok: true; pool: CharacterPoolRow
 // to the deterministic fallback (AC #7); failures are logged status-only
 // (the response body can echo request detail into logs). The LLM never
 // writes: its output is validated against chinese_characters in the decision
-// layer before use.
-async function callLlm(prompt: string): Promise<string | null> {
+// layer before use. The wire format is the Anthropic Messages API, which
+// Kimi serves compatibly — `anthropic-version` below is the protocol version
+// header that endpoint expects, not Anthropic provider lock-in.
+async function callKimi(prompt: string): Promise<string | null> {
   try {
-    const res = await fetch('https://api.anthropic.com/v1/messages', {
+    const res = await fetch(`${CONFIG.kimiBaseUrl}/v1/messages`, {
       method: 'POST',
       headers: {
-        'x-api-key': CONFIG.anthropicApiKey,
+        'x-api-key': CONFIG.kimiApiKey,
         'anthropic-version': '2023-06-01',
         'content-type': 'application/json',
       },
       body: JSON.stringify({
-        model: CONFIG.anthropicModel,
+        model: CONFIG.kimiModel,
         max_tokens: 1024,
         temperature: 0,
         messages: [{ role: 'user', content: prompt }],
@@ -374,7 +378,7 @@ async function handleNextSet(req: Request): Promise<Response> {
 
   let llmOutput: string[] | null = null
   if (history.sessions.length > 0) {
-    const raw = await callLlm(buildNextSetPrompt(history.sessions, size, pool.pool))
+    const raw = await callKimi(buildNextSetPrompt(history.sessions, size, pool.pool))
     llmOutput = raw === null ? null : parseLlmCharacterList(raw)
   }
 

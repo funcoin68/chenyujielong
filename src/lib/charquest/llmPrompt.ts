@@ -1,7 +1,8 @@
 /**
  * Char Quest LLM prompt builder + output parser (CYJ-41). Pure functions so
  * the prompt contract and the strict output validation are Vitest-covered;
- * the Edge Function owns the HTTP call to the Anthropic Messages API and
+ * the Edge Function owns the HTTP call to the Kimi (Anthropic-compatible)
+ * Messages API and
  * maps a null parse to the deterministic fallback (never a silent failure).
  */
 
