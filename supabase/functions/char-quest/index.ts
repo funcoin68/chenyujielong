@@ -12,12 +12,12 @@ import type { CharacterPoolRow } from '../../../src/lib/charquest/deterministicS
 import { buildNextSetPrompt, parseLlmCharacterList } from '../../../src/lib/charquest/llmPrompt.ts'
 import { resolveUserId } from '../../../src/lib/auth/session.ts'
 
-// AC #8: missing config must be a loud cold-start error, not a silent 500.
-// AC #1: the LLM endpoint and model are env-configured with no hard-coded
-// values in the repo, so KIMI_MODEL and KIMI_BASE_URL are required alongside
-// KIMI_API_KEY. A missing key 500s every request at cold start; a
+// CYJ-41 AC #8: missing config must be a loud cold-start error, not a silent
+// 500. CYJ-42 AC #1: the LLM endpoint and model are env-configured with no
+// hard-coded values in the repo, so KIMI_MODEL and KIMI_BASE_URL are required
+// alongside KIMI_API_KEY. A missing key 500s every request at cold start; a
 // request-TIME LLM failure degrades to the deterministic fallback with
-// fallback: true instead (AC #7).
+// fallback: true instead (CYJ-41 AC #7).
 const REQUIRED_ENV = [
   'APP_BASE_URL',
   'SUPABASE_URL',
