@@ -6,7 +6,7 @@ import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
 import Landing from './Landing'
 import { invalidateSessionCache } from '../../auth/sessionClient'
 import { memoryStorage } from '../../auth/memoryStorage'
-import { CHAR_CARDS, buildQuestion, buildRound, POINTS_CORRECT } from '../../lib/charQuest'
+import { CHAR_CARDS, buildQuestion, buildRound, buildRoundFromCharacters, POINTS_CORRECT } from '../../lib/charQuest'
 
 // The functions URL + anon key are baked at build time; tests provide both so
 // the sign-in path is enabled (mirrors Lobby.test.tsx). CYJ-16 retired the
@@ -466,6 +466,55 @@ describe('charQuest question builder', () => {
       expect(c.word.length).toBeGreaterThan(0)
     }
   })
+
+  // CYJ-43: the signed-in round is built from the next-set API rows, never
+  // re-drawn from the local deck.
+  describe('buildRoundFromCharacters (CYJ-43)', () => {
+    const rows = [
+      { character: '山', pinyin: ['shān'], complexity: 1 },
+      { character: '水', pinyin: ['shuǐ'], complexity: 1 },
+      { character: '火', pinyin: ['huǒ'], complexity: 1 },
+      { character: '好', pinyin: ['hǎo', 'hào'], complexity: 2 },
+    ]
+
+    it('preserves the server row order as question order, with the first reading as the answer', () => {
+      const round = buildRoundFromCharacters(rows, seededRand(5))
+      expect(round.map((q) => q.card.char)).toEqual(['山', '水', '火', '好'])
+      expect(round.map((q) => q.answer)).toEqual(['shān', 'shuǐ', 'huǒ', 'hǎo'])
+    })
+
+    it('every question offers the answer plus distinct first readings of the other rows', () => {
+      const round = buildRoundFromCharacters(rows, seededRand(5))
+      for (const q of round) {
+        expect(q.options).toContain(q.answer)
+        expect(new Set(q.options).size).toBe(q.options.length)
+        expect(q.options.length).toBe(4)
+        for (const opt of q.options.filter((o) => o !== q.answer)) {
+          expect(['shān', 'shuǐ', 'huǒ', 'hǎo']).toContain(opt)
+        }
+      }
+    })
+
+    it('uses the first reading of a multi-reading row and leaves word empty', () => {
+      const round = buildRoundFromCharacters(rows, seededRand(5))
+      const hao = round.find((q) => q.card.char === '好')!
+      expect(hao.card.pinyin).toBe('hǎo')
+      expect(hao.card.word).toBe('')
+    })
+
+    it('degrades to fewer options with fewer than 4 rows — never throws', () => {
+      const round = buildRoundFromCharacters(rows.slice(0, 2), seededRand(5))
+      expect(round).toHaveLength(2)
+      for (const q of round) {
+        expect(q.options).toContain(q.answer)
+        expect(q.options.length).toBe(2)
+      }
+    })
+
+    it('returns an empty round for an empty row list', () => {
+      expect(buildRoundFromCharacters([], seededRand(5))).toEqual([])
+    })
+  })
 })
 
 describe('Landing redesign smoke', () => {
@@ -525,5 +574,212 @@ describe('Landing redesign smoke', () => {
     expect(idiomCard).toBeDefined()
     const link = idiomCard!.querySelector('a[href="/lobby"]')
     expect(link).not.toBeNull()
+  })
+})
+
+describe('Char Quest next-set wiring (CYJ-43)', () => {
+  const CYJ43_USER = {
+    id: 'u1',
+    email: 'janedoe@example.com',
+    display_name: 'Jane Doe',
+    avatar_url: null,
+  }
+  // Characters deliberately NOT in CHAR_CARDS, so any fixture leakage into a
+  // signed-in round is visible.
+  const API_ROWS = [
+    { character: '甲', pinyin: ['jiǎ'], complexity: 1 },
+    { character: '乙', pinyin: ['yǐ'], complexity: 1 },
+    { character: '丙', pinyin: ['bǐng'], complexity: 2 },
+    { character: '丁', pinyin: ['dīng'], complexity: 2 },
+  ]
+  const okBody = () =>
+    JSON.stringify({ characters: API_ROWS, based_on_sessions: [], fallback: false })
+
+  function deferred<T>() {
+    let resolve!: (v: T) => void
+    const promise = new Promise<T>((res) => {
+      resolve = res
+    })
+    return { promise, resolve }
+  }
+
+  function findButton(container: HTMLElement, label: string) {
+    return Array.from(container.querySelectorAll('button')).find(
+      (b) => b.textContent?.trim() === label,
+    )
+  }
+
+  function signedInFetchStub(nextSet: (call: number) => Promise<Response>) {
+    let calls = 0
+    return vi.fn((input: RequestInfo | URL) => {
+      const url = String(input)
+      if (url.endsWith('/auth/me')) {
+        return Promise.resolve(
+          new Response(JSON.stringify({ user: CYJ43_USER }), { status: 200 }),
+        )
+      }
+      if (url.includes('/char-quest/next-set')) {
+        calls += 1
+        return nextSet(calls)
+      }
+      return Promise.resolve(new Response('{"error":"unauthorized"}', { status: 401 }))
+    })
+  }
+
+  const nextSetCallsOf = (spy: ReturnType<typeof vi.fn>) =>
+    spy.mock.calls.filter(([url]) => String(url).includes('/char-quest/next-set'))
+
+  // AC #1/#2/#5: signed-in success — immediate loading state, one request
+  // across a double click, and a round of exactly the returned characters.
+  it('signed-in success: loading state, one request across a double click, round of exactly the returned characters', async () => {
+    const gate = deferred<Response>()
+    const fetchSpy = signedInFetchStub(() => gate.promise)
+    vi.stubGlobal('fetch', fetchSpy)
+    const container = await renderLanding('/')
+    await flushMicrotasks()
+
+    const start = findButton(container, 'Start the Quest')
+    expect(start).toBeDefined()
+    await act(async () => {
+      start!.click()
+      start!.click() // AC #5: rapid repeat click while the request is in flight
+    })
+
+    // AC #1: the card transitions immediately to a loading state.
+    expect(container.querySelector('.cq-card [role="status"]')).not.toBeNull()
+    expect(container.querySelector('.cq-char')).toBeNull()
+    expect(nextSetCallsOf(fetchSpy)).toHaveLength(1)
+    const [requestUrl] = nextSetCallsOf(fetchSpy)[0] as unknown as [string]
+    expect(requestUrl).toBe('https://fn.example/char-quest/next-set?size=10')
+
+    await act(async () => {
+      gate.resolve(new Response(okBody(), { status: 200 }))
+      for (let i = 0; i < 10; i++) await Promise.resolve()
+    })
+
+    // AC #2: the rendered round is exactly the returned characters, in
+    // order — none of them exist in the local fixture deck.
+    const localChars = new Set(CHAR_CARDS.map((c) => c.char))
+    for (const row of API_ROWS) expect(localChars.has(row.character)).toBe(false)
+    vi.useFakeTimers()
+    try {
+      for (const row of API_ROWS) {
+        expect(container.querySelector('.cq-char')?.textContent).toBe(row.character)
+        const options = Array.from(container.querySelectorAll('.cq-option')).map(
+          (b) => b.textContent,
+        )
+        expect(options).toContain(row.pinyin[0])
+        for (const opt of options) {
+          expect(API_ROWS.flatMap((r) => r.pinyin)).toContain(opt)
+        }
+        const correct = Array.from(
+          container.querySelectorAll<HTMLButtonElement>('.cq-option'),
+        ).find((b) => b.textContent === row.pinyin[0])
+        await act(async () => {
+          correct!.click()
+          vi.advanceTimersByTime(1000)
+        })
+      }
+    } finally {
+      vi.useRealTimers()
+    }
+    expect(container.querySelector('[role="dialog"]')?.textContent).toContain('Round complete!')
+    expect(nextSetCallsOf(fetchSpy)).toHaveLength(1)
+  })
+
+  // AC #4: non-2xx — visible error + retry that re-fetches; the local deck
+  // is never substituted.
+  it('signed-in non-2xx failure: error alert with retry that re-fetches, never the local deck', async () => {
+    const fetchSpy = signedInFetchStub((call) =>
+      call === 1
+        ? Promise.resolve(new Response('{"error":"history lookup failed"}', { status: 500 }))
+        : Promise.resolve(new Response(okBody(), { status: 200 })),
+    )
+    vi.stubGlobal('fetch', fetchSpy)
+    const container = await renderLanding('/')
+    await flushMicrotasks()
+
+    await act(async () => {
+      findButton(container, 'Start the Quest')!.click()
+      for (let i = 0; i < 10; i++) await Promise.resolve()
+    })
+
+    expect(container.querySelector('.cq-card [role="alert"]')?.textContent).toContain(
+      'history lookup failed',
+    )
+    expect(container.querySelector('.cq-char')).toBeNull()
+
+    const retry = findButton(container, 'Retry')
+    expect(retry).toBeDefined()
+    await act(async () => {
+      retry!.click()
+      for (let i = 0; i < 10; i++) await Promise.resolve()
+    })
+
+    expect(container.querySelector('.cq-char')?.textContent).toBe('甲')
+    expect(nextSetCallsOf(fetchSpy)).toHaveLength(2)
+  })
+
+  // AC #4: network error — same visible failure, never a silent fallback.
+  it('signed-in network failure: error alert carrying the network error, no local-deck question', async () => {
+    const fetchSpy = signedInFetchStub(() => Promise.reject(new TypeError('Failed to fetch')))
+    vi.stubGlobal('fetch', fetchSpy)
+    const container = await renderLanding('/')
+    await flushMicrotasks()
+
+    await act(async () => {
+      findButton(container, 'Start the Quest')!.click()
+      for (let i = 0; i < 10; i++) await Promise.resolve()
+    })
+
+    expect(container.querySelector('.cq-card [role="alert"]')?.textContent).toContain(
+      'network error',
+    )
+    expect(container.querySelector('.cq-char')).toBeNull()
+  })
+
+  // AC #4: a 401 mid-session is a visible error with retry, not a quiet
+  // downgrade to the guest deck.
+  it('signed-in 401: session-expired error with retry, no local-deck question', async () => {
+    const fetchSpy = signedInFetchStub(() =>
+      Promise.resolve(new Response('{"error":"no session"}', { status: 401 })),
+    )
+    vi.stubGlobal('fetch', fetchSpy)
+    const container = await renderLanding('/')
+    await flushMicrotasks()
+
+    await act(async () => {
+      findButton(container, 'Start the Quest')!.click()
+      for (let i = 0; i < 10; i++) await Promise.resolve()
+    })
+
+    expect(container.querySelector('.cq-card [role="alert"]')?.textContent).toContain(
+      'sign in again',
+    )
+    expect(container.querySelector('.cq-char')).toBeNull()
+    expect(findButton(container, 'Retry')).toBeDefined()
+  })
+
+  // AC #3: signed-out click plays the local deck with zero next-set requests.
+  it('signed-out click plays the local deck and makes no next-set request', async () => {
+    const fetchSpy = vi.fn((input: RequestInfo | URL) => {
+      const url = String(input)
+      if (url.endsWith('/auth/me')) {
+        return Promise.resolve(new Response('{"error":"no session"}', { status: 401 }))
+      }
+      return Promise.resolve(new Response('{"error":"unauthorized"}', { status: 401 }))
+    })
+    vi.stubGlobal('fetch', fetchSpy)
+    const container = await renderLanding('/')
+    await flushMicrotasks()
+
+    await act(async () => {
+      findButton(container, 'Start the Quest')!.click()
+      for (let i = 0; i < 10; i++) await Promise.resolve()
+    })
+
+    const shownChar = container.querySelector('.cq-char')?.textContent
+    expect(CHAR_CARDS.map((c) => c.char)).toContain(shownChar)
+    expect(nextSetCallsOf(fetchSpy)).toHaveLength(0)
   })
 })

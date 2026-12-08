@@ -1,6 +1,6 @@
 import { CharQuest } from './CharQuest'
 
-export function Hero() {
+export function Hero({ signedIn }: { signedIn: boolean }) {
   return (
     <section id="play" className="lz-hero">
       <div className="lz-hero-bgword" aria-hidden="true">
@@ -44,7 +44,7 @@ export function Hero() {
         </div>
 
         <div className="rise">
-          <CharQuest />
+          <CharQuest signedIn={signedIn} />
           <p className="lz-guest-note mono">Guest mode · scores stay on this device</p>
         </div>
       </div>
