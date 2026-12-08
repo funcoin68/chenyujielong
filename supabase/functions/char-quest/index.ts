@@ -2,9 +2,8 @@
 // Transport only — decision logic lives in src/lib/charquest/ (see
 // supabase/functions/README.md): this file owns env checks, session-cookie
 // resolution, PostgREST IO, the Kimi (Anthropic-compatible) Messages API
-// call, and HTTP
-// responses; src/lib/charquest/ owns every branch decision (400/401/201/200/
-// 500 mapping, set selection, fallback policy).
+// call, and HTTP responses; src/lib/charquest/ owns every branch decision
+// (400/401/201/200/500 mapping, set selection, fallback policy).
 import { parseResultBody } from '../../../src/lib/charquest/parseResultBody.ts'
 import { recordResultDecision, quizSessionInsertRow } from '../../../src/lib/charquest/recordResultDecision.ts'
 import { nextSetDecision, recentSessionsPath } from '../../../src/lib/charquest/nextSetDecision.ts'
@@ -14,10 +13,19 @@ import { buildNextSetPrompt, parseLlmCharacterList } from '../../../src/lib/char
 import { resolveUserId } from '../../../src/lib/auth/session.ts'
 
 // AC #8: missing config must be a loud cold-start error, not a silent 500.
-// KIMI_API_KEY is required at cold start (a missing key 500s every request);
-// a request-TIME LLM failure degrades to the deterministic fallback with
+// AC #1: the LLM endpoint and model are env-configured with no hard-coded
+// values in the repo, so KIMI_MODEL and KIMI_BASE_URL are required alongside
+// KIMI_API_KEY. A missing key 500s every request at cold start; a
+// request-TIME LLM failure degrades to the deterministic fallback with
 // fallback: true instead (AC #7).
-const REQUIRED_ENV = ['APP_BASE_URL', 'SUPABASE_URL', 'SUPABASE_SERVICE_ROLE_KEY', 'KIMI_API_KEY']
+const REQUIRED_ENV = [
+  'APP_BASE_URL',
+  'SUPABASE_URL',
+  'SUPABASE_SERVICE_ROLE_KEY',
+  'KIMI_API_KEY',
+  'KIMI_MODEL',
+  'KIMI_BASE_URL',
+]
 const missingEnv = REQUIRED_ENV.filter((name) => !Deno.env.get(name))
 if (missingEnv.length > 0) {
   console.error(
@@ -31,8 +39,8 @@ const CONFIG = {
   supabaseUrl: (Deno.env.get('SUPABASE_URL') ?? '').replace(/\/+$/, ''),
   serviceRoleKey: Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '',
   kimiApiKey: Deno.env.get('KIMI_API_KEY') ?? '',
-  kimiModel: Deno.env.get('KIMI_MODEL') ?? 'kimi-k2.8',
-  kimiBaseUrl: (Deno.env.get('KIMI_BASE_URL') ?? 'https://api.moonshot.ai/anthropic').replace(/\/+$/, ''),
+  kimiModel: Deno.env.get('KIMI_MODEL') ?? '',
+  kimiBaseUrl: (Deno.env.get('KIMI_BASE_URL') ?? '').replace(/\/+$/, ''),
 }
 
 // PostgREST via the service role — RLS is enabled with no policies, so ONLY
