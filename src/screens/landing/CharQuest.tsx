@@ -83,6 +83,10 @@ export function CharQuest({ signedIn }: { signedIn: boolean }) {
   const saveFiredRef = useRef(false)
 
   const question = round[index]
+  // CYJ-46: every non-idle phase (loading/error/playing/over) renders the
+  // card at 90% of the viewport; "Take a break" (phase → idle) and any fresh
+  // Landing mount collapse it back to the inline hero size.
+  const expanded = phase !== 'idle'
 
   const popConfetti = useCallback((count: number) => {
     setConfetti((bits) => [...bits, ...burst(count)])
@@ -216,7 +220,7 @@ export function CharQuest({ signedIn }: { signedIn: boolean }) {
   }
 
   return (
-    <div className="game-card cq-card">
+    <div className={expanded ? 'game-card cq-card cq-card--expanded' : 'game-card cq-card'}>
       <div className="confetti-layer" aria-hidden="true">
         {confetti.map((bit) => (
           <span
