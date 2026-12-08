@@ -1,16 +1,19 @@
-import { useCallback, useEffect, useState, type CSSProperties } from 'react'
+import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react'
 import {
   CHAR_CARDS,
   POINTS_CORRECT,
+  QUESTIONS_PER_ROUND,
   buildRound,
+  buildRoundFromCharacters,
   type Question,
 } from '../../lib/charQuest'
+import { fetchNextSet } from '../../quest/questClient'
 
 const HINTS_PER_ROUND = 3
 const BEST_KEY = 'miaoyu-charquest-best'
 const ADVANCE_MS = 950
 
-type Phase = 'idle' | 'playing' | 'over'
+type Phase = 'idle' | 'loading' | 'playing' | 'error' | 'over'
 
 interface ConfettiBit {
   id: number
@@ -47,9 +50,11 @@ function readBest(): number {
 
 /**
  * Char Quest — the playable hero demo on the landing page. Guests pick the
- * correct pinyin for a character; scores stay in localStorage on-device.
+ * correct pinyin for a character from the local deck; signed-in users play
+ * the adaptive set from the char-quest next-set API (CYJ-43). Scores stay in
+ * localStorage on-device.
  */
-export function CharQuest() {
+export function CharQuest({ signedIn }: { signedIn: boolean }) {
   const [phase, setPhase] = useState<Phase>('idle')
   const [round, setRound] = useState<Question[]>([])
   const [index, setIndex] = useState(0)
@@ -62,7 +67,12 @@ export function CharQuest() {
   const [confetti, setConfetti] = useState<ConfettiBit[]>([])
   const [shake, setShake] = useState(false)
   const [practiced, setPracticed] = useState<string[]>([])
+  const [errorMessage, setErrorMessage] = useState('')
   const [best, setBest] = useState<number>(readBest)
+  // CYJ-43 AC #5: an in-flight next-set request dedupes repeat CTA clicks —
+  // state alone can't, because a same-tick double click lands before the
+  // re-render that hides the button.
+  const inFlightRef = useRef(false)
 
   const question = round[index]
 
@@ -72,17 +82,44 @@ export function CharQuest() {
   }, [])
 
   const start = useCallback(() => {
-    setRound(buildRound())
-    setIndex(0)
-    setPicked(null)
-    setEliminated(new Set())
-    setScore(0)
-    setCorrectCount(0)
-    setStreak(0)
-    setHintsLeft(HINTS_PER_ROUND)
-    setPracticed([])
-    setPhase('playing')
-  }, [])
+    if (inFlightRef.current) return
+    const beginRound = (questions: Question[]) => {
+      setRound(questions)
+      setIndex(0)
+      setPicked(null)
+      setEliminated(new Set())
+      setScore(0)
+      setCorrectCount(0)
+      setStreak(0)
+      setHintsLeft(HINTS_PER_ROUND)
+      setPracticed([])
+      setPhase('playing')
+    }
+    if (!signedIn) {
+      // Guests keep the local deck with zero network calls (AC #3).
+      beginRound(buildRound())
+      return
+    }
+    // Signed-in: transition immediately (AC #1), then play exactly the
+    // characters the next-set API returns (AC #2). Every failure — network,
+    // non-2xx, 401 — is a visible error with a retry that re-runs this same
+    // fetch; the local deck is never silently substituted (AC #4).
+    inFlightRef.current = true
+    setPhase('loading')
+    void fetchNextSet(QUESTIONS_PER_ROUND).then((result) => {
+      inFlightRef.current = false
+      if (result.kind === 'ok') {
+        beginRound(buildRoundFromCharacters(result.characters))
+      } else {
+        setErrorMessage(
+          result.kind === 'unauthorized'
+            ? 'Your session has expired — sign in again, then retry.'
+            : result.message,
+        )
+        setPhase('error')
+      }
+    })
+  }, [signedIn])
 
   useEffect(() => {
     if (phase === 'over' && score > best) {
@@ -187,13 +224,32 @@ export function CharQuest() {
           </div>
         )}
 
+        {phase === 'loading' && (
+          <div className="cq-idle">
+            <p className="cq-status mono" role="status">
+              Picking your characters…
+            </p>
+          </div>
+        )}
+
+        {phase === 'error' && (
+          <div className="cq-idle">
+            <p className="cq-status cq-status--error" role="alert">
+              {errorMessage}
+            </p>
+            <button type="button" onClick={start} className="push-btn cq-start">
+              Retry
+            </button>
+          </div>
+        )}
+
         {phase === 'playing' && question && (
           <>
             <div className="cq-question">
               <p className="cq-char" aria-label={`Character ${question.card.char}`}>
                 {question.card.char}
               </p>
-              <p className="cq-word">Example word: {question.card.word}</p>
+              {question.card.word && <p className="cq-word">Example word: {question.card.word}</p>}
             </div>
 
             <div className="cq-options">

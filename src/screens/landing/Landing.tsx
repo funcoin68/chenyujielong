@@ -190,7 +190,9 @@ export default function Landing() {
       )}
 
       <main>
-        <Hero />
+        {/* CYJ-43: the session state Landing already resolved decides whether
+            the hero CTA fetches the next-set API or plays the local deck. */}
+        <Hero signedIn={sessionStatus === 'signed-in'} />
         <Marquee />
         <GamePlaza />
         <HowItWorks />

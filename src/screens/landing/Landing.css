@@ -549,6 +549,19 @@
   font-size: 1.125rem;
 }
 
+/* CYJ-43: next-set loading + error states share the idle layout. */
+.miaoyu .cq-status {
+  margin: 1rem 0 0;
+  max-width: 24rem;
+  font-size: 15px;
+  line-height: 1.65;
+  color: hsl(var(--lz-ink-soft));
+}
+
+.miaoyu .cq-status--error {
+  color: hsl(var(--lz-destructive));
+}
+
 .miaoyu .cq-question {
   text-align: center;
 }
