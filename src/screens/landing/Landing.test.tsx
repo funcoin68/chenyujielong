@@ -644,7 +644,7 @@ describe('Char Quest next-set wiring (CYJ-43)', () => {
 
   // Plays the loaded API_ROWS round to completion: every question correct
   // except the last, which picks a wrong option — so the save payload
-  // carries both correct:true and correct:false outcomes.
+  // carries both 'y' and 'n' outcomes.
   async function playMixedRound(container: HTMLElement) {
     vi.useFakeTimers()
     try {
@@ -854,14 +854,10 @@ describe('Char Quest next-set wiring (CYJ-43)', () => {
     expect(init.method).toBe('POST')
     const body = JSON.parse(init.body as string)
     expect(body.game_type).toBe('char_quest')
-    // 3 correct × 10 points; the last question was answered wrong.
-    expect(body.score).toBe(30)
-    expect(body.results).toEqual([
-      { character: '甲', correct: true },
-      { character: '乙', correct: true },
-      { character: '丙', correct: true },
-      { character: '丁', correct: false },
-    ])
+    // CYJ-45: 3 correct of 4 — "N/M" text plus the per-character y/n object;
+    // the last question was answered wrong.
+    expect(body.score).toBe('3/4')
+    expect(body.result).toEqual({ 甲: 'y', 乙: 'y', 丙: 'y', 丁: 'n' })
     expect(parseResultBody(body).ok).toBe(true)
 
     // AC #1/#2 (structural): the result is an inline phase inside the

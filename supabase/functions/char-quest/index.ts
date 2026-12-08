@@ -1,13 +1,13 @@
-// char-quest: Char Quest persistence + adaptive next-set selection (CYJ-41).
+// char-quest: Char Quest persistence + adaptive next-set selection (CYJ-45).
 // Transport only — decision logic lives in src/lib/charquest/ (see
 // supabase/functions/README.md): this file owns env checks, session-cookie
 // resolution, PostgREST IO, the Kimi (Anthropic-compatible) Messages API
 // call, and HTTP responses; src/lib/charquest/ owns every branch decision
 // (400/401/201/200/500 mapping, set selection, fallback policy).
 import { parseResultBody } from '../../../src/lib/charquest/parseResultBody.ts'
-import { recordResultDecision, quizSessionInsertRow } from '../../../src/lib/charquest/recordResultDecision.ts'
-import { nextSetDecision, recentSessionsPath } from '../../../src/lib/charquest/nextSetDecision.ts'
-import type { SessionHistoryEntry } from '../../../src/lib/charquest/nextSetDecision.ts'
+import { recordResultDecision, gameResultInsertRow, clampResultTimestamp } from '../../../src/lib/charquest/recordResultDecision.ts'
+import { nextSetDecision, recentSessionsPath, gameResultRowToHistoryEntry } from '../../../src/lib/charquest/nextSetDecision.ts'
+import type { GameResultRow, SessionHistoryEntry } from '../../../src/lib/charquest/nextSetDecision.ts'
 import type { CharacterPoolRow } from '../../../src/lib/charquest/deterministicSet.ts'
 import { buildNextSetPrompt, parseLlmCharacterList } from '../../../src/lib/charquest/llmPrompt.ts'
 import { resolveUserId } from '../../../src/lib/auth/session.ts'
@@ -44,8 +44,8 @@ const CONFIG = {
 }
 
 // PostgREST via the service role — RLS is enabled with no policies, so ONLY
-// this function can touch quiz_sessions/quiz_character_results (same
-// isolation as users/sessions/rooms/chinese_characters).
+// this function can touch game_results (same isolation as users/sessions/
+// rooms/chinese_characters).
 async function rest(path: string, init: RequestInit = {}): Promise<Response> {
   return fetch(`${CONFIG.supabaseUrl}/rest/v1${path}`, {
     ...init,
@@ -140,60 +140,41 @@ async function selectKnownCharacters(
   return { ok: true, known: new Set(rows.map((r) => r.character)) }
 }
 
-async function insertQuizSession(
+// ONE insert per finished round (CYJ-45 AC #2) — the CYJ-41 cross-PostgREST
+// partial-write hazard (session row without outcome rows) is gone with the
+// two-table schema. A failed insert is a loud 500 (rule 12), never a silent
+// partial write.
+async function insertGameResult(
   userId: string,
-  gameType: string,
-  score: number,
-  playedAt: string,
-): Promise<{ ok: true; sessionId: string } | { ok: false }> {
-  const res = await rest('/quiz_sessions', {
+  gameEnum: string,
+  timestamp: string,
+  result: Record<string, 'y' | 'n'>,
+  score: string,
+): Promise<{ ok: true; resultId: string } | { ok: false }> {
+  const res = await rest('/game_results', {
     method: 'POST',
     headers: { Prefer: 'return=representation' },
-    body: JSON.stringify(quizSessionInsertRow(userId, gameType, score, playedAt)),
+    body: JSON.stringify(gameResultInsertRow(userId, gameEnum, timestamp, result, score)),
   })
   if (!res.ok) {
     // Status only — PostgREST error bodies can echo constraint names/SQL
     // detail into edge-function logs (CYJ-24 review discipline).
-    console.error(`char-quest: session insert failed: HTTP ${res.status}`)
+    console.error(`char-quest: result insert failed: HTTP ${res.status}`)
     return { ok: false }
   }
   const rows = (await res.json()) as { id: string }[]
   if (!rows?.[0]) {
-    console.error('char-quest: session insert returned no representation')
+    console.error('char-quest: result insert returned no representation')
     return { ok: false }
   }
-  return { ok: true, sessionId: rows[0].id }
+  return { ok: true, resultId: rows[0].id }
 }
 
-// One insert for the whole outcome set: parseResultBody caps results at
-// MAX_RESULTS (200), well inside PostgREST's payload comfort zone, so no
-// chunking. There is no cross-PostgREST transaction: an outcome-insert
-// failure after the session insert is surfaced loudly as a 500 (rule 12) —
-// the residual is a session row with missing outcomes, visible in the data,
-// never a silent partial success (CYJ-24 precedent).
-async function insertQuizOutcomes(
-  sessionId: string,
-  results: { character: string; correct: boolean }[],
-): Promise<boolean> {
-  const res = await rest('/quiz_character_results', {
-    method: 'POST',
-    headers: { Prefer: 'return=minimal' },
-    body: JSON.stringify(
-      results.map((r) => ({ session_id: sessionId, character: r.character, correct: r.correct })),
-    ),
-  })
-  if (!res.ok) {
-    console.error(`char-quest: outcome insert failed: HTTP ${res.status}`)
-    return false
-  }
-  return true
-}
-
-// The caller's last 5 sessions with their per-character outcomes embedded —
-// one round trip. The path comes from the shared recentSessionsPath builder:
-// userId is server-derived (session row), the filter is always
-// user_id=eq.<caller>, and the scoping is Vitest-covered in src/lib
-// (AC #9).
+// The caller's last 5 game_results rows — one round trip. The path (scoping,
+// timestamp ordering, limit=5) comes from the shared recentSessionsPath
+// builder and the jsonb→history mapping from gameResultRowToHistoryEntry;
+// both are Vitest-covered in src/lib, so userId is always the server-derived
+// session row id and the query can only return the caller's rows.
 async function selectRecentSessions(
   userId: string,
 ): Promise<{ ok: true; sessions: SessionHistoryEntry[] } | { ok: false }> {
@@ -202,14 +183,8 @@ async function selectRecentSessions(
     console.error(`char-quest: history lookup failed: HTTP ${res.status}`)
     return { ok: false }
   }
-  const rows = (await res.json()) as {
-    id: string
-    quiz_character_results: { character: string; correct: boolean }[]
-  }[]
-  return {
-    ok: true,
-    sessions: rows.map((row) => ({ sessionId: row.id, results: row.quiz_character_results })),
-  }
+  const rows = (await res.json()) as GameResultRow[]
+  return { ok: true, sessions: rows.map(gameResultRowToHistoryEntry) }
 }
 
 async function selectCharacterPool(): Promise<{ ok: true; pool: CharacterPoolRow[] } | { ok: false }> {
@@ -259,10 +234,10 @@ async function callKimi(prompt: string): Promise<string | null> {
   }
 }
 
-// POST /result: persist one finished round — one quiz_sessions row plus one
-// quiz_character_results row per character outcome (AC #1). Auth boundary
-// first: a session-less caller always gets 401 regardless of body shape, so
-// validation behavior never leaks to unauthenticated callers.
+// POST /result: persist one finished round as ONE game_results row (CYJ-45
+// AC #2). Auth boundary first: a session-less caller always gets 401
+// regardless of body shape, so validation behavior never leaks to
+// unauthenticated callers.
 async function handlePostResult(req: Request): Promise<Response> {
   const headers = withCors(new Headers())
 
@@ -294,38 +269,37 @@ async function handlePostResult(req: Request): Promise<Response> {
     return json({ error: 'too many results submitted, try again in a minute' }, 429, headers)
   }
 
-  // Existence is checked BEFORE any insert, so the character FK can never
-  // fire on client input — an unknown character is a 400, never a 500 (AC #3).
-  const known = await selectKnownCharacters(parsed.result.results.map((r) => r.character))
+  // Existence is checked BEFORE the insert: the jsonb result column has no
+  // FK to chinese_characters, so this pre-check is the ONLY guard keeping an
+  // unknown character a 400, never a 500 (AC #3).
+  const characters = Object.keys(parsed.result.result)
+  const known = await selectKnownCharacters(characters)
   if (!known.ok) {
     return json({ error: 'character lookup failed' }, 500, headers)
   }
-  const unknownCharacters = parsed.result.results
-    .map((r) => r.character)
-    .filter((c) => !known.known.has(c))
+  const unknownCharacters = characters.filter((c) => !known.known.has(c))
   if (unknownCharacters.length > 0) {
     const decision = recordResultDecision({ unknownCharacters, inserted: null })
     return json(decision.body, decision.status, headers)
   }
 
-  const insertedSession = await insertQuizSession(
+  const inserted = await insertGameResult(
     userId,
     parsed.result.gameType,
+    // Clamped to now ± skew: the stored timestamp orders the caller's last-5
+    // history window, so client values are never trusted verbatim.
+    clampResultTimestamp(parsed.result.timestamp),
+    parsed.result.result,
     parsed.result.score,
-    parsed.result.timestamp,
   )
-  if (!insertedSession.ok) {
-    const decision = recordResultDecision({ unknownCharacters: [], inserted: null })
-    return json(decision.body, decision.status, headers)
-  }
-  if (!(await insertQuizOutcomes(insertedSession.sessionId, parsed.result.results))) {
+  if (!inserted.ok) {
     // Loud 500 (rule 12) — never a silent partial write.
     const decision = recordResultDecision({ unknownCharacters: [], inserted: null })
     return json(decision.body, decision.status, headers)
   }
   const decision = recordResultDecision({
     unknownCharacters: [],
-    inserted: { sessionId: insertedSession.sessionId },
+    inserted: { sessionId: inserted.resultId },
   })
   return json(decision.body, decision.status, headers)
 }

@@ -18,12 +18,12 @@ export type FetchNextSetResult =
   | { kind: 'unauthorized' }
   | { kind: 'error'; message: string }
 
-/** The POST /char-quest/result body (CYJ-44); validated server-side by parseResultBody (CYJ-41). */
+/** The POST /char-quest/result body (CYJ-45); validated server-side by parseResultBody. */
 export interface SaveResultPayload {
   game_type: 'char_quest'
   timestamp: string
-  score: number
-  results: { character: string; correct: boolean }[]
+  result: Record<string, 'y' | 'n'>
+  score: string
 }
 
 export type SaveResultResult =

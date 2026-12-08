@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { nextSetDecision, recentSessionsPath } from './nextSetDecision.ts'
+import { nextSetDecision, recentSessionsPath, gameResultRowToHistoryEntry } from './nextSetDecision.ts'
 import type { CharacterPoolRow } from './deterministicSet.ts'
 import type { SessionHistoryEntry } from './nextSetDecision.ts'
 
@@ -126,12 +126,21 @@ describe('nextSetDecision (CYJ-41)', () => {
   })
 })
 
-describe('recentSessionsPath (AC #9 read scoping)', () => {
+describe('recentSessionsPath (CYJ-45 read scoping + last-5 selection)', () => {
   // The Edge Function fetches history via this builder verbatim, so these
   // assertions cover the exact query PostgREST receives: the only user the
   // query can return rows for is the session-derived caller.
   const USER_A = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa'
   const USER_B = 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb'
+
+  it('targets game_results, newest-first by timestamp, capped at exactly 5 (AC #4/#5)', () => {
+    // The select list carries only the columns the row consumer reads — the
+    // quoted "timestamp" is needed only in the order clause (PostgREST does
+    // not require ordering columns in the select list).
+    expect(recentSessionsPath(USER_A)).toBe(
+      `/game_results?user_id=eq.${USER_A}&select=id,result&order="timestamp".desc&limit=5`,
+    )
+  })
 
   it('scopes the history query to the caller via user_id=eq.<caller>', () => {
     const path = recentSessionsPath(USER_A)
@@ -146,5 +155,36 @@ describe('recentSessionsPath (AC #9 read scoping)', () => {
     expect(pathA.replace(USER_A, USER_B)).toBe(pathB)
     expect(pathB).toContain(`user_id=eq.${USER_B}`)
     expect(pathB).not.toContain(USER_A)
+  })
+})
+
+describe('gameResultRowToHistoryEntry (CYJ-45 jsonb → history mapping)', () => {
+  it("maps a stored row's y/n jsonb to the SessionHistoryEntry shape", () => {
+    const entry = gameResultRowToHistoryEntry({ id: 'r-1', result: { 一: 'y', 学: 'n' } })
+    expect(entry).toEqual({
+      sessionId: 'r-1',
+      results: [
+        { character: '一', correct: true },
+        { character: '学', correct: false },
+      ],
+    })
+  })
+
+  it('mapped rows feed nextSetDecision unchanged: exclusion sees the y/n outcomes', () => {
+    const history = [
+      gameResultRowToHistoryEntry({ id: 'r-1', result: { 一: 'y', 学: 'n', 二: 'n' } }),
+    ]
+    const decision = nextSetDecision({ history, pool, size: 2, llmOutput: null })
+    // 一/学/二 are excluded via the mapped outcomes; 三 and 爱 remain.
+    expect(decision.body.characters.map((r) => r.character)).toEqual(['三', '爱'])
+    expect(decision.body.based_on_sessions).toEqual(['r-1'])
+    expect(decision.body.fallback).toBe(true)
+  })
+
+  it('an empty mapped history (0 prior rows) keeps the no-history behavior (AC #5)', () => {
+    const decision = nextSetDecision({ history: [], pool, size: 2, llmOutput: null })
+    expect(decision.body.based_on_sessions).toEqual([])
+    expect(decision.body.fallback).toBe(false)
+    expect(decision.body.characters.every((r) => r.complexity === 1)).toBe(true)
   })
 })
