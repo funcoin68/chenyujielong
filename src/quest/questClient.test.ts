@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { fetchNextSet } from './questClient'
+import { fetchNextSet, saveResult, type SaveResultPayload } from './questClient'
 import { saveSessionToken } from '../auth/sessionToken'
 import { memoryStorage } from '../auth/memoryStorage'
 
@@ -121,5 +121,70 @@ describe('fetchNextSet (CYJ-43)', () => {
       kind: 'error',
       message: 'game server returned an invalid response',
     })
+  })
+})
+
+describe('saveResult (CYJ-44)', () => {
+  const PAYLOAD: SaveResultPayload = {
+    game_type: 'char_quest',
+    timestamp: '2026-12-08T12:00:00.000Z',
+    score: 20,
+    results: [
+      { character: '一', correct: true },
+      { character: '好', correct: false },
+    ],
+  }
+
+  const okResponse = () =>
+    Promise.resolve(new Response('{"sessionId":"s1"}', { status: 201 }))
+
+  it('returns an error result without a network call when FUNCTIONS_URL is not configured', async () => {
+    configState.functionsUrl = ''
+    const spy = mockFetch(okResponse)
+    const res = await saveResult(PAYLOAD)
+    expect(res).toEqual({ kind: 'error', message: 'game server is not configured' })
+    expect(spy).not.toHaveBeenCalled()
+  })
+
+  it('POSTs the payload verbatim to the result endpoint with credentials', async () => {
+    const spy = mockFetch(okResponse)
+    const res = await saveResult(PAYLOAD)
+    expect(res).toEqual({ kind: 'ok' })
+    const [url, init] = spy.mock.calls[0] as unknown as [string, RequestInit]
+    expect(url).toBe('https://fn.example/char-quest/result')
+    expect(init.method).toBe('POST')
+    expect(init.credentials).toBe('include')
+    expect(new Headers(init.headers).get('Content-Type')).toBe('application/json')
+    expect(JSON.parse(init.body as string)).toEqual(PAYLOAD)
+  })
+
+  it('sends the stored session token as x-cyj-session', async () => {
+    saveSessionToken('tok-abc')
+    const spy = mockFetch(okResponse)
+    await saveResult(PAYLOAD)
+    const [, init] = spy.mock.calls[0] as unknown as [string, RequestInit]
+    expect(new Headers(init.headers).get('x-cyj-session')).toBe('tok-abc')
+  })
+
+  it('maps a 401 to the unauthorized result (no session)', async () => {
+    mockFetch(() => Promise.resolve(new Response('{"error":"no session"}', { status: 401 })))
+    expect(await saveResult(PAYLOAD)).toEqual({ kind: 'unauthorized' })
+  })
+
+  it('maps a non-ok response to an error result carrying the server message', async () => {
+    mockFetch(() =>
+      Promise.resolve(new Response('{"error":"result recording failed"}', { status: 500 })),
+    )
+    expect(await saveResult(PAYLOAD)).toEqual({
+      kind: 'error',
+      message: 'could not save the round result: result recording failed',
+    })
+  })
+
+  it('maps a thrown fetch (offline) to an error result', async () => {
+    mockFetch(() => Promise.reject(new TypeError('Failed to fetch')))
+    const res = await saveResult(PAYLOAD)
+    expect(res.kind).toBe('error')
+    expect((res as { message: string }).message).toContain('network error')
   })
 })

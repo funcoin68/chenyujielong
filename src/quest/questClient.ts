@@ -18,6 +18,19 @@ export type FetchNextSetResult =
   | { kind: 'unauthorized' }
   | { kind: 'error'; message: string }
 
+/** The POST /char-quest/result body (CYJ-44); validated server-side by parseResultBody (CYJ-41). */
+export interface SaveResultPayload {
+  game_type: 'char_quest'
+  timestamp: string
+  score: number
+  results: { character: string; correct: boolean }[]
+}
+
+export type SaveResultResult =
+  | { kind: 'ok' }
+  | { kind: 'unauthorized' }
+  | { kind: 'error'; message: string }
+
 /**
  * CYJ-43: fetch the signed-in user's adaptive character set for the Landing
  * Char Quest. Same transport pattern as fetchJoinedRooms (cookie +
@@ -80,4 +93,45 @@ export async function fetchNextSet(size: number): Promise<FetchNextSetResult> {
     })
   }
   return { kind: 'ok', characters }
+}
+
+/**
+ * CYJ-44: persist one finished signed-in round to POST /char-quest/result
+ * (the CYJ-41 endpoint). Same transport pattern as fetchNextSet (cookie +
+ * x-cyj-session fallback); every failure is a visible error result, never
+ * silently dropped (rule 12).
+ */
+export async function saveResult(payload: SaveResultPayload): Promise<SaveResultResult> {
+  if (!FUNCTIONS_URL) return { kind: 'error', message: 'game server is not configured' }
+  const token = readSessionToken()
+  let res: Response
+  try {
+    res = await fetch(`${FUNCTIONS_URL}/char-quest/result`, {
+      method: 'POST',
+      credentials: 'include',
+      headers: {
+        'Content-Type': 'application/json',
+        ...(token ? { 'x-cyj-session': token } : {}),
+      },
+      body: JSON.stringify(payload),
+    })
+  } catch (err) {
+    return { kind: 'error', message: `network error: ${String(err)}` }
+  }
+  if (res.status === 401) {
+    await res.body?.cancel()
+    return { kind: 'unauthorized' }
+  }
+  if (res.ok) {
+    await res.body?.cancel()
+    return { kind: 'ok' }
+  }
+  let body: { error?: unknown } = {}
+  try {
+    body = await res.json()
+  } catch {
+    /* non-JSON error body — fall through to the status-based message */
+  }
+  const detail = typeof body.error === 'string' ? `: ${body.error}` : ` (HTTP ${res.status})`
+  return { kind: 'error', message: `could not save the round result${detail}` }
 }
