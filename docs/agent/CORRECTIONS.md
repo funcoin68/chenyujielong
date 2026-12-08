@@ -12,3 +12,14 @@ stage 7.
 
 ## Corrections
 (none yet — first entries will come from your pilot PRs)
+
+
+# Correction candidates from PR #61
+
+3 fix commit(s) vs 3 implement commit(s). Review each fix diff; distill recurring patterns below.
+
+## a7c2f6c7 — agent: address review comments (round 1)
+
+## 38a6bea1 — agent: address review comments (round 2)
+
+## 6206266a — agent: address review comments (round 2) — live PostgREST verification
