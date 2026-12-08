@@ -6,7 +6,7 @@ import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
 import Landing from './Landing'
 import { invalidateSessionCache } from '../../auth/sessionClient'
 import { memoryStorage } from '../../auth/memoryStorage'
-import { CHAR_CARDS, buildQuestion, buildRound, POINTS_CORRECT } from '../../lib/charQuest'
+import { CHAR_CARDS, buildQuestion, buildRound, buildRoundFromCharacters, POINTS_CORRECT } from '../../lib/charQuest'
 
 // The functions URL + anon key are baked at build time; tests provide both so
 // the sign-in path is enabled (mirrors Lobby.test.tsx). CYJ-16 retired the
@@ -465,6 +465,55 @@ describe('charQuest question builder', () => {
       expect(c.pinyin.length).toBeGreaterThan(0)
       expect(c.word.length).toBeGreaterThan(0)
     }
+  })
+
+  // CYJ-43: the signed-in round is built from the next-set API rows, never
+  // re-drawn from the local deck.
+  describe('buildRoundFromCharacters (CYJ-43)', () => {
+    const rows = [
+      { character: '山', pinyin: ['shān'], complexity: 1 },
+      { character: '水', pinyin: ['shuǐ'], complexity: 1 },
+      { character: '火', pinyin: ['huǒ'], complexity: 1 },
+      { character: '好', pinyin: ['hǎo', 'hào'], complexity: 2 },
+    ]
+
+    it('preserves the server row order as question order, with the first reading as the answer', () => {
+      const round = buildRoundFromCharacters(rows, seededRand(5))
+      expect(round.map((q) => q.card.char)).toEqual(['山', '水', '火', '好'])
+      expect(round.map((q) => q.answer)).toEqual(['shān', 'shuǐ', 'huǒ', 'hǎo'])
+    })
+
+    it('every question offers the answer plus distinct first readings of the other rows', () => {
+      const round = buildRoundFromCharacters(rows, seededRand(5))
+      for (const q of round) {
+        expect(q.options).toContain(q.answer)
+        expect(new Set(q.options).size).toBe(q.options.length)
+        expect(q.options.length).toBe(4)
+        for (const opt of q.options.filter((o) => o !== q.answer)) {
+          expect(['shān', 'shuǐ', 'huǒ', 'hǎo']).toContain(opt)
+        }
+      }
+    })
+
+    it('uses the first reading of a multi-reading row and leaves word empty', () => {
+      const round = buildRoundFromCharacters(rows, seededRand(5))
+      const hao = round.find((q) => q.card.char === '好')!
+      expect(hao.card.pinyin).toBe('hǎo')
+      expect(hao.card.word).toBe('')
+    })
+
+    it('degrades to fewer options with fewer than 4 rows — never throws', () => {
+      const round = buildRoundFromCharacters(rows.slice(0, 2), seededRand(5))
+      expect(round).toHaveLength(2)
+      for (const q of round) {
+        expect(q.options).toContain(q.answer)
+        expect(q.options.length).toBe(2)
+      }
+    })
+
+    it('returns an empty round for an empty row list', () => {
+      expect(buildRoundFromCharacters([], seededRand(5))).toEqual([])
+    })
   })
 })
 

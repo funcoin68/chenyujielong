@@ -107,3 +107,40 @@ export function buildRound(n: number = QUESTIONS_PER_ROUND, rand: () => number =
   }
   return qs
 }
+
+/** One next-set API row, as validated by the client transport (CYJ-43). */
+export interface NextSetRow {
+  character: string
+  pinyin: string[]
+}
+
+/**
+ * Build a round from server-returned characters (CYJ-43). The server's row
+ * order IS the question order — the rendered characters are exactly the rows
+ * returned, never re-drawn from the local deck. The answer is the row's
+ * first listed reading; distractors are distinct first readings of the OTHER
+ * returned rows. `word` is '' because the API has no example-word column —
+ * the card hides that line when empty. Fewer than 4 rows degrades to fewer
+ * options, never a throw.
+ */
+export function buildRoundFromCharacters(
+  rows: NextSetRow[],
+  rand: () => number = Math.random,
+): Question[] {
+  return rows.map((row, i) => {
+    const answer = row.pinyin[0]
+    const distractors = shuffle(
+      [
+        ...new Set(
+          rows.filter((_, j) => j !== i).map((r) => r.pinyin[0]).filter((p) => p !== answer),
+        ),
+      ],
+      rand,
+    ).slice(0, 3)
+    return {
+      card: { char: row.character, pinyin: answer, word: '' },
+      options: shuffle([answer, ...distractors], rand),
+      answer,
+    }
+  })
+}
