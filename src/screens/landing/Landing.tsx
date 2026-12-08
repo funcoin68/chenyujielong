@@ -110,10 +110,17 @@ export default function Landing() {
                   Welcome back{' '}
                   {authUser.display_name ? capitalizeName(authUser.display_name) : authUser.email}
                 </span>
-                {/* CYJ-38 AC #2: inert CTA — intentionally no onClick, so the
-                    URL and rendered route cannot change on click. */}
+                {/* CYJ-38 AC #2 / CYJ-39: inert CTA — intentionally no onClick, so
+                    the URL and rendered route cannot change on click. */}
                 <button type="button" className="push-btn">
-                  Continue playing
+                  Start Playing
+                </button>
+                <button
+                  type="button"
+                  className="push-btn"
+                  onClick={() => navigate('/profile')}
+                >
+                  Settings
                 </button>
               </>
             ) : sessionStatus === 'loading' ? (
@@ -126,9 +133,11 @@ export default function Landing() {
                 Sign in with Google
               </button>
             )}
-            <a href="#play" className="push-btn lz-cta">
-              Start Playing
-            </a>
+            {sessionStatus !== 'signed-in' && (
+              <a href="#play" className="push-btn lz-cta">
+                Start Playing
+              </a>
+            )}
           </nav>
 
           <button

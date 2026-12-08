@@ -95,6 +95,7 @@ async function renderLanding(route: string): Promise<HTMLElement> {
         <Routes>
           <Route path="/" element={<><Landing /><UrlProbe /></>} />
           <Route path="/lobby" element={<p>lobby-destination</p>} />
+          <Route path="/profile" element={<><p>profile-destination</p><UrlProbe /></>} />
         </Routes>
       </MemoryRouter>,
     )
@@ -234,16 +235,21 @@ describe('Landing session check (CYJ-19)', () => {
     })
   }
 
-  // AC #1: valid session → welcome text from the session response, a
-  // "Continue playing" button, and the Google sign-in control gone.
-  it('/auth/me 200 with user renders "Welcome back <display_name>", Continue playing, and no sign-in button', async () => {
+  // AC #1/#2 (CYJ-39): valid session → welcome text from the session response,
+  // an inert "Start Playing" button (renamed from "Continue playing"), a
+  // "Settings" button, and the Google sign-in control gone. Exactly one
+  // "Start Playing" button exists in the DOM.
+  it('/auth/me 200 with user renders "Welcome back <display_name>", Start Playing, Settings, and no sign-in button', async () => {
     vi.stubGlobal('fetch', sessionFetchStub(sessionUser))
     const container = await renderLanding('/')
     await flushMicrotasks()
 
     expect(container.textContent).toContain('Welcome back Jane Doe')
     const buttons = Array.from(container.querySelectorAll('button'))
-    expect(buttons.some((b) => b.textContent?.trim() === 'Continue playing')).toBe(true)
+    expect(buttons.some((b) => b.textContent?.trim() === 'Start Playing')).toBe(true)
+    expect(buttons.some((b) => b.textContent?.trim() === 'Settings')).toBe(true)
+    expect(buttons.some((b) => b.textContent?.trim() === 'Continue playing')).toBe(false)
+    expect(buttons.filter((b) => b.textContent?.trim() === 'Start Playing')).toHaveLength(1)
     expect(container.querySelector('.landing-google')).toBeNull()
   })
 
@@ -260,26 +266,45 @@ describe('Landing session check (CYJ-19)', () => {
     expect(container.textContent).toContain('Welcome back Betfun Coin')
   })
 
-  // AC #2 (CYJ-38): clicking "Continue playing" performs NO navigation — the
-  // route stays on / (probe unchanged), /lobby never renders, and navigateTo
-  // (full-page navigation) never fires.
-  it('clicking "Continue playing" changes neither the route nor the URL', async () => {
+  // AC #3 (CYJ-39, carrying CYJ-38's inert contract): clicking "Start Playing"
+  // performs NO navigation — the route stays on / (probe unchanged), /lobby
+  // never renders, and navigateTo (full-page navigation) never fires.
+  it('clicking "Start Playing" changes neither the route nor the URL', async () => {
     vi.stubGlobal('fetch', sessionFetchStub(sessionUser))
     const container = await renderLanding('/')
     await flushMicrotasks()
 
-    const continuePlaying = Array.from(container.querySelectorAll('button')).find(
-      (b) => b.textContent?.trim() === 'Continue playing',
+    const startPlaying = Array.from(container.querySelectorAll('button')).find(
+      (b) => b.textContent?.trim() === 'Start Playing',
     )
-    expect(continuePlaying).toBeDefined()
+    expect(startPlaying).toBeDefined()
     await act(async () => {
-      continuePlaying!.click()
+      startPlaying!.click()
       for (let i = 0; i < 10; i++) await Promise.resolve()
     })
 
     expect(container.textContent).not.toContain('lobby-destination')
     expect(container.querySelector('[data-testid="url-probe"]')?.textContent).toBe('/')
     expect(navCalls.urls).toEqual([])
+  })
+
+  // AC #4 (CYJ-39): clicking "Settings" router-navigates to /profile.
+  it('clicking "Settings" navigates to /profile', async () => {
+    vi.stubGlobal('fetch', sessionFetchStub(sessionUser))
+    const container = await renderLanding('/')
+    await flushMicrotasks()
+
+    const settings = Array.from(container.querySelectorAll('button')).find(
+      (b) => b.textContent?.trim() === 'Settings',
+    )
+    expect(settings).toBeDefined()
+    await act(async () => {
+      settings!.click()
+      for (let i = 0; i < 10; i++) await Promise.resolve()
+    })
+
+    expect(container.textContent).toContain('profile-destination')
+    expect(container.querySelector('[data-testid="url-probe"]')?.textContent).toBe('/profile')
   })
 
   // AC #3: no session → exactly the CYJ-16 signed-out rendering.
@@ -290,11 +315,14 @@ describe('Landing session check (CYJ-19)', () => {
 
     expect(container.querySelector('.landing-google')?.textContent).toContain('Sign in with Google')
     expect(container.textContent).not.toContain('Welcome back')
+    const signedOutButtons = Array.from(container.querySelectorAll('button'))
     expect(
-      Array.from(container.querySelectorAll('button')).some(
-        (b) => b.textContent?.trim() === 'Continue playing',
-      ),
+      signedOutButtons.some((b) => b.textContent?.trim() === 'Continue playing'),
     ).toBe(false)
+    // AC #6 (CYJ-39): the signed-out state gains no "Settings" or new
+    // "Start Playing" labels — those only exist in the signed-in state.
+    expect(signedOutButtons.some((b) => b.textContent?.trim() === 'Settings')).toBe(false)
+    expect(signedOutButtons.some((b) => b.textContent?.trim() === 'Start Playing')).toBe(false)
   })
 
   // AC #4: in-flight session check → loading indicator only, neither the
