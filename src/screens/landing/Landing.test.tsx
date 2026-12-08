@@ -1147,3 +1147,253 @@ describe('Char Quest enlarged play area (CYJ-46)', () => {
     expect(landingCss).toMatch(/\.rise:has\(\.cq-card--expanded\)\s*\{[^}]*transition:\s*none/)
   })
 })
+
+// ---- CYJ-47: end-game-early button with confirmation ----
+
+describe('Char Quest end-game-early (CYJ-47)', () => {
+  const CYJ47_USER = {
+    id: 'u1',
+    email: 'janedoe@example.com',
+    display_name: 'Jane Doe',
+    avatar_url: null,
+  }
+  // Signed-in rounds play exactly these rows (CYJ-43 wiring), so question
+  // identity and progress are deterministic across tests.
+  const API_ROWS = [
+    { character: '甲', pinyin: ['jiǎ'], complexity: 1 },
+    { character: '乙', pinyin: ['yǐ'], complexity: 1 },
+    { character: '丙', pinyin: ['bǐng'], complexity: 2 },
+    { character: '丁', pinyin: ['dīng'], complexity: 2 },
+  ]
+
+  function findButton(container: HTMLElement, label: string) {
+    return Array.from(container.querySelectorAll('button')).find(
+      (b) => b.textContent?.trim() === label,
+    )
+  }
+
+  const resultCallsOf = (spy: ReturnType<typeof vi.fn>) =>
+    spy.mock.calls.filter(([url]) => String(url).includes('/char-quest/result'))
+
+  function signedInFetchStub() {
+    return vi.fn((input: RequestInfo | URL) => {
+      const url = String(input)
+      if (url.endsWith('/auth/me')) {
+        return Promise.resolve(
+          new Response(JSON.stringify({ user: CYJ47_USER }), { status: 200 }),
+        )
+      }
+      if (url.includes('/char-quest/next-set')) {
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({ characters: API_ROWS, based_on_sessions: [], fallback: false }),
+            { status: 200 },
+          ),
+        )
+      }
+      if (url.includes('/char-quest/result')) {
+        return Promise.resolve(new Response('{"sessionId":"s1"}', { status: 201 }))
+      }
+      return Promise.resolve(new Response('{"error":"unauthorized"}', { status: 401 }))
+    })
+  }
+
+  async function startGuestRound(container: HTMLElement) {
+    await act(async () => {
+      findButton(container, 'Start the Quest')!.click()
+      for (let i = 0; i < 10; i++) await Promise.resolve()
+    })
+  }
+
+  async function startSignedInRound() {
+    const fetchSpy = signedInFetchStub()
+    vi.stubGlobal('fetch', fetchSpy)
+    const container = await renderLanding('/')
+    await flushMicrotasks()
+    await act(async () => {
+      findButton(container, 'Start the Quest')!.click()
+      for (let i = 0; i < 10; i++) await Promise.resolve()
+    })
+    return { container, fetchSpy }
+  }
+
+  // Clicks the correct option for the currently shown API-row question.
+  function correctOption(container: HTMLElement, pinyin: string) {
+    return Array.from(container.querySelectorAll<HTMLButtonElement>('.cq-option')).find(
+      (b) => b.textContent === pinyin,
+    )!
+  }
+
+  // AC #1/#6: the button is a plain in-flow control inside the expanded
+  // card's question view; idle and the result screen don't have it.
+  it('End Game renders in-flow during play and is absent from idle and the result screen', async () => {
+    const container = await renderLanding('/')
+    await flushMicrotasks()
+    expect(findButton(container, 'End Game')).toBeUndefined()
+
+    await startGuestRound(container)
+    const expanded = container.querySelector('.cq-card.cq-card--expanded')
+    expect(expanded).not.toBeNull()
+    const endGame = findButton(container, 'End Game')
+    expect(endGame).toBeDefined()
+    expect(expanded!.querySelector('.cq-controls')!.contains(endGame!)).toBe(true)
+
+    vi.useFakeTimers()
+    try {
+      for (let i = 0; i < QUESTIONS_PER_ROUND; i++) {
+        const char = container.querySelector('.cq-char')?.textContent
+        const card = CHAR_CARDS.find((c) => c.char === char)!
+        const correct = Array.from(
+          container.querySelectorAll<HTMLButtonElement>('.cq-option'),
+        ).find((b) => b.textContent === card.pinyin)
+        await act(async () => {
+          correct!.click()
+          vi.advanceTimersByTime(1000)
+        })
+      }
+    } finally {
+      vi.useRealTimers()
+    }
+    await flushMicrotasks()
+
+    // The result screen keeps its existing actions and gains no End Game.
+    expect(container.querySelector('.cq-result')).not.toBeNull()
+    expect(findButton(container, 'Play again')).toBeDefined()
+    expect(findButton(container, 'Take a break')).toBeDefined()
+    expect(findButton(container, 'End Game')).toBeUndefined()
+  })
+
+  // AC #2: the dialog opens over the question; a pick made just before
+  // opening must NOT advance the quiz while the dialog is up.
+  it('opening the dialog freezes the round — the pending advance does not fire while it is open', async () => {
+    const container = await renderLanding('/')
+    await flushMicrotasks()
+    await startGuestRound(container)
+    const firstChar = container.querySelector('.cq-char')!.textContent!
+
+    vi.useFakeTimers()
+    try {
+      const card = CHAR_CARDS.find((c) => c.char === firstChar)!
+      const correct = Array.from(
+        container.querySelectorAll<HTMLButtonElement>('.cq-option'),
+      ).find((b) => b.textContent === card.pinyin)
+      await act(async () => {
+        correct!.click() // schedules the 950ms advance
+        findButton(container, 'End Game')!.click() // dialog opens inside the window
+      })
+      expect(container.querySelector('[role="dialog"]')).not.toBeNull()
+
+      await act(async () => {
+        vi.advanceTimersByTime(2000) // well past ADVANCE_MS
+      })
+
+      expect(container.querySelector('.cq-char')?.textContent).toBe(firstChar)
+      expect(container.querySelector('.cq-chip-sun .mono')?.textContent).toBe('1/10')
+      expect(container.querySelector('[role="dialog"]')).not.toBeNull()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  // AC #3: cancel dismisses the dialog and the round resumes — same question,
+  // picked feedback and score intact, then advancing normally.
+  it('cancel closes the dialog and resumes the same question with progress intact', async () => {
+    const container = await renderLanding('/')
+    await flushMicrotasks()
+    await startGuestRound(container)
+    const firstChar = container.querySelector('.cq-char')!.textContent!
+
+    vi.useFakeTimers()
+    try {
+      const card = CHAR_CARDS.find((c) => c.char === firstChar)!
+      const correct = Array.from(
+        container.querySelectorAll<HTMLButtonElement>('.cq-option'),
+      ).find((b) => b.textContent === card.pinyin)
+      await act(async () => {
+        correct!.click()
+        findButton(container, 'End Game')!.click()
+      })
+
+      await act(async () => {
+        findButton(container, 'Keep playing')!.click()
+      })
+
+      expect(container.querySelector('[role="dialog"]')).toBeNull()
+      expect(container.querySelector('.cq-char')?.textContent).toBe(firstChar)
+      expect(container.querySelector('.cq-ok')).not.toBeNull() // correct-pick feedback intact
+      expect(
+        container.querySelector('.game-chip[aria-label^="Score"] .mono')?.textContent,
+      ).toBe(String(POINTS_CORRECT))
+
+      // The re-armed advance continues the round normally.
+      await act(async () => {
+        vi.advanceTimersByTime(1000)
+      })
+      expect(container.querySelector('.cq-chip-sun .mono')?.textContent).toBe('2/10')
+      expect(container.querySelector('.cq-char')?.textContent).not.toBe(firstChar)
+      expect(container.querySelector('.cq-ok')).toBeNull()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  // AC #4/#5: confirm exits to the idle, non-enlarged card and NEVER saves —
+  // even when the dialog froze the final question's advance, which would
+  // otherwise land on the result phase and fire the CYJ-44 save.
+  it('confirm ends the quest: idle non-expanded card, no result-save, no late advance', async () => {
+    const { container, fetchSpy } = await startSignedInRound()
+    expect(container.querySelector('.cq-char')?.textContent).toBe('甲')
+
+    vi.useFakeTimers()
+    try {
+      for (const row of API_ROWS.slice(0, 3)) {
+        await act(async () => {
+          correctOption(container, row.pinyin[0]).click()
+          vi.advanceTimersByTime(1000)
+        })
+      }
+      await act(async () => {
+        correctOption(container, API_ROWS[3].pinyin[0]).click() // last question
+        findButton(container, 'End Game')!.click()
+      })
+      expect(container.querySelector('[role="dialog"]')).not.toBeNull()
+
+      await act(async () => {
+        findButton(container, 'End game')!.click()
+        vi.advanceTimersByTime(2000)
+        for (let i = 0; i < 10; i++) await Promise.resolve()
+      })
+    } finally {
+      vi.useRealTimers()
+    }
+    await flushMicrotasks()
+
+    expect(container.querySelector('.cq-card--expanded')).toBeNull()
+    expect(container.querySelector('.cq-card .cq-idle')).not.toBeNull()
+    expect(container.querySelector('[role="dialog"]')).toBeNull()
+    expect(container.querySelector('.cq-result')).toBeNull()
+    expect(resultCallsOf(fetchSpy)).toHaveLength(0)
+  })
+
+  // AC #7: a full completion still triggers the existing save-once flow.
+  it('completing all questions still saves exactly once; the result screen has no End Game button', async () => {
+    const { container, fetchSpy } = await startSignedInRound()
+
+    vi.useFakeTimers()
+    try {
+      for (const row of API_ROWS) {
+        await act(async () => {
+          correctOption(container, row.pinyin[0]).click()
+          vi.advanceTimersByTime(1000)
+        })
+      }
+    } finally {
+      vi.useRealTimers()
+    }
+    await flushMicrotasks()
+
+    expect(container.querySelector('.cq-result')).not.toBeNull()
+    expect(resultCallsOf(fetchSpy)).toHaveLength(1)
+    expect(findButton(container, 'End Game')).toBeUndefined()
+  })
+})
