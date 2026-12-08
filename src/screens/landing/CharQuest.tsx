@@ -8,6 +8,7 @@ import {
   type Question,
 } from '../../lib/charQuest'
 import { fetchNextSet, saveResult } from '../../quest/questClient'
+import { Modal } from '../../ui/Modal'
 
 const HINTS_PER_ROUND = 3
 const BEST_KEY = 'miaoyu-charquest-best'
@@ -81,6 +82,11 @@ export function CharQuest({ signedIn }: { signedIn: boolean }) {
   // StrictMode double-effects must not double-send. Reset per round in
   // beginRound (same discipline as inFlightRef).
   const saveFiredRef = useRef(false)
+  // CYJ-47: the "End Game" confirmation dialog. While it is open the round is
+  // frozen — the pending advance timer lives in advanceTimerRef so the dialog
+  // handlers can clear/re-arm it explicitly.
+  const [confirmEndOpen, setConfirmEndOpen] = useState(false)
+  const advanceTimerRef = useRef<number | null>(null)
 
   const question = round[index]
   // CYJ-46: every non-idle phase (loading/error/playing/over) renders the
@@ -195,6 +201,28 @@ export function CharQuest({ signedIn }: { signedIn: boolean }) {
     saveRound()
   }, [phase, signedIn, saveRound])
 
+  // Advances past the answered question — to the result phase on the last
+  // one. Shared by pick's timer and the end-confirm dialog's cancel re-arm.
+  const advance = useCallback(() => {
+    advanceTimerRef.current = null
+    if (index + 1 >= round.length) {
+      setPhase('over')
+    } else {
+      setIndex((i) => i + 1)
+      setPicked(null)
+      setEliminated(new Set())
+    }
+  }, [index, round.length])
+
+  // The id is held from mount so a route change mid-round can't fire
+  // setPhase on an unmounted tree.
+  useEffect(
+    () => () => {
+      if (advanceTimerRef.current !== null) window.clearTimeout(advanceTimerRef.current)
+    },
+    [],
+  )
+
   const pick = (option: string) => {
     if (phase !== 'playing' || picked || eliminated.has(option)) return
     setPicked(option)
@@ -211,15 +239,38 @@ export function CharQuest({ signedIn }: { signedIn: boolean }) {
       setShake(true)
       window.setTimeout(() => setShake(false), 400)
     }
-    window.setTimeout(() => {
-      if (index + 1 >= round.length) {
-        setPhase('over')
-      } else {
-        setIndex((i) => i + 1)
-        setPicked(null)
-        setEliminated(new Set())
-      }
-    }, ADVANCE_MS)
+    advanceTimerRef.current = window.setTimeout(advance, ADVANCE_MS)
+  }
+
+  // CYJ-47: opening the dialog freezes the round — a pick made inside the
+  // advance window must not move the quiz behind the dialog, and confirming
+  // must not leave a timer that lands on the result phase (and its save).
+  const openEndConfirm = () => {
+    if (advanceTimerRef.current !== null) {
+      window.clearTimeout(advanceTimerRef.current)
+      advanceTimerRef.current = null
+    }
+    setConfirmEndOpen(true)
+  }
+
+  const cancelEnd = () => {
+    setConfirmEndOpen(false)
+    // A pick was mid-advance when the dialog froze the round — re-arm so the
+    // round continues: same question, picked feedback, score all intact.
+    if (picked) advanceTimerRef.current = window.setTimeout(advance, ADVANCE_MS)
+  }
+
+  const confirmEnd = () => {
+    if (advanceTimerRef.current !== null) {
+      window.clearTimeout(advanceTimerRef.current)
+      advanceTimerRef.current = null
+    }
+    setConfirmEndOpen(false)
+    // phase → idle collapses the expanded card and — because the save effect
+    // is gated on phase === 'over' — guarantees no result-save for the
+    // abandoned round. Round state is left as-is; the next start() resets it
+    // (same precedent as "Take a break").
+    setPhase('idle')
   }
 
   const useHint = () => {
@@ -347,6 +398,13 @@ export function CharQuest({ signedIn }: { signedIn: boolean }) {
               >
                 Hint ×{hintsLeft}
               </button>
+              <button
+                type="button"
+                onClick={openEndConfirm}
+                className="push-btn push-btn--ghost cq-end"
+              >
+                End Game
+              </button>
               <p className="cq-stats mono" aria-live="polite">
                 Streak {streak} · Correct {correctCount}
               </p>
@@ -416,6 +474,18 @@ export function CharQuest({ signedIn }: { signedIn: boolean }) {
           </div>
         )}
       </div>
+
+      <Modal open={confirmEndOpen} onClose={cancelEnd} title="End this quest?">
+        <p>Ending now discards this round — your answers and score so far won't be saved.</p>
+        <div className="lz-modal-actions">
+          <button type="button" onClick={cancelEnd} className="push-btn">
+            Keep playing
+          </button>
+          <button type="button" onClick={confirmEnd} className="push-btn push-btn--ghost">
+            End game
+          </button>
+        </div>
+      </Modal>
     </div>
   )
 }
