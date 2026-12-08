@@ -147,6 +147,17 @@ export function CharQuest({ signedIn }: { signedIn: boolean }) {
     }
   }, [phase, score, best])
 
+  // CYJ-46: while the card is fixed at 90% of the viewport, lock body scroll
+  // so the page doesn't move under the 5vh/5vw margins.
+  useEffect(() => {
+    if (!expanded) return
+    const previous = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    return () => {
+      document.body.style.overflow = previous
+    }
+  }, [expanded])
+
   const saveRound = useCallback(() => {
     setSaveState('saving')
     // CYJ-45: the persisted shape is a jsonb object mapping each quizzed

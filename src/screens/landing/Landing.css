@@ -603,9 +603,16 @@
 
 /* A transformed ancestor becomes the containing block for position: fixed
    descendants. The revealed .rise transform is identity, so dropping it
-   while expanded is a visual no-op that keeps the card viewport-anchored. */
+   while expanded is a visual no-op that keeps the card viewport-anchored.
+   transition: none is required, not cosmetic: .rise transitions transform
+   over 480ms, and any interpolated non-`none` value would keep .rise as the
+   fixed card's containing block — the card would render at the hero cell's
+   inset for ~0.5s before snapping to the viewport. (:has() needs evergreen
+   browsers — all evergreen support it since 2023; this project has no
+   legacy-browser target.) */
 .miaoyu .rise:has(.cq-card--expanded) {
   transform: none;
+  transition: none;
 }
 
 .miaoyu .cq-save-error {

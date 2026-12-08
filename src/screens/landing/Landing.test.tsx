@@ -1133,10 +1133,17 @@ describe('Char Quest enlarged play area (CYJ-46)', () => {
   // viewport, including the AC's 1280×800 and 375×667.
   it('Landing.css pins the expanded card to 90% of the viewport with a no-flicker hover', () => {
     expect(landingCss).toMatch(/\.cq-card--expanded\s*\{[^}]*inset:\s*5vh 5vw/)
+    // Tall result-phase content must scroll inside the card (375×667 AC) —
+    // overflow-y: auto absorbs it, overflow-x stays hidden from .cq-card.
+    expect(landingCss).toMatch(/\.cq-card--expanded\s*\{[^}]*overflow-y:\s*auto/)
     expect(landingCss).toMatch(/\.cq-card--expanded:hover\s*\{[^}]*transform:\s*none/)
     // A transformed .rise ancestor would become the containing block for the
     // fixed card — the revealed transform is identity, so dropping it while
     // expanded is a visual no-op that keeps the card viewport-anchored.
+    // transition: none is load-bearing: .rise transitions transform over
+    // 480ms, and any interpolated non-`none` value would keep it the
+    // containing block, anchoring the card to the hero cell before snapping.
     expect(landingCss).toMatch(/\.rise:has\(\.cq-card--expanded\)\s*\{[^}]*transform:\s*none/)
+    expect(landingCss).toMatch(/\.rise:has\(\.cq-card--expanded\)\s*\{[^}]*transition:\s*none/)
   })
 })
