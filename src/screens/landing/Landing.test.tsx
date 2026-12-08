@@ -2,7 +2,7 @@
 import { describe, it, expect, vi, afterEach } from 'vitest'
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
-import { MemoryRouter, Route, Routes } from 'react-router-dom'
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
 import Landing from './Landing'
 import { invalidateSessionCache } from '../../auth/sessionClient'
 import { memoryStorage } from '../../auth/memoryStorage'
@@ -70,6 +70,14 @@ async function flushMicrotasks() {
   })
 }
 
+// CYJ-38 AC #2: the signed-in CTA ("Continue playing") is inert — clicking it
+// must not change the route. This probe renders the current location so tests
+// can assert the URL is unchanged after the click (Lobby.test.tsx pattern).
+function UrlProbe() {
+  const location = useLocation()
+  return <output data-testid="url-probe">{location.pathname}</output>
+}
+
 async function renderLanding(route: string): Promise<HTMLElement> {
   vi.stubGlobal('localStorage', memoryStorage())
   // CYJ-26: fetchCurrentUser caches per token — reset so a previous test's
@@ -85,7 +93,7 @@ async function renderLanding(route: string): Promise<HTMLElement> {
     root.render(
       <MemoryRouter initialEntries={[route]}>
         <Routes>
-          <Route path="/" element={<Landing />} />
+          <Route path="/" element={<><Landing /><UrlProbe /></>} />
           <Route path="/lobby" element={<p>lobby-destination</p>} />
         </Routes>
       </MemoryRouter>,
@@ -226,16 +234,16 @@ describe('Landing session check (CYJ-19)', () => {
     })
   }
 
-  // AC #1: valid session → welcome text from the session response, a "Go to
-  // Lobby" button, and the Google sign-in control gone.
-  it('/auth/me 200 with user renders "Welcome back <display_name>", Go to Lobby, and no sign-in button', async () => {
+  // AC #1: valid session → welcome text from the session response, a
+  // "Continue playing" button, and the Google sign-in control gone.
+  it('/auth/me 200 with user renders "Welcome back <display_name>", Continue playing, and no sign-in button', async () => {
     vi.stubGlobal('fetch', sessionFetchStub(sessionUser))
     const container = await renderLanding('/')
     await flushMicrotasks()
 
     expect(container.textContent).toContain('Welcome back Jane Doe')
     const buttons = Array.from(container.querySelectorAll('button'))
-    expect(buttons.some((b) => b.textContent?.trim() === 'Go to Lobby')).toBe(true)
+    expect(buttons.some((b) => b.textContent?.trim() === 'Continue playing')).toBe(true)
     expect(container.querySelector('.landing-google')).toBeNull()
   })
 
@@ -252,23 +260,25 @@ describe('Landing session check (CYJ-19)', () => {
     expect(container.textContent).toContain('Welcome back Betfun Coin')
   })
 
-  // AC #2: clicking the lobby button stays on the SPA — /lobby renders in
-  // route in place, and navigateTo (full-page navigation) never fires.
-  it('clicking "Go to Lobby" router-navigates to /lobby with no full page reload', async () => {
+  // AC #2 (CYJ-38): clicking "Continue playing" performs NO navigation — the
+  // route stays on / (probe unchanged), /lobby never renders, and navigateTo
+  // (full-page navigation) never fires.
+  it('clicking "Continue playing" changes neither the route nor the URL', async () => {
     vi.stubGlobal('fetch', sessionFetchStub(sessionUser))
     const container = await renderLanding('/')
     await flushMicrotasks()
 
-    const goToLobby = Array.from(container.querySelectorAll('button')).find(
-      (b) => b.textContent?.trim() === 'Go to Lobby',
+    const continuePlaying = Array.from(container.querySelectorAll('button')).find(
+      (b) => b.textContent?.trim() === 'Continue playing',
     )
-    expect(goToLobby).toBeDefined()
+    expect(continuePlaying).toBeDefined()
     await act(async () => {
-      goToLobby!.click()
+      continuePlaying!.click()
       for (let i = 0; i < 10; i++) await Promise.resolve()
     })
 
-    expect(container.textContent).toContain('lobby-destination')
+    expect(container.textContent).not.toContain('lobby-destination')
+    expect(container.querySelector('[data-testid="url-probe"]')?.textContent).toBe('/')
     expect(navCalls.urls).toEqual([])
   })
 
@@ -282,7 +292,7 @@ describe('Landing session check (CYJ-19)', () => {
     expect(container.textContent).not.toContain('Welcome back')
     expect(
       Array.from(container.querySelectorAll('button')).some(
-        (b) => b.textContent?.trim() === 'Go to Lobby',
+        (b) => b.textContent?.trim() === 'Continue playing',
       ),
     ).toBe(false)
   })
@@ -307,7 +317,7 @@ describe('Landing session check (CYJ-19)', () => {
     expect(container.textContent).not.toContain('Welcome back')
     expect(
       Array.from(container.querySelectorAll('button')).some(
-        (b) => b.textContent?.trim() === 'Go to Lobby',
+        (b) => b.textContent?.trim() === 'Continue playing',
       ),
     ).toBe(false)
   })

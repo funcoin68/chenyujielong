@@ -45,6 +45,14 @@
   --font-body: 'Nunito', 'PingFang SC', 'Microsoft YaHei', 'Noto Sans SC', sans-serif;
   --font-numerals: 'Baloo 2', 'PingFang SC', 'Microsoft YaHei', 'Noto Sans SC', sans-serif;
 
+  /* CYJ-38: Landing design values shared with the Lobby theme. Hoisted from
+     .miaoyu so both pages consume the same tokens (single source of truth). */
+  --lz-bg: 0 0% 100%;
+  --lz-ink: 300 12% 6%;
+  --lz-pink: 317 100% 80%;
+  --lz-pink-deep: 317 84% 58%;
+  --font-display: 'Baloo 2', 'Noto Sans SC', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif;
+
   /* Radius scale (spec §2.4) */
   --radius-chip: 8px;
   --radius-card: 16px;
