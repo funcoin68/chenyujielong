@@ -33,16 +33,19 @@ export type NextSetDecision = {
  * last-5 selection lives here: order="timestamp".desc&limit=5 IS the "5 most
  * recent" rule (AC #4: 5+ rows → exactly the 5 most recent; AC #5: 1–4 rows
  * → PostgREST returns all of them; 0 rows → the no-history branch below).
- * "timestamp" is a quoted reserved word — in the select list and the order
- * clause — and the quoting is Vitest-locked so a regression fails here, not
- * in production. Verified live against PostgREST 16.7 (docker
- * postgrest/postgrest): this exact select+order returns 200 with rows in
- * descending timestamp order. The Edge Function uses this builder verbatim.
+ * "timestamp" is a quoted reserved word; only the order clause needs it —
+ * PostgREST does NOT require ordering columns in the select list, and the
+ * row consumer (gameResultRowToHistoryEntry) reads only id + result, so the
+ * select list stays minimal. The quoting is Vitest-locked so a regression
+ * fails here, not in production. Verified live against PostgREST 16.7
+ * (docker postgrest/postgrest): this exact order clause returns 200 with
+ * rows in descending timestamp order. The Edge Function uses this builder
+ * verbatim.
  */
 export function recentSessionsPath(userId: string): string {
   return (
     `/game_results?user_id=eq.${userId}` +
-    '&select=id,"timestamp",result' +
+    '&select=id,result' +
     '&order="timestamp".desc&limit=5'
   )
 }

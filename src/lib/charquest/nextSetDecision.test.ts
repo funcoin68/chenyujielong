@@ -134,8 +134,11 @@ describe('recentSessionsPath (CYJ-45 read scoping + last-5 selection)', () => {
   const USER_B = 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb'
 
   it('targets game_results, newest-first by timestamp, capped at exactly 5 (AC #4/#5)', () => {
+    // The select list carries only the columns the row consumer reads — the
+    // quoted "timestamp" is needed only in the order clause (PostgREST does
+    // not require ordering columns in the select list).
     expect(recentSessionsPath(USER_A)).toBe(
-      `/game_results?user_id=eq.${USER_A}&select=id,"timestamp",result&order="timestamp".desc&limit=5`,
+      `/game_results?user_id=eq.${USER_A}&select=id,result&order="timestamp".desc&limit=5`,
     )
   })
 

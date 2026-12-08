@@ -35,9 +35,13 @@ CREATE INDEX game_results_user_timestamp_idx ON public.game_results USING btree 
 -- Backfill CYJ-41 history (review round 1): one game_results row per old
 -- quiz session so existing users keep feeding next-set selection (AC #5)
 -- instead of silently reverting to zero rows. score becomes "N/M" text with
--- M = that session's outcome count, matching game_results_score_check. A
--- session with no outcome rows aggregates to NULL and aborts the migration
--- loudly (rule 12) — never a silent partial backfill.
+-- N = that session's y-count (correct outcomes) and M = its total outcome
+-- count, so backfilled rows obey the SAME "N = y-count" invariant
+-- parseResultBody enforces for new writes — the old points-based
+-- quiz_sessions.score (10 per correct) is deliberately NOT reused, and the
+-- result satisfies game_results_score_check either way. A session with no
+-- outcome rows aggregates to NULL and aborts the migration loudly (rule 12)
+-- — never a silent partial backfill.
 INSERT INTO public.game_results (user_id, "timestamp", game_enum, result, score)
 SELECT
   s.user_id,
@@ -46,7 +50,8 @@ SELECT
   (SELECT jsonb_object_agg(c.character, CASE WHEN c.correct THEN 'y' ELSE 'n' END)
      FROM public.quiz_character_results c
     WHERE c.session_id = s.id),
-  s.score::text || '/' ||
+  (SELECT count(*) FROM public.quiz_character_results c
+     WHERE c.session_id = s.id AND c.correct)::text || '/' ||
   (SELECT count(*) FROM public.quiz_character_results c WHERE c.session_id = s.id)
 FROM public.quiz_sessions s;
 
@@ -54,9 +59,5 @@ FROM public.quiz_sessions s;
 -- default privileges would otherwise grant full DML); RLS-with-no-policies
 -- stays as the second layer, not the only one.
 REVOKE ALL ON TABLE "public"."game_results" FROM "anon", "authenticated";
-
-REVOKE ALL ON TABLE "public"."game_results" FROM "postgres";
-
-GRANT DELETE, INSERT, MAINTAIN, REFERENCES, SELECT, TRIGGER, TRUNCATE, UPDATE ON TABLE "public"."game_results" TO "postgres";
 
 GRANT DELETE, INSERT, MAINTAIN, REFERENCES, SELECT, TRIGGER, TRUNCATE, UPDATE ON TABLE "public"."game_results" TO "service_role";

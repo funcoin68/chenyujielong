@@ -36,8 +36,12 @@ const SCORE_PATTERN = /^\d+\/\d+$/
 
 /**
  * Validates {game_type, timestamp, result, score}. result is a plain object
- * mapping each quizzed character to 'y'/'n' (duplicate characters are
- * impossible in a JSON object, so the old duplicate check is moot); score is
+ * mapping each quizzed character to 'y'/'n'. JSON text CAN carry duplicate
+ * keys ({"一":"y","一":"n"}); JSON.parse resolves them last-key-wins BEFORE
+ * this parser runs, so by the time we see the object a duplicated character
+ * has already been silently collapsed to one entry — the old duplicate check
+ * is moot here, and the surviving value is what gets stored and scored.
+ * score is
  * "N/M" text that must agree with the result object — N = the 'y' count,
  * M = the key count — so a stored row can never contradict its own payload.
  */

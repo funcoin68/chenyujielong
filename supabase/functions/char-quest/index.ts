@@ -5,7 +5,7 @@
 // call, and HTTP responses; src/lib/charquest/ owns every branch decision
 // (400/401/201/200/500 mapping, set selection, fallback policy).
 import { parseResultBody } from '../../../src/lib/charquest/parseResultBody.ts'
-import { recordResultDecision, gameResultInsertRow } from '../../../src/lib/charquest/recordResultDecision.ts'
+import { recordResultDecision, gameResultInsertRow, clampResultTimestamp } from '../../../src/lib/charquest/recordResultDecision.ts'
 import { nextSetDecision, recentSessionsPath, gameResultRowToHistoryEntry } from '../../../src/lib/charquest/nextSetDecision.ts'
 import type { GameResultRow, SessionHistoryEntry } from '../../../src/lib/charquest/nextSetDecision.ts'
 import type { CharacterPoolRow } from '../../../src/lib/charquest/deterministicSet.ts'
@@ -286,7 +286,9 @@ async function handlePostResult(req: Request): Promise<Response> {
   const inserted = await insertGameResult(
     userId,
     parsed.result.gameType,
-    parsed.result.timestamp,
+    // Clamped to now ± skew: the stored timestamp orders the caller's last-5
+    // history window, so client values are never trusted verbatim.
+    clampResultTimestamp(parsed.result.timestamp),
     parsed.result.result,
     parsed.result.score,
   )

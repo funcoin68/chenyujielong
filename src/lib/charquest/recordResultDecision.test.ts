@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { recordResultDecision, gameResultInsertRow } from './recordResultDecision.ts'
+import { recordResultDecision, gameResultInsertRow, clampResultTimestamp, TIMESTAMP_MAX_SKEW_MS } from './recordResultDecision.ts'
 
 describe('recordResultDecision (CYJ-45)', () => {
   it('maps a submitted character missing from chinese_characters to 400 — never 500 (AC #3)', () => {
@@ -50,5 +50,26 @@ describe('gameResultInsertRow (AC #2/#9 write scoping)', () => {
     const rowB = gameResultInsertRow('user-b', 'char_quest', '2026-12-08T10:00:00.000Z', { ...RESULT }, '1/2')
     expect(rowB.user_id).toBe('user-b')
     expect(rowB).not.toEqual(rowA)
+  })
+})
+
+describe('clampResultTimestamp (review round 2 — server-bounded ordering key)', () => {
+  const NOW = new Date('2026-12-08T10:00:00.000Z')
+
+  it('keeps a client timestamp inside the now ± skew window unchanged', () => {
+    const within = new Date(NOW.getTime() - 60_000).toISOString()
+    expect(clampResultTimestamp(within, NOW)).toBe(within)
+  })
+
+  it('clamps a far-future timestamp to now + skew (cannot pin rows into future last-5 windows)', () => {
+    expect(clampResultTimestamp('2099-01-01T00:00:00.000Z', NOW)).toBe(
+      new Date(NOW.getTime() + TIMESTAMP_MAX_SKEW_MS).toISOString(),
+    )
+  })
+
+  it('clamps a far-past timestamp to now − skew (cannot evict rows from the last-5 window)', () => {
+    expect(clampResultTimestamp('1970-01-01T00:00:00.000Z', NOW)).toBe(
+      new Date(NOW.getTime() - TIMESTAMP_MAX_SKEW_MS).toISOString(),
+    )
   })
 })

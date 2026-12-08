@@ -19,6 +19,25 @@ export interface GameResultInsertRow {
   score: string
 }
 
+// Max age/skew tolerated on a client-supplied result timestamp (review round
+// 2). The stored timestamp is the ordering key of the caller's last-5
+// history window (recentSessionsPath), so an unclamped far-future value
+// would pin a row into every future window and a far-past one would evict
+// rows from it. Impact is confined to the caller's own rows, but the stored
+// ordering key is server-bounded anyway.
+export const TIMESTAMP_MAX_SKEW_MS = 5 * 60_000
+
+/**
+ * Clamps a parseResultBody-validated timestamp to now ± TIMESTAMP_MAX_SKEW_MS.
+ * `now` is injectable so the clamp is Vitest-lockable without fake timers;
+ * the Edge Function calls this with the wall clock before insert.
+ */
+export function clampResultTimestamp(timestamp: string, now: Date = new Date()): string {
+  const ms = Date.parse(timestamp) // parseResultBody already rejected unparseable input
+  const nowMs = now.getTime()
+  return new Date(Math.min(Math.max(ms, nowMs - TIMESTAMP_MAX_SKEW_MS), nowMs + TIMESTAMP_MAX_SKEW_MS)).toISOString()
+}
+
 /**
  * Builds the game_results insert row — exactly one row per finished round
  * (AC #2). user_id is ALWAYS the session-derived caller id — the write-
