@@ -1,0 +1,83 @@
+/**
+ * Client for the char-quest Edge Function's next-set endpoint (CYJ-43).
+ * Client-only: deliberately NOT in src/lib/, which is shared verbatim with
+ * the Deno Edge Function (onboarding pack §6).
+ */
+import { FUNCTIONS_URL } from '../config'
+import { readSessionToken } from '../auth/sessionToken'
+
+/** One row of the next-set response (CharacterPoolRow in src/lib/charquest/). */
+export interface NextSetCharacter {
+  character: string
+  pinyin: string[]
+  complexity: number
+}
+
+export type FetchNextSetResult =
+  | { kind: 'ok'; characters: NextSetCharacter[] }
+  | { kind: 'unauthorized' }
+  | { kind: 'error'; message: string }
+
+/**
+ * CYJ-43: fetch the signed-in user's adaptive character set for the Landing
+ * Char Quest. Same transport pattern as fetchJoinedRooms (cookie +
+ * x-cyj-session fallback). Every failure is a visible error result, never
+ * fixture data (rule 12) — and a malformed 200 (missing/empty/invalid rows)
+ * is an error too, never partial data.
+ */
+export async function fetchNextSet(size: number): Promise<FetchNextSetResult> {
+  if (!FUNCTIONS_URL) return { kind: 'error', message: 'game server is not configured' }
+  const token = readSessionToken()
+  let res: Response
+  try {
+    res = await fetch(`${FUNCTIONS_URL}/char-quest/next-set?size=${size}`, {
+      credentials: 'include',
+      headers: token ? { 'x-cyj-session': token } : {},
+    })
+  } catch (err) {
+    return { kind: 'error', message: `network error: ${String(err)}` }
+  }
+  if (res.status === 401) {
+    await res.body?.cancel()
+    return { kind: 'unauthorized' }
+  }
+  let body: { characters?: unknown; error?: unknown } = {}
+  try {
+    body = await res.json()
+  } catch {
+    /* non-JSON error body — fall through to the status-based message */
+  }
+  if (!res.ok) {
+    const detail = typeof body.error === 'string' ? `: ${body.error}` : ` (HTTP ${res.status})`
+    return { kind: 'error', message: `could not load the next character set${detail}` }
+  }
+  // The server guarantees a non-empty set (an empty pool is its loud 500), so
+  // an empty list here is a contract violation — an error, never a silently
+  // unplayable round (rule 12).
+  if (!Array.isArray(body.characters) || body.characters.length === 0) {
+    return { kind: 'error', message: 'game server returned an invalid response' }
+  }
+  const characters: NextSetCharacter[] = []
+  for (const entry of body.characters) {
+    if (typeof entry !== 'object' || entry === null) {
+      return { kind: 'error', message: 'game server returned an invalid response' }
+    }
+    const row = entry as Record<string, unknown>
+    if (
+      typeof row.character !== 'string' ||
+      row.character === '' ||
+      !Array.isArray(row.pinyin) ||
+      row.pinyin.length === 0 ||
+      row.pinyin.some((p) => typeof p !== 'string' || p === '') ||
+      typeof row.complexity !== 'number'
+    ) {
+      return { kind: 'error', message: 'game server returned an invalid response' }
+    }
+    characters.push({
+      character: row.character,
+      pinyin: row.pinyin as string[],
+      complexity: row.complexity,
+    })
+  }
+  return { kind: 'ok', characters }
+}

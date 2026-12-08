@@ -1,0 +1,125 @@
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import { fetchNextSet } from './questClient'
+import { saveSessionToken } from '../auth/sessionToken'
+import { memoryStorage } from '../auth/memoryStorage'
+
+// Same convention as roomClient.test.ts: the functions URL is baked at build
+// time; tests provide one and can flip it to '' to exercise the guard.
+const configState = vi.hoisted(() => ({ functionsUrl: 'https://fn.example' }))
+vi.mock('../config', () => ({
+  get FUNCTIONS_URL() {
+    return configState.functionsUrl
+  },
+}))
+
+function mockFetch(impl: () => Promise<Response>) {
+  const spy = vi.fn(impl)
+  vi.stubGlobal('fetch', spy)
+  return spy
+}
+
+const ROWS = [
+  { character: '一', pinyin: ['yī'], complexity: 1 },
+  { character: '好', pinyin: ['hǎo', 'hào'], complexity: 2 },
+]
+
+const okResponse = () =>
+  Promise.resolve(
+    new Response(
+      JSON.stringify({ characters: ROWS, based_on_sessions: [], fallback: false }),
+      { status: 200 },
+    ),
+  )
+
+afterEach(() => {
+  vi.unstubAllGlobals()
+  vi.restoreAllMocks()
+  configState.functionsUrl = 'https://fn.example'
+})
+
+beforeEach(() => vi.stubGlobal('localStorage', memoryStorage()))
+
+describe('fetchNextSet (CYJ-43)', () => {
+  it('returns an error result without a network call when FUNCTIONS_URL is not configured', async () => {
+    configState.functionsUrl = ''
+    const spy = mockFetch(okResponse)
+    const res = await fetchNextSet(10)
+    expect(res).toEqual({ kind: 'error', message: 'game server is not configured' })
+    expect(spy).not.toHaveBeenCalled()
+  })
+
+  it('requests the next-set endpoint with the requested size and resolves the rows on a 200', async () => {
+    const spy = mockFetch(okResponse)
+    const res = await fetchNextSet(10)
+    expect(res).toEqual({ kind: 'ok', characters: ROWS })
+    const [url, init] = spy.mock.calls[0] as unknown as [string, RequestInit]
+    expect(url).toBe('https://fn.example/char-quest/next-set?size=10')
+    expect(init.credentials).toBe('include')
+  })
+
+  it('sends the stored session token as x-cyj-session', async () => {
+    saveSessionToken('tok-abc')
+    const spy = mockFetch(okResponse)
+    await fetchNextSet(10)
+    const [, init] = spy.mock.calls[0] as unknown as [string, RequestInit]
+    expect(new Headers(init.headers).get('x-cyj-session')).toBe('tok-abc')
+  })
+
+  it('maps a 401 to the unauthorized result (no session)', async () => {
+    mockFetch(() => Promise.resolve(new Response('{"error":"no session"}', { status: 401 })))
+    expect(await fetchNextSet(10)).toEqual({ kind: 'unauthorized' })
+  })
+
+  it('maps a non-ok response to an error result carrying the server message', async () => {
+    mockFetch(() =>
+      Promise.resolve(
+        new Response('{"error":"too many next-set requests, try again in a minute"}', {
+          status: 429,
+        }),
+      ),
+    )
+    expect(await fetchNextSet(10)).toEqual({
+      kind: 'error',
+      message:
+        'could not load the next character set: too many next-set requests, try again in a minute',
+    })
+  })
+
+  it('maps a thrown fetch (offline) to an error result', async () => {
+    mockFetch(() => Promise.reject(new TypeError('Failed to fetch')))
+    const res = await fetchNextSet(10)
+    expect(res.kind).toBe('error')
+    expect((res as { message: string }).message).toContain('network error')
+  })
+
+  it('treats a 200 without a characters array as an error, never partial data', async () => {
+    mockFetch(() => Promise.resolve(new Response('{"nope":true}', { status: 200 })))
+    expect(await fetchNextSet(10)).toEqual({
+      kind: 'error',
+      message: 'game server returned an invalid response',
+    })
+  })
+
+  it('treats an empty characters array as an error (the server contract is never-empty)', async () => {
+    mockFetch(() => Promise.resolve(new Response('{"characters":[]}', { status: 200 })))
+    expect(await fetchNextSet(10)).toEqual({
+      kind: 'error',
+      message: 'game server returned an invalid response',
+    })
+  })
+
+  it.each([
+    ['non-string character', { character: 5, pinyin: ['yī'], complexity: 1 }],
+    ['empty pinyin array', { character: '一', pinyin: [], complexity: 1 }],
+    ['non-string pinyin entry', { character: '一', pinyin: [7], complexity: 1 }],
+    ['missing complexity', { character: '一', pinyin: ['yī'] }],
+  ])('treats a malformed row (%s) as an error, never partial data', async (_label, row) => {
+    mockFetch(() =>
+      Promise.resolve(new Response(JSON.stringify({ characters: [row] }), { status: 200 })),
+    )
+    expect(await fetchNextSet(10)).toEqual({
+      kind: 'error',
+      message: 'game server returned an invalid response',
+    })
+  })
+})
