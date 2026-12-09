@@ -166,6 +166,10 @@ describe('PinyinPop screen (CYJ-60)', () => {
     expect(
       prompt.compareDocumentPosition(grid) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy()
+    // The standalone screen has no End Game control (CYJ-62: embedded-only).
+    expect(
+      Array.from(container.querySelectorAll('button')).some((b) => b.textContent?.trim() === 'End Game'),
+    ).toBe(false)
   })
 
   it('fetches the signed-in set from the char-quest next-set endpoint with game=pinyin_pop (AC #6/#7)', async () => {
@@ -339,5 +343,93 @@ describe('PinyinPop embedded mode (CYJ-61)', () => {
     // The game still boots and plays identically to the routed version.
     expect(tilesOf(container)).toHaveLength(16)
     expect(container.querySelector('.pp-target')).not.toBeNull()
+  })
+
+  // CYJ-62 AC #3/#4: the embedded game carries an End Game control wired to
+  // onExit; invoking it mid-round persists nothing — the save effect only
+  // fires on a natural finish (phase 'over'), which End Game never reaches.
+  it('embedded End Game invokes onExit and never saves mid-round', async () => {
+    const spy = stubFetch(true)
+    const onExit = vi.fn()
+    const container = document.createElement('div')
+    const root = createRoot(container)
+    roots.push(root)
+    await act(async () => {
+      root.render(
+        <MemoryRouter initialEntries={['/']}>
+          <PinyinPop embedded onExit={onExit} />
+        </MemoryRouter>,
+      )
+    })
+    await flush()
+
+    const end = Array.from(container.querySelectorAll('button')).find(
+      (b) => b.textContent?.trim() === 'End Game',
+    )!
+    expect(end).toBeDefined()
+
+    // Get the round visibly in progress, then quit.
+    await click(matchingTile(container))
+    expect(scoreLabelOf(container)).toBe('Score 10')
+    await click(end)
+
+    expect(onExit).toHaveBeenCalledTimes(1)
+    expect(resultCallsOf(spy)).toHaveLength(0)
+  })
+
+  // CYJ-62 AC #6/#7: the speaker button sits immediately right of the target
+  // prompt on the same row and speaks the displayed target with lang zh-CN.
+  it('embedded speaker button speaks the displayed target with lang zh-CN', async () => {
+    stubFetch(false)
+    const utterances: { text: string; lang: string }[] = []
+    const speak = vi.fn((u: { text: string; lang: string }) => {
+      utterances.push(u)
+    })
+    const cancel = vi.fn()
+    class MockUtterance {
+      text: string
+      lang = ''
+      voice: unknown = null
+      constructor(text: string) {
+        this.text = text
+      }
+    }
+    vi.stubGlobal('speechSynthesis', { speak, cancel, getVoices: () => [] })
+    vi.stubGlobal('SpeechSynthesisUtterance', MockUtterance)
+
+    const container = document.createElement('div')
+    const root = createRoot(container)
+    roots.push(root)
+    await act(async () => {
+      root.render(
+        <MemoryRouter initialEntries={['/']}>
+          <PinyinPop embedded />
+        </MemoryRouter>,
+      )
+    })
+    await flush()
+
+    const prompt = container.querySelector('.pp-target-pinyin')!
+    const target = prompt.textContent!.trim()
+    const button = container.querySelector<HTMLButtonElement>(
+      'button.pp-speak[aria-label="Hear it pronounced"]',
+    )!
+    const row = prompt.parentElement!
+    expect(row.classList.contains('pp-target-row')).toBe(true)
+    expect(button.parentElement).toBe(row)
+    expect(prompt.nextElementSibling).toBe(button)
+
+    await click(button)
+    expect(cancel).toHaveBeenCalledTimes(1)
+    expect(speak).toHaveBeenCalledTimes(1)
+    expect(utterances).toHaveLength(1)
+    expect(utterances[0].text).toBe(target)
+    expect(utterances[0].lang).toBe('zh-CN')
+
+    // Re-click replays: cancel + a fresh utterance.
+    await click(button)
+    expect(cancel).toHaveBeenCalledTimes(2)
+    expect(speak).toHaveBeenCalledTimes(2)
+    expect(utterances).toHaveLength(2)
   })
 })
