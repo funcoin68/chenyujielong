@@ -501,10 +501,12 @@ describe('PinyinPop embedded mode (CYJ-61)', () => {
     expect(resultCallsOf(spy)).toHaveLength(0)
   })
 
-  // CYJ-62 AC #6/#7: the speaker button sits immediately right of the target
-  // prompt on the same row and speaks the displayed target with lang zh-CN.
-  it('embedded speaker button speaks the displayed target with lang zh-CN', async () => {
-    stubFetch(false)
+  // CYJ-62 AC #6/#7 (CYJ-68 revision): the speaker button sits immediately
+  // right of the target prompt on the same row and speaks the matching
+  // CHARACTER — the same kind of input Pinyin Quest feeds the engine — not
+  // the tone-marked pinyin string.
+  it('embedded speaker button speaks the matching character with lang zh-CN', async () => {
+    stubFetch(true)
     const utterances: { text: string; lang: string }[] = []
     const speak = vi.fn((u: { text: string; lang: string }) => {
       utterances.push(u)
@@ -535,6 +537,9 @@ describe('PinyinPop embedded mode (CYJ-61)', () => {
 
     const prompt = container.querySelector('.pp-target-pinyin')!
     const target = prompt.textContent!.trim()
+    // The character on the first tile whose readings include the target —
+    // exactly what the screen's find(isMatch) resolves.
+    const tileChar = matchingTile(container).textContent!.trim()
     const button = container.querySelector<HTMLButtonElement>(
       'button.pp-speak[aria-label="Hear it pronounced"]',
     )!
@@ -547,7 +552,9 @@ describe('PinyinPop embedded mode (CYJ-61)', () => {
     expect(cancel).toHaveBeenCalledTimes(1)
     expect(speak).toHaveBeenCalledTimes(1)
     expect(utterances).toHaveLength(1)
-    expect(utterances[0].text).toBe(target)
+    // CYJ-68: the engine hears the character, not the pinyin string.
+    expect(utterances[0].text).toBe(tileChar)
+    expect(utterances[0].text).not.toBe(target)
     expect(utterances[0].lang).toBe('zh-CN')
 
     // Re-click replays: cancel + a fresh utterance.
@@ -555,5 +562,55 @@ describe('PinyinPop embedded mode (CYJ-61)', () => {
     expect(cancel).toHaveBeenCalledTimes(2)
     expect(speak).toHaveBeenCalledTimes(2)
     expect(utterances).toHaveLength(2)
+  })
+
+  // CYJ-68: after a win the grid is empty, so find(isMatch) yields nothing
+  // and the speaker falls back to the pinyin string — speech still fires
+  // exactly once and nothing throws (both branches of `?? target` covered).
+  it('after a win the speaker still speaks via the pinyin fallback', async () => {
+    stubFetch(true)
+    const utterances: { text: string; lang: string }[] = []
+    const speak = vi.fn((u: { text: string; lang: string }) => {
+      utterances.push(u)
+    })
+    const cancel = vi.fn()
+    class MockUtterance {
+      text: string
+      lang = ''
+      voice: unknown = null
+      constructor(text: string) {
+        this.text = text
+      }
+    }
+    vi.stubGlobal('speechSynthesis', { speak, cancel, getVoices: () => [] })
+    vi.stubGlobal('SpeechSynthesisUtterance', MockUtterance)
+
+    const container = document.createElement('div')
+    const root = createRoot(container)
+    roots.push(root)
+    await act(async () => {
+      root.render(
+        <MemoryRouter initialEntries={['/']}>
+          <PinyinPop embedded />
+        </MemoryRouter>,
+      )
+    })
+    await flush()
+
+    for (let pop = 0; pop < 16; pop++) {
+      if (tilesOf(container).length === 0) break
+      await click(matchingTile(container))
+    }
+    expect(tilesOf(container)).toHaveLength(0)
+
+    const button = container.querySelector<HTMLButtonElement>(
+      'button.pp-speak[aria-label="Hear it pronounced"]',
+    )!
+    await click(button)
+    expect(speak).toHaveBeenCalledTimes(1)
+    expect(utterances).toHaveLength(1)
+    // Empty grid → the displayed pinyin string is spoken, not silence.
+    expect(utterances[0].text).toBe(targetOf(container))
+    expect(utterances[0].lang).toBe('zh-CN')
   })
 })
