@@ -664,6 +664,13 @@ describe('Char Quest next-set wiring (CYJ-43)', () => {
           target!.click()
           vi.advanceTimersByTime(1000)
         })
+        // CYJ-48: the wrong final answer now holds for review — the explicit
+        // Next control is what navigates to the result screen.
+        if (i === API_ROWS.length - 1) {
+          await act(async () => {
+            findButton(container, 'Next')!.click()
+          })
+        }
       }
     } finally {
       vi.useRealTimers()
@@ -1395,5 +1402,305 @@ describe('Char Quest end-game-early (CYJ-47)', () => {
     expect(container.querySelector('.cq-result')).not.toBeNull()
     expect(resultCallsOf(fetchSpy)).toHaveLength(1)
     expect(findButton(container, 'End Game')).toBeUndefined()
+  })
+})
+
+// ---- CYJ-48: wrong answers hold for review; advance only on explicit Next ----
+
+describe('Char Quest wrong-answer review (CYJ-48)', () => {
+  const CYJ48_USER = {
+    id: 'u1',
+    email: 'janedoe@example.com',
+    display_name: 'Jane Doe',
+    avatar_url: null,
+  }
+  // Signed-in rounds play exactly these rows (CYJ-43 wiring), so question
+  // identity and progress are deterministic across tests.
+  const API_ROWS = [
+    { character: '甲', pinyin: ['jiǎ'], complexity: 1 },
+    { character: '乙', pinyin: ['yǐ'], complexity: 1 },
+    { character: '丙', pinyin: ['bǐng'], complexity: 2 },
+    { character: '丁', pinyin: ['dīng'], complexity: 2 },
+  ]
+
+  function findButton(container: HTMLElement, label: string) {
+    return Array.from(container.querySelectorAll('button')).find(
+      (b) => b.textContent?.trim() === label,
+    )
+  }
+
+  const resultCallsOf = (spy: ReturnType<typeof vi.fn>) =>
+    spy.mock.calls.filter(([url]) => String(url).includes('/char-quest/result'))
+
+  function signedInFetchStub() {
+    return vi.fn((input: RequestInfo | URL) => {
+      const url = String(input)
+      if (url.endsWith('/auth/me')) {
+        return Promise.resolve(
+          new Response(JSON.stringify({ user: CYJ48_USER }), { status: 200 }),
+        )
+      }
+      if (url.includes('/char-quest/next-set')) {
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({ characters: API_ROWS, based_on_sessions: [], fallback: false }),
+            { status: 200 },
+          ),
+        )
+      }
+      if (url.includes('/char-quest/result')) {
+        return Promise.resolve(new Response('{"sessionId":"s1"}', { status: 201 }))
+      }
+      return Promise.resolve(new Response('{"error":"unauthorized"}', { status: 401 }))
+    })
+  }
+
+  async function startGuestRound(container: HTMLElement) {
+    await act(async () => {
+      findButton(container, 'Start the Quest')!.click()
+      for (let i = 0; i < 10; i++) await Promise.resolve()
+    })
+  }
+
+  async function startSignedInRound() {
+    const fetchSpy = signedInFetchStub()
+    vi.stubGlobal('fetch', fetchSpy)
+    const container = await renderLanding('/')
+    await flushMicrotasks()
+    await act(async () => {
+      findButton(container, 'Start the Quest')!.click()
+      for (let i = 0; i < 10; i++) await Promise.resolve()
+    })
+    return { container, fetchSpy }
+  }
+
+  // Clicks the correct option for the currently shown API-row question.
+  function correctOption(container: HTMLElement, pinyin: string) {
+    return Array.from(container.querySelectorAll<HTMLButtonElement>('.cq-option')).find(
+      (b) => b.textContent === pinyin,
+    )!
+  }
+
+  // Any visible option that is NOT the correct pinyin for the shown question.
+  function wrongOption(container: HTMLElement, correctPinyin: string) {
+    return Array.from(container.querySelectorAll<HTMLButtonElement>('.cq-option')).find(
+      (b) => b.textContent !== correctPinyin,
+    )!
+  }
+
+  // Guest-deck correct pinyin for the currently shown question.
+  function shownCard(container: HTMLElement) {
+    const char = container.querySelector('.cq-char')!.textContent!
+    return CHAR_CARDS.find((c) => c.char === char)!
+  }
+
+  // AC #1/#2: a wrong pick holds the question on screen — the timer alone
+  // never advances out of it — and the review state reuses today's feedback
+  // (the .cq-bad "Answer: …" line) with a Next control.
+  it('wrong pick holds the question past the advance window and shows the review state', async () => {
+    const container = await renderLanding('/')
+    await flushMicrotasks()
+    await startGuestRound(container)
+    const firstChar = container.querySelector('.cq-char')!.textContent!
+    const card = shownCard(container)
+
+    vi.useFakeTimers()
+    try {
+      await act(async () => {
+        wrongOption(container, card.pinyin).click()
+      })
+
+      await act(async () => {
+        vi.advanceTimersByTime(2000) // well past ADVANCE_MS — no auto-advance
+      })
+
+      expect(container.querySelector('.cq-char')?.textContent).toBe(firstChar)
+      expect(container.querySelector('.cq-chip-sun .mono')?.textContent).toBe('1/10')
+      // Same wrong-answer feedback the quiz shows today — no new reveal UI.
+      const bad = container.querySelector('.cq-bad')
+      expect(bad?.textContent).toBe(`Answer: ${firstChar} (${card.pinyin})`)
+      expect(container.querySelector('.cq-ok')).toBeNull()
+      expect(findButton(container, 'Next')).toBeDefined()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  // AC #3: Next advances exactly one question — a same-tick second click on
+  // the (already consumed) control must not skip ahead.
+  it('Next advances exactly one question; a same-tick repeat click does not skip', async () => {
+    const container = await renderLanding('/')
+    await flushMicrotasks()
+    await startGuestRound(container)
+    const firstChar = container.querySelector('.cq-char')!.textContent!
+
+    vi.useFakeTimers()
+    try {
+      await act(async () => {
+        wrongOption(container, shownCard(container).pinyin).click()
+      })
+      const nextBtn = findButton(container, 'Next')!
+
+      await act(async () => {
+        nextBtn.click()
+        nextBtn.click() // same tick: the control is spent after the first click
+      })
+
+      expect(container.querySelector('.cq-chip-sun .mono')?.textContent).toBe('2/10')
+      expect(container.querySelector('.cq-char')?.textContent).not.toBe(firstChar)
+      expect(findButton(container, 'Next')).toBeUndefined()
+      expect(container.querySelector('.cq-bad')).toBeNull()
+
+      // The fresh question has no stray timer — it must wait for a pick.
+      await act(async () => {
+        vi.advanceTimersByTime(2000)
+      })
+      expect(container.querySelector('.cq-chip-sun .mono')?.textContent).toBe('2/10')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  // AC #4: a correct pick still auto-advances on the existing timer and never
+  // shows the Next control.
+  it('correct pick auto-advances with no Next control', async () => {
+    const container = await renderLanding('/')
+    await flushMicrotasks()
+    await startGuestRound(container)
+    const firstChar = container.querySelector('.cq-char')!.textContent!
+
+    vi.useFakeTimers()
+    try {
+      await act(async () => {
+        correctOption(container, shownCard(container).pinyin).click()
+      })
+      expect(findButton(container, 'Next')).toBeUndefined()
+
+      await act(async () => {
+        vi.advanceTimersByTime(1000)
+      })
+      expect(container.querySelector('.cq-chip-sun .mono')?.textContent).toBe('2/10')
+      expect(container.querySelector('.cq-char')?.textContent).not.toBe(firstChar)
+      expect(findButton(container, 'Next')).toBeUndefined()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  // AC #5: a wrong final answer also holds for review; Next from it navigates
+  // to the result screen.
+  it('wrong final answer holds for review; Next navigates to the result screen', async () => {
+    const container = await renderLanding('/')
+    await flushMicrotasks()
+    await startGuestRound(container)
+
+    vi.useFakeTimers()
+    try {
+      for (let i = 0; i < QUESTIONS_PER_ROUND - 1; i++) {
+        await act(async () => {
+          correctOption(container, shownCard(container).pinyin).click()
+          vi.advanceTimersByTime(1000)
+        })
+      }
+      // Final question, answered wrong: review state, no auto-advance.
+      const lastChar = container.querySelector('.cq-char')!.textContent!
+      await act(async () => {
+        wrongOption(container, shownCard(container).pinyin).click()
+        vi.advanceTimersByTime(2000)
+      })
+      expect(container.querySelector('.cq-char')?.textContent).toBe(lastChar)
+      expect(container.querySelector('.cq-chip-sun .mono')?.textContent).toBe(
+        `${QUESTIONS_PER_ROUND}/${QUESTIONS_PER_ROUND}`,
+      )
+      expect(container.querySelector('.cq-result')).toBeNull()
+
+      await act(async () => {
+        findButton(container, 'Next')!.click()
+      })
+      expect(container.querySelector('.cq-result')).not.toBeNull()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  // AC #6/#7: the wrong answer is recorded as 'n' and exactly one result-save
+  // fires — repeated Next clicks cannot double-send.
+  it('signed-in wrong final answer saves once with the character mapped to n', async () => {
+    const { container, fetchSpy } = await startSignedInRound()
+    expect(container.querySelector('.cq-char')?.textContent).toBe('甲')
+
+    vi.useFakeTimers()
+    try {
+      for (const row of API_ROWS.slice(0, 3)) {
+        await act(async () => {
+          correctOption(container, row.pinyin[0]).click()
+          vi.advanceTimersByTime(1000)
+        })
+      }
+      // Last question wrong: review state shows End Game (CYJ-47) and Next.
+      await act(async () => {
+        wrongOption(container, API_ROWS[3].pinyin[0]).click()
+      })
+      expect(container.querySelector('.cq-bad')).not.toBeNull()
+      expect(findButton(container, 'End Game')).toBeDefined()
+      expect(findButton(container, 'Next')).toBeDefined()
+
+      const nextBtn = findButton(container, 'Next')!
+      await act(async () => {
+        nextBtn.click()
+        nextBtn.click() // same tick — still exactly one save
+        for (let i = 0; i < 10; i++) await Promise.resolve()
+      })
+    } finally {
+      vi.useRealTimers()
+    }
+    await flushMicrotasks()
+
+    expect(container.querySelector('.cq-result')).not.toBeNull()
+    const saveCalls = resultCallsOf(fetchSpy)
+    expect(saveCalls).toHaveLength(1)
+    const [, init] = saveCalls[0] as unknown as [string, RequestInit]
+    const body = JSON.parse(init.body as string)
+    expect(body.score).toBe('3/4')
+    expect(body.result).toEqual({ 甲: 'y', 乙: 'y', 丙: 'y', 丁: 'n' })
+  })
+
+  // AC #7 (CYJ-47 regression): cancelling the End Game dialog during review
+  // must NOT re-arm an advance — the review state has no timer to restore.
+  it('cancelling End Game during review keeps the held question — no timer fires', async () => {
+    const container = await renderLanding('/')
+    await flushMicrotasks()
+    await startGuestRound(container)
+    const firstChar = container.querySelector('.cq-char')!.textContent!
+
+    vi.useFakeTimers()
+    try {
+      await act(async () => {
+        wrongOption(container, shownCard(container).pinyin).click()
+        findButton(container, 'End Game')!.click()
+      })
+      expect(container.querySelector('[role="dialog"]')).not.toBeNull()
+
+      await act(async () => {
+        findButton(container, 'Keep playing')!.click()
+      })
+      expect(container.querySelector('[role="dialog"]')).toBeNull()
+
+      // Still in review after the full advance window — no re-armed timer.
+      await act(async () => {
+        vi.advanceTimersByTime(2000)
+      })
+      expect(container.querySelector('.cq-char')?.textContent).toBe(firstChar)
+      expect(container.querySelector('.cq-chip-sun .mono')?.textContent).toBe('1/10')
+      expect(findButton(container, 'Next')).toBeDefined()
+
+      // Next still works after the dialog round-trip.
+      await act(async () => {
+        findButton(container, 'Next')!.click()
+      })
+      expect(container.querySelector('.cq-chip-sun .mono')?.textContent).toBe('2/10')
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })
