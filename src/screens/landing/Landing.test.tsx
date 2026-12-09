@@ -2119,13 +2119,6 @@ describe('Game Plaza Char Quest (CYJ-51)', () => {
     return CHAR_CARDS.find((c) => c.char === char)!
   }
 
-  function correctPinyinOption(container: HTMLElement) {
-    const card = shownCharCard(container)
-    return Array.from(
-      plazaQuestCard(container)!.querySelectorAll<HTMLButtonElement>('.cq-option'),
-    ).find((b) => b.textContent === card.pinyin)!
-  }
-
   function wrongPinyinOption(container: HTMLElement) {
     const card = shownCharCard(container)
     return Array.from(
