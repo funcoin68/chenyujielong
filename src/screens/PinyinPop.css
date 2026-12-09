@@ -1,6 +1,12 @@
 /* Pinyin Pop 拼音消消乐 (CYJ-60) — standalone game screen. Composes the
    global primitives from index.css (.btn/.chip) with the design tokens;
-   animations inherit the global prefers-reduced-motion override. */
+   animations inherit the global prefers-reduced-motion override.
+
+   CYJ-63: re-skinned to the landing (.miaoyu / Pinyin Quest) palette so the
+   embedded modal reads as the same product — every color maps 1:1 to a
+   Pinyin Quest rule (see Landing.css), and the shared Modal's scrim/panel
+   are restyled only while they contain this game (:has(.pp) scope, so no
+   other Modal consumer moves). Layout/animation rules are untouched. */
 
 .pp {
   max-width: 560px;
@@ -31,9 +37,10 @@
   gap: var(--space-2);
 }
 
+/* CYJ-63: .game-chip-label (Landing.css) */
 .pp-chip-label {
   font-weight: 700;
-  color: var(--ink-secondary);
+  color: hsl(var(--lz-ink-soft));
   margin-right: var(--space-1);
 }
 
@@ -46,17 +53,21 @@
   gap: 2px;
 }
 
+/* CYJ-63: .cq-ok (Landing.css) */
 .pp-heart {
-  color: var(--brand-red);
+  color: hsl(var(--lz-pink-deep));
 }
 
+/* CYJ-63: muted-on-light ink (precedent: .lz-practiced dashed border,
+   Landing.css — --lz-muted at 96% lightness would be invisible on white). */
 .pp-heart--lost {
-  color: var(--chain-link);
+  color: hsl(var(--lz-ink) / 0.25);
 }
 
+/* CYJ-63: .cq-stats (Landing.css) */
 .pp-status {
   text-align: center;
-  color: var(--ink-secondary);
+  color: hsl(var(--lz-ink-soft));
 }
 
 .pp-panel {
@@ -66,8 +77,9 @@
   gap: var(--space-2);
 }
 
+/* CYJ-63: .cq-bad (Landing.css) */
 .pp-error {
-  color: var(--error-coral);
+  color: hsl(var(--lz-destructive));
   font-weight: 700;
   margin: 0;
 }
@@ -87,6 +99,7 @@
   vertical-align: middle;
 }
 
+/* CYJ-63: .cq-speak (Landing.css) */
 .pp-speak {
   display: inline-flex;
   align-items: center;
@@ -94,17 +107,19 @@
   width: 44px;
   height: 44px;
   padding: 0;
-  background: var(--bg-surface);
-  color: var(--ink-primary);
-  border: 2px solid var(--tile-outline);
+  background: #fff;
+  color: hsl(var(--lz-ink));
+  border: 2px solid hsl(var(--lz-ink));
   border-radius: 50%;
   cursor: pointer;
-  transition: transform 150ms var(--spring), border-color 150ms ease-out;
+  transition: transform 150ms var(--spring), box-shadow 150ms ease-out,
+    background-color 150ms ease-out;
 }
 
 .pp-speak:hover {
   transform: translateY(-2px);
-  border-color: var(--brand-red);
+  background: hsl(var(--lz-pink-ghost));
+  box-shadow: 4px 4px 0 0 hsl(var(--lz-ink));
 }
 
 .pp-speak svg {
@@ -112,10 +127,11 @@
   height: 22px;
 }
 
+/* CYJ-63: .lz-pink / .cq-ok (Landing.css) */
 .pp-target-pinyin {
   font-family: var(--font-numerals);
   font-size: 1.6rem;
-  color: var(--brand-red);
+  color: hsl(var(--lz-pink-deep));
 }
 
 .pp-grid {
@@ -124,21 +140,24 @@
   gap: var(--space-2);
 }
 
+/* CYJ-63: .cq-option (Landing.css) — font/idiom face and transitions kept */
 .pp-tile {
   aspect-ratio: 1;
   font-family: var(--font-idiom);
   font-size: 2rem;
-  background: var(--bg-surface);
-  color: var(--ink-primary);
-  border: 2px solid var(--tile-outline);
-  border-radius: var(--radius-card);
+  background: #fff;
+  color: hsl(var(--lz-ink));
+  border: 2px solid hsl(var(--lz-ink));
+  border-radius: 1rem;
   cursor: pointer;
-  transition: transform 150ms var(--spring), border-color 150ms ease-out;
+  transition: transform 150ms var(--spring), box-shadow 150ms ease-out,
+    background-color 150ms ease-out;
 }
 
 .pp-tile:hover:not(:disabled) {
   transform: translateY(-2px);
-  border-color: var(--brand-red);
+  background: hsl(var(--lz-pink-ghost));
+  box-shadow: 4px 4px 0 0 hsl(var(--lz-ink));
 }
 
 .pp-tile:active:not(:disabled) {
@@ -161,17 +180,19 @@
   text-align: center;
 }
 
+/* CYJ-63: .cq-stats (Landing.css) */
 .pp-over-kicker {
   margin: 0;
   font-weight: 800;
-  color: var(--ink-secondary);
+  color: hsl(var(--lz-ink-soft));
 }
 
+/* CYJ-63: .lz-pink / .cq-ok (Landing.css) */
 .pp-over-score {
   margin: 0;
   font-size: 3rem;
   font-weight: 800;
-  color: var(--brand-red);
+  color: hsl(var(--lz-pink-deep));
 }
 
 .pp-over-line {
@@ -189,6 +210,85 @@
   display: flex;
   gap: var(--space-2);
   align-items: center;
+}
+
+/* ---- CYJ-63: landing-primitive overrides (scoped to this game) ---- */
+
+/* .chip → .game-chip (Landing.css): white pill, 2px ink border, Space Mono */
+.pp .chip {
+  border: 2px solid hsl(var(--lz-ink));
+  border-radius: 999px;
+  background: hsl(var(--lz-bg));
+  color: hsl(var(--lz-ink));
+  font-family: 'Space Mono', 'Noto Sans SC', monospace;
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+/* .btn-primary (retry/save/play-again) → .push-btn pink recipe */
+.pp .btn-primary {
+  background: hsl(var(--lz-pink));
+  color: hsl(var(--lz-ink));
+  border: 2px solid hsl(var(--lz-ink));
+  border-radius: 999px;
+  box-shadow: 4px 4px 0 0 hsl(var(--lz-ink));
+  font-weight: 800;
+  text-decoration: none;
+}
+
+.pp .btn-primary:hover {
+  background: hsl(317 100% 84%);
+  transform: translate(2px, 2px);
+  box-shadow: 2px 2px 0 0 hsl(var(--lz-ink));
+}
+
+.pp .btn-primary:active {
+  transform: translate(4px, 4px);
+  box-shadow: 0 0 0 0 hsl(var(--lz-ink));
+}
+
+/* .btn-outline (End Game / retry-save) → .push-btn--ghost recipe */
+.pp .btn-outline {
+  background: hsl(var(--lz-bg));
+  color: hsl(var(--lz-ink));
+  border: 2px solid hsl(var(--lz-ink));
+  border-radius: 999px;
+  box-shadow: 4px 4px 0 0 hsl(var(--lz-ink));
+  font-weight: 800;
+  text-decoration: none;
+}
+
+.pp .btn-outline:hover {
+  background: hsl(var(--lz-pink-ghost));
+  transform: translate(2px, 2px);
+  box-shadow: 2px 2px 0 0 hsl(var(--lz-ink));
+}
+
+.pp .btn-outline:active {
+  transform: translate(4px, 4px);
+  box-shadow: 0 0 0 0 hsl(var(--lz-ink));
+}
+
+/* .btn-text (back-to-plaza link) → .cq-stats ink-soft */
+.pp .btn-text {
+  color: hsl(var(--lz-ink-soft));
+}
+
+/* ---- CYJ-63: shared-Modal presentation, only while it holds this game ----
+   Specificity 0-2-0 beats Modal.css's 0-1-0 base .modal-scrim (flex-end) and
+   its ≥768px centering query, so the panel centers at every width. */
+
+.modal-scrim:has(.pp) {
+  align-items: center;
+}
+
+/* .game-card surface (Landing.css): white card, 2px ink border, hard shadow */
+.modal-panel:has(.pp) {
+  background: hsl(var(--lz-bg));
+  border: 2px solid hsl(var(--lz-ink));
+  border-radius: var(--radius-modal);
+  box-shadow: 7px 7px 0 0 hsl(var(--lz-ink));
 }
 
 @keyframes pp-shake {
