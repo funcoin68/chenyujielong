@@ -7,6 +7,8 @@ import { fileURLToPath } from 'node:url'
 const here = dirname(fileURLToPath(import.meta.url))
 const css = readFileSync(resolve(here, 'index.css'), 'utf8')
 const mainTsx = readFileSync(resolve(here, 'main.tsx'), 'utf8')
+const landingCss = readFileSync(resolve(here, 'screens/landing/Landing.css'), 'utf8')
+const profileCss = readFileSync(resolve(here, 'screens/Profile.css'), 'utf8')
 
 function hexToRgb(hex: string): [number, number, number] {
   const m = hex.replace('#', '')
@@ -104,5 +106,33 @@ describe('design tokens (spec §2.2–2.4)', () => {
 
   it('keeps the stylesheet free of network assets', () => {
     expect(css).not.toMatch(/url\(/)
+  })
+})
+
+// CYJ-54: the Profile screen reuses the Landing page's design tokens — same
+// background, primary button color, and display font — and bans the old
+// CYJ-6 color overrides that used to diverge from Landing. CSS-source
+// comparison (jsdom applies no stylesheets), in the Lobby.theme.test.ts idiom.
+describe('Profile theme matches Landing (CYJ-54)', () => {
+  it('background, ink, and font parity: .profile paints like .miaoyu', () => {
+    const profileBlock = profileCss.match(/\.profile\s*\{([^}]*)\}/)?.[1] ?? ''
+    const miaoyuBlock = landingCss.match(/\.miaoyu\s*\{([^}]*)\}/)?.[1] ?? ''
+    expect(profileBlock).toContain('background: hsl(var(--lz-bg))')
+    expect(miaoyuBlock).toContain('background: hsl(var(--lz-bg))')
+    expect(profileBlock).toContain('color: hsl(var(--lz-ink))')
+    expect(profileBlock).toContain('font-family: var(--font-display)')
+  })
+
+  it('primary button parity: .profile .push-btn matches Landing .push-btn pink', () => {
+    const profileBtn = profileCss.match(/\.profile \.push-btn\s*\{([^}]*)\}/)?.[1] ?? ''
+    const pushBtn = landingCss.match(/\.miaoyu \.push-btn\s*\{([^}]*)\}/)?.[1] ?? ''
+    expect(profileBtn).toContain('background: hsl(var(--lz-pink))')
+    expect(pushBtn).toContain('background: hsl(var(--lz-pink))')
+  })
+
+  it('bans the divergent CYJ-6 color overrides from Profile.css', () => {
+    for (const banned of ['--ink-secondary', '--error-coral', '--brand-red']) {
+      expect(profileCss).not.toContain(banned)
+    }
   })
 })
