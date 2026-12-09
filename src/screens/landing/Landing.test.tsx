@@ -699,7 +699,8 @@ describe('Char Quest next-set wiring (CYJ-43)', () => {
     expect(container.querySelector('.cq-char')).toBeNull()
     expect(nextSetCallsOf(fetchSpy)).toHaveLength(1)
     const [requestUrl] = nextSetCallsOf(fetchSpy)[0] as unknown as [string]
-    expect(requestUrl).toBe('https://fn.example/char-quest/next-set?size=10')
+    // CYJ-49: the hero quiz sends its own game enum explicitly.
+    expect(requestUrl).toBe('https://fn.example/char-quest/next-set?size=10&game=char_quest')
 
     await act(async () => {
       gate.resolve(new Response(okBody(), { status: 200 }))

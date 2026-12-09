@@ -5,6 +5,7 @@
  */
 import { FUNCTIONS_URL } from '../config'
 import { readSessionToken } from '../auth/sessionToken'
+import type { GameType } from '../lib/charquest/parseResultBody'
 
 /** One row of the next-set response (CharacterPoolRow in src/lib/charquest/). */
 export interface NextSetCharacter {
@@ -20,7 +21,7 @@ export type FetchNextSetResult =
 
 /** The POST /char-quest/result body (CYJ-45); validated server-side by parseResultBody. */
 export interface SaveResultPayload {
-  game_type: 'char_quest'
+  game_type: GameType
   timestamp: string
   result: Record<string, 'y' | 'n'>
   score: string
@@ -37,13 +38,17 @@ export type SaveResultResult =
  * x-cyj-session fallback). Every failure is a visible error result, never
  * fixture data (rule 12) — and a malformed 200 (missing/empty/invalid rows)
  * is an error too, never partial data.
+ *
+ * CYJ-49: `game` selects which game_enum the server scopes the caller's
+ * last-5 history to; it defaults to 'char_quest', the same default the
+ * server applies for pre-CYJ-49 clients.
  */
-export async function fetchNextSet(size: number): Promise<FetchNextSetResult> {
+export async function fetchNextSet(size: number, game: GameType = 'char_quest'): Promise<FetchNextSetResult> {
   if (!FUNCTIONS_URL) return { kind: 'error', message: 'game server is not configured' }
   const token = readSessionToken()
   let res: Response
   try {
-    res = await fetch(`${FUNCTIONS_URL}/char-quest/next-set?size=${size}`, {
+    res = await fetch(`${FUNCTIONS_URL}/char-quest/next-set?size=${size}&game=${game}`, {
       credentials: 'include',
       headers: token ? { 'x-cyj-session': token } : {},
     })

@@ -4,7 +4,8 @@
 // resolution, PostgREST IO, the Kimi (Anthropic-compatible) Messages API
 // call, and HTTP responses; src/lib/charquest/ owns every branch decision
 // (400/401/201/200/500 mapping, set selection, fallback policy).
-import { parseResultBody } from '../../../src/lib/charquest/parseResultBody.ts'
+import { parseResultBody, GAME_TYPES } from '../../../src/lib/charquest/parseResultBody.ts'
+import type { GameType } from '../../../src/lib/charquest/parseResultBody.ts'
 import { recordResultDecision, gameResultInsertRow, clampResultTimestamp } from '../../../src/lib/charquest/recordResultDecision.ts'
 import { nextSetDecision, recentSessionsPath, gameResultRowToHistoryEntry } from '../../../src/lib/charquest/nextSetDecision.ts'
 import type { GameResultRow, SessionHistoryEntry } from '../../../src/lib/charquest/nextSetDecision.ts'
@@ -170,15 +171,17 @@ async function insertGameResult(
   return { ok: true, resultId: rows[0].id }
 }
 
-// The caller's last 5 game_results rows — one round trip. The path (scoping,
-// timestamp ordering, limit=5) comes from the shared recentSessionsPath
-// builder and the jsonb→history mapping from gameResultRowToHistoryEntry;
-// both are Vitest-covered in src/lib, so userId is always the server-derived
-// session row id and the query can only return the caller's rows.
+// The caller's last 5 game_results rows for ONE game — one round trip. The
+// path (user scoping, CYJ-49 game_enum scoping, timestamp ordering, limit=5)
+// comes from the shared recentSessionsPath builder and the jsonb→history
+// mapping from gameResultRowToHistoryEntry; both are Vitest-covered in
+// src/lib, so userId is always the server-derived session row id and the
+// query can only return the caller's rows for the requested game.
 async function selectRecentSessions(
   userId: string,
+  gameType: GameType,
 ): Promise<{ ok: true; sessions: SessionHistoryEntry[] } | { ok: false }> {
-  const res = await rest(recentSessionsPath(userId))
+  const res = await rest(recentSessionsPath(userId, gameType))
   if (!res.ok) {
     console.error(`char-quest: history lookup failed: HTTP ${res.status}`)
     return { ok: false }
@@ -336,6 +339,18 @@ async function handleNextSet(req: Request): Promise<Response> {
     }
   }
 
+  // CYJ-49: which game's history scopes the set. A missing param defaults to
+  // 'char_quest' so already-deployed pre-CYJ-49 clients keep their exact
+  // behavior; an unknown value is a 400 (never a PostgREST filter error).
+  const gameParam = new URL(req.url).searchParams.get('game')
+  let gameType: GameType = 'char_quest'
+  if (gameParam !== null) {
+    if (!(GAME_TYPES as readonly string[]).includes(gameParam)) {
+      return json({ error: `game must be one of: ${GAME_TYPES.join(', ')}` }, 400, headers)
+    }
+    gameType = gameParam as GameType
+  }
+
   // Throttle BEFORE the first PostgREST read: an over-budget caller must not
   // generate unbudgeted backend traffic (and the LLM route is the only paid
   // call). Counts requests that passed auth + size validation.
@@ -343,7 +358,7 @@ async function handleNextSet(req: Request): Promise<Response> {
     return json({ error: 'too many next-set requests, try again in a minute' }, 429, headers)
   }
 
-  const history = await selectRecentSessions(userId)
+  const history = await selectRecentSessions(userId, gameType)
   if (!history.ok) {
     return json({ error: 'history lookup failed' }, 500, headers)
   }
