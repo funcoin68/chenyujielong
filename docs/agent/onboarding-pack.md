@@ -2,7 +2,7 @@
 <!-- GENERATED FILE — do not edit by hand. Narrative sections come from
      docs/agent/pack-curated.md; mechanical sections from git. Regenerate:
      python scripts/build_context_pack.py (nightly workflow opens the PR). -->
-<!-- source commit: 2d79ae7 · generated: 2026-12-08 · pack owner: funcoin68 -->
+<!-- source commit: 0e25f2e · generated: 2026-12-08 · pack owner: funcoin68 -->
 
 ## 0. Mission
 成语接龙 (Chinese idiom-chain) multiplayer web game — players take turns
@@ -12,12 +12,12 @@ infrastructure (scripts/, .github/workflows/) lives in the same repo as the
 game. Keep game code and pipeline code conceptually separate.
 
 ## 1. Module map
-- `src/lib/` (39 files) — Shared rule primitives (Deno Edge Function + Vitest both import). activeRoom.test.ts, activeRoom.ts, capitalizeName.test.ts, capitalizeName.ts, chain.test.ts, chain.ts, charQuest.ts, closeRoom.test.ts … (+31)
+- `src/lib/` (49 files) — Shared rule primitives (Deno Edge Function + Vitest both import). activeRoom.test.ts, activeRoom.ts, capitalizeName.test.ts, capitalizeName.ts, chain.test.ts, chain.ts, charQuest.ts, closeRoom.test.ts … (+41)
 - `src/lib/auth/` (8 files) — Google OAuth flow + session logic (shared Deno + Vitest, CYJ-7). edgeCallback.test.ts, flow.test.ts, flow.ts, googleIdToken.test.ts, googleIdToken.ts, session.test.ts, session.ts, sessionResolutionShared.test.ts
 - `src/screens/` (33 files) — Route-level screens (spec §3). AuthCallback.css, AuthCallback.test.tsx, AuthCallback.tsx, CharQuest.tsx, Footer.tsx, ForParents.tsx, GamePlaza.tsx, Gameplay.css … (+25)
 - `src/ui/` (13 files) — Reusable components (one CSS per component). ChainView.css, ChainView.tsx, CodeInput.css, CodeInput.tsx, IdiomTile.css, IdiomTile.tsx, Modal.css, Modal.test.tsx … (+5)
 - `src/mock/` (1 files) — Fixture data — the entire current 'backend'. data.ts
-- `supabase/functions/` (4 files) — Edge Functions (Deno; transport-only, rules in src/lib). README.md, index.ts, index.ts, index.ts
+- `supabase/functions/` (5 files) — Edge Functions (Deno; transport-only, rules in src/lib). README.md, index.ts, index.ts, index.ts, index.ts
 - `scripts/` (33 files) — PIPELINE glue (stage 1-10) — not game code. _pipeline_lib.py, assemble_context.py, build_context_pack.py, build_outcome_record.py, build_review_packet.py, check_coverage_floor.py, check_diff_size.py, check_merge_eligibility.py … (+25)
 - `.github/workflows/` (12 files) — PIPELINE workflows — human-owned, agents never edit. ci-pr-gates.yml, conflict-resolver.yml, onboarding-pack.yml, review-agent.yml, stage10-learn.yml, stage3-proposal.yml, stage3-respond.yml, stage5-implement.yml … (+4)
 - `docs/agent/` (4 files) — Agent memory (this pack, CORRECTIONS.md). CORRECTIONS.md, CYJ-6-implementation-notes.md, onboarding-pack.md, pack-curated.md
@@ -60,7 +60,7 @@ apply (CLAUDE.md). Planned entities NOT yet migrated: rooms, players, moves.
 Trust the mechanical migrations list below over this prose.
 
 ### Migrations on disk (mechanical — regenerated every run; trust this over any prose above)
-- `supabase/migrations/` — 5 file(s): `20261122000000_auth_users_sessions.sql`, `20261123000000_rooms.sql`, `20261123000001_session_cap.sql`, `20261124000000_room_players.sql`, `20261208000000_chinese_characters.sql`
+- `supabase/migrations/` — 7 file(s): `20261122000000_auth_users_sessions.sql`, `20261123000000_rooms.sql`, `20261123000001_session_cap.sql`, `20261124000000_room_players.sql`, `20261208000000_chinese_characters.sql`, `20261208123732_char_quest.sql`, `20261208200000_game_results.sql`
 
 ## 4. API / interface contracts
 - POST /functions/v1/validate-move — body {previousIdiom: string, move: string}.
@@ -116,47 +116,47 @@ App code (most-changed first, last 90d — high churn = review carefully, keep t
 - `supabase/functions/room-authority/index.ts` — 17 commits
 - `src/screens/Landing.tsx` — 11 commits
 - `src/rooms/roomClient.ts` — 11 commits
+- `src/screens/landing/Landing.test.tsx` — 10 commits
 - `src/screens/Landing.test.tsx` — 10 commits
 - `supabase/functions/auth/index.ts` — 9 commits
+- `supabase/functions/char-quest/index.ts` — 8 commits
 - `src/auth/sessionClient.ts` — 8 commits
 - `src/screens/Lobby.css` — 7 commits
 - `src/screens/WaitingRoom.test.tsx` — 7 commits
 - `src/screens/WaitingRoom.tsx` — 7 commits
 - `src/auth/sessionClient.test.ts` — 7 commits
-- `src/auth/sessionNavigation.test.tsx` — 6 commits
-- `src/rooms/roomClient.test.ts` — 6 commits
-- `src/App.render.test.tsx` — 6 commits
+- `src/screens/landing/CharQuest.tsx` — 6 commits
 
 Pipeline infrastructure (churn here = pipeline debugging, not app risk):
 - `.github/workflows/stage5-implement.yml` — 11 commits
 - `.github/workflows/stage7-fix.yml` — 9 commits
 - `.github/workflows/stage8b-qa-evidence.yml` — 9 commits
+- `docs/agent/onboarding-pack.md` — 8 commits
 - `scripts/post_proposal.py` — 8 commits
-- `.github/workflows/ci-pr-gates.yml` — 8 commits
 
 Ownership: single service `idiom-game` (repo-registry.yaml), owner funcoin68, risk tier 3. `.github/workflows/` is human-owned — workflow diffs from an agent are auto-reverted.
 
 ## 8. Recent decisions (rolling, last 90 days, from git log)
-- 2026-12-08 — CYJ-40: chinese_characters migration (RLS enabled, no policies)
-- 2026-12-08 — CYJ-40: ingest CLI + eslint coverage for tools/
-- 2026-12-08 — CYJ-40: complexity formula + ingest plan builder with tests
-- 2026-12-08 — CYJ-39: rename Landing CTAs — inert CTA to 'Start Playing', nav CTA to 'Settings' (/profile)
-- 2026-12-08 — CYJ-38: rename signed-in CTA to "Continue playing" and theme Lobby to Landing
-- 2026-12-07 — CYJ-37: fix stale ForParents assertion in Landing redesign smoke test
-- 2026-12-08 — Redesign landing page as Miaoyu Chinese-learning game platform
-- 2026-12-07 — CYJ-36: capitalize Landing "Welcome back" greeting via shared helper
-- 2026-11-24 — CYJ-35: capitalize first letters of first/last name in all name displays
-- 2026-11-24 — CYJ-34 checkpoint 4: Lobby joined-rooms section + tests
-- 2026-11-24 — CYJ-34 checkpoint 3: fetchJoinedRooms client + tests
-- 2026-11-24 — CYJ-34 checkpoint 2: joined-rooms GET endpoint in room-authority
-- 2026-11-24 — CYJ-34 checkpoint 1: joined-rooms decision layer + tests
-- 2026-11-24 — CYJ-33 checkpoint 5: WaitingRoom observer notice + membership-gated Leave Room
-- 2026-11-24 — CYJ-33 checkpoint 4: Lobby join chains lookup → join-room mutation → navigate
-- 2026-11-24 — CYJ-33 checkpoint 3: joinRoom client transport + tests
-- 2026-11-24 — CYJ-33 checkpoint 2: join-room Edge Function handler + route
-- 2026-11-24 — CYJ-33 checkpoint 1: join-room decision layer + tests
-- 2026-11-24 — chore: regenerate onboarding pack (2026-11-24)
-- 2026-11-24 — CYJ-32 checkpoint 4: WaitingRoom Leave Room action for non-hosts with loud failure
+- 2026-12-08 — agent: address review comments (round 1)
+- 2026-12-08 — CYJ-46: enlarge Char Quest play area to 90% viewport during play & results
+- 2026-12-08 — agent: address review comments (round 2) — live PostgREST verification
+- 2026-12-08 — agent: address review comments (round 2)
+- 2026-12-08 — agent: address review comments (round 1)
+- 2026-12-08 — CYJ-45 checkpoint 3: client save payload -> {result: y/n map, score: "N/M"} + test updates
+- 2026-12-08 — CYJ-45 checkpoint 2: char-quest Edge Function reads/writes game_results (single insert, transport-only)
+- 2026-12-08 — CYJ-45 checkpoint 1: game_results migration + lib decision layers (parse/insert-row/last-5 path/mapper)
+- 2026-12-08 — CYJ-44 checkpoint 2: inline result phase + result-save wiring in CharQuest
+- 2026-12-08 — CYJ-44 checkpoint 1: saveResult transport in questClient + tests
+- 2026-12-08 — CYJ-43 checkpoint 3: wire Landing CTA to char-quest next-set API
+- 2026-12-08 — CYJ-43 checkpoint 2: buildRoundFromCharacters in shared lib + tests
+- 2026-12-08 — CYJ-43 checkpoint 1: next-set client transport + tests
+- 2026-12-08 — agent: address review comments (round 2)
+- 2026-12-08 — agent: address review comments (round 1)
+- 2026-12-08 — CYJ-42: swap Char Quest LLM provider Anthropic → Kimi (Kimi-2.8)
+- 2026-12-08 — agent: address review comments (round 2)
+- 2026-12-08 — agent: address review comments (round 1)
+- 2026-12-08 — CYJ-41 checkpoint 2: char-quest Edge Function (POST /result, GET /next-set) + verify_jwt pin
+- 2026-12-08 — CYJ-41 checkpoint 1: char_quest migration (db diff) + charquest decision layer with failing-first tests
 
 ## 9. Open risks / known debt
 - Persistence exists for AUTH only (users/sessions): game state is still
