@@ -69,7 +69,7 @@ export default function Results() {
       >
         🔁 Play Again
       </button>
-      <Link to="/lobby" className="btn btn-text">
+      <Link to="/idioms" className="btn btn-text">
         Leave to Lobby
       </Link>
     </main>

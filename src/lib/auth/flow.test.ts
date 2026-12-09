@@ -143,7 +143,7 @@ describe('handleCallback — client-stored state (CYJ-14)', () => {
       appBaseUrl: APP,
     })
     expect(decision.status).toBe(302)
-    expect(new URL(decision.redirect!).pathname).toBe('/lobby')
+    expect(new URL(decision.redirect!).pathname).toBe('/')
     expect(decision.session).toBeDefined()
     expect(sessionCookieValue(decision.setCookies)).toBeDefined()
   })
@@ -171,7 +171,7 @@ describe('handleCallback — client-stored state (CYJ-14)', () => {
       claims: CLAIMS,
       appBaseUrl: APP,
     })
-    expect(new URL(decision.redirect!).pathname).toBe('/lobby')
+    expect(new URL(decision.redirect!).pathname).toBe('/')
     expect(decision.session).toBeDefined()
   })
 
@@ -225,7 +225,7 @@ describe('handleCallback — success (AC #1, AC #2)', () => {
       appBaseUrl: APP,
     })
     expect(decision.status).toBe(302)
-    expect(new URL(decision.redirect!).pathname).toBe('/lobby')
+    expect(new URL(decision.redirect!).pathname).toBe('/')
 
     // AC #2: the upsert payload creates a google user with no password hash.
     // (Returning users hit the same upsert keyed on email — PostgREST
@@ -250,7 +250,7 @@ describe('handleCallback — success (AC #1, AC #2)', () => {
   })
 
   // CYJ-8 AC #4 fix: this is the URL the real OAuth callback produces, and
-  // Lobby.test.tsx renders exactly it — the flag survives the round-trip.
+  // Landing.test.tsx renders exactly it — the flag survives the round-trip.
   // (CYJ-15: the redirect also carries cyj_session, asserted in the
   // 'carries both the session token and the flags' test below.)
   it('echoes the flags carried in state into the lobby redirect', async () => {
@@ -269,7 +269,7 @@ describe('handleCallback — success (AC #1, AC #2)', () => {
   // CYJ-15 AC #1: the client holds no third-party-readable credential after
   // sign-in (the HttpOnly cookie is on the functions domain and cross-site
   // requests never carry it), so the success redirect must hand the raw
-  // session token to the app URL, where the Lobby consumes it and attaches it
+  // session token to the app URL, where the Landing consumes it and attaches it
   // as the x-cyj-session header on /auth/me. It rides in the URL FRAGMENT,
   // never the query string — a query param would log the long-lived bearer
   // token in server access logs, address-bar history, and Referer headers.
@@ -288,7 +288,7 @@ describe('handleCallback — success (AC #1, AC #2)', () => {
     expect(new URLSearchParams(redirect.hash.slice(1)).get('cyj_session')).toBe(cookieToken)
     // never the query string — that is the access-log/history/Referer leak
     expect(redirect.searchParams.get('cyj_session')).toBeNull()
-    expect(redirect.pathname).toBe('/lobby')
+    expect(redirect.pathname).toBe('/')
   })
 
   it('carries both the session token and the flags on the success redirect', async () => {

@@ -243,7 +243,7 @@ export function GamePlaza({
                 Play
               </button>
             ) : g.status === 'live' ? (
-              <a href="/lobby" className="push-btn lz-game-btn">
+              <a href="/idioms" className="push-btn lz-game-btn">
                 Play multiplayer
               </a>
             ) : (

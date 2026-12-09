@@ -15,7 +15,7 @@ function renderRoute(route: string): string {
 
 const ROUTES = [
   '/',
-  '/lobby',
+  '/idioms',
   '/room/demo',
   '/room/demo/settings',
   '/room/demo/play',
@@ -49,11 +49,18 @@ describe('mock-up routes render without errors (AC #3)', () => {
   })
 
   it('lobby shows the Quick Play primary action and fixture rooms', () => {
-    const html = renderRoute('/lobby')
+    const html = renderRoute('/idioms')
     expect(html).toContain('Quick Play')
     expect(html).toContain('小明的房间')
     // icon-only header controls must be labelled (AC #4)
     expect(html).toMatch(/aria-label="[^"]*[Nn]otifications[^"]*"/)
+  })
+
+  // CYJ-55 AC #3: /lobby is a client-side redirect to /idioms — the server
+  // render of the redirect route carries no <main> (no blank screen, no 404).
+  it('/lobby renders no <main> landmark (client-side redirect to /idioms)', () => {
+    const html = renderRoute('/lobby')
+    expect(html).not.toContain('<main')
   })
 
   // CYJ-24: the WaitingRoom is fetch-driven — SSR runs no effects, so the

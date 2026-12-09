@@ -98,7 +98,7 @@ async function flushMicrotasks() {
 function NavProbe() {
   const navigate = useNavigate()
   return (
-    <button type="button" onClick={() => navigate('/lobby')}>
+    <button type="button" onClick={() => navigate('/idioms')}>
       Go to Lobby
     </button>
   )
@@ -113,7 +113,7 @@ async function renderAt(route: string): Promise<HTMLElement> {
       <MemoryRouter initialEntries={[route]}>
         <Routes>
           <Route path="/" element={<><Landing /><NavProbe /></>} />
-          <Route path="/lobby" element={<Lobby />} />
+          <Route path="/idioms" element={<Lobby />} />
           <Route path="/room/:roomId" element={<WaitingRoom />} />
         </Routes>
       </MemoryRouter>,
@@ -160,7 +160,7 @@ describe('session navigation — cached /me across screens (CYJ-26)', () => {
     expect(landing.textContent).toContain('Welcome back Test Player')
 
     // CYJ-38: the Landing CTA no longer navigates; the test-only NavProbe
-    // performs the same SPA route change to /lobby.
+    // performs the same SPA route change to /idioms.
     await clickButton(landing, 'Go to Lobby')
     expect(landing.textContent).toContain('Hi, Test Player!')
 
@@ -185,7 +185,7 @@ describe('session navigation — cached /me across screens (CYJ-26)', () => {
     // The next navigation (fresh mount, same as arriving from Landing when
     // signed out): the anonymous 401 is the cached definitive signed-out
     // state, so Lobby renders without refetching.
-    const lobby = await renderAt('/lobby')
+    const lobby = await renderAt('/idioms')
     expect(lobby.textContent).toContain(`Hi, ${PROFILE.name}!`)
     expect(lobby.textContent).not.toContain(`Hi, ${USER.display_name}!`)
 

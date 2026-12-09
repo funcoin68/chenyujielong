@@ -87,7 +87,7 @@ const OBSERVER_ME = () =>
   )
 
 // Renders outside any <Route> match so navigation targets stay observable:
-// the /lobby marker proves a successful leave navigated, the * marker's
+// the /idioms marker proves a successful leave navigated, the * marker's
 // pathname proves a failed leave stayed on /room/:roomId.
 function LocationMarker() {
   const { pathname } = useLocation()
@@ -127,7 +127,7 @@ async function renderWaitingRoom(
       <MemoryRouter initialEntries={[route]}>
         <Routes>
           <Route path="/room/:roomId" element={<WaitingRoom />} />
-          <Route path="/lobby" element={<div>LOBBY_MARKER</div>} />
+          <Route path="/idioms" element={<div>LOBBY_MARKER</div>} />
           <Route path="*" element={<LocationMarker />} />
         </Routes>
       </MemoryRouter>,
@@ -263,7 +263,7 @@ describe('WaitingRoom — Leave Room (CYJ-32)', () => {
     expect(JSON.parse(String(init.body))).toEqual({ roomId: 'r-real-1' })
   })
 
-  it('non-host: a 200 leave navigates to /lobby', async () => {
+  it('non-host: a 200 leave navigates to /idioms', async () => {
     const { container } = await renderWaitingRoom('/room/r-real-1', { me: GUEST_ME, leave: LEAVE_OK })
     await clickLeave(container)
     expect(container.textContent).toContain('LOBBY_MARKER')

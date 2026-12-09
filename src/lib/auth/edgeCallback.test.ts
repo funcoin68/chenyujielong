@@ -132,7 +132,7 @@ describe('auth edge function /google/callback (CYJ-18: parseCookies regression)'
     const res = await handler!(callbackRequest('code=authcode-1&state=X&stored=X'))
     expect(res.status).toBe(302)
     const location = res.headers.get('location') ?? ''
-    expect(location).toContain(`${APP_BASE_URL}/lobby`)
+    expect(location).toContain(`${APP_BASE_URL}/`)
     expect(location).toContain('#cyj_session=')
     expect(exchangeCalls).toBe(1)
   })

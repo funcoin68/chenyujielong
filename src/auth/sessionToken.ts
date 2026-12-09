@@ -1,6 +1,7 @@
 /**
  * Durable client-side storage for the raw session token (CYJ-15). The sign-in
- * success redirect carries the token in a /lobby URL fragment (flow.ts)
+ * success redirect carries the token in a '/' URL fragment (flow.ts; CYJ-55
+ * renamed the lobby route to /idioms and moved the success landing to /)
  * because the HttpOnly cyj_session cookie lives on the functions domain and
  * browsers blocking third-party cookies never send it on the cross-site
  * /auth/me

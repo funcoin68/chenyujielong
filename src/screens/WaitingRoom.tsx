@@ -46,7 +46,7 @@ export default function WaitingRoom() {
     return (
       <main className="waiting">
         <header className="waiting-topbar">
-          <Link to="/lobby" className="btn btn-text">
+          <Link to="/idioms" className="btn btn-text">
             ← Lobby
           </Link>
         </header>
@@ -59,7 +59,7 @@ export default function WaitingRoom() {
     return (
       <main className="waiting">
         <header className="waiting-topbar">
-          <Link to="/lobby" className="btn btn-text">
+          <Link to="/idioms" className="btn btn-text">
             ← Lobby
           </Link>
         </header>
@@ -98,7 +98,7 @@ export default function WaitingRoom() {
     const res = await leaveRoom(roomId)
     setLeaving(false)
     if (res.kind === 'ok') {
-      navigate('/lobby')
+      navigate('/idioms')
       return
     }
     setLeaveError(
@@ -126,7 +126,7 @@ export default function WaitingRoom() {
     <main className="waiting">
       <header className="waiting-topbar">
         <div className="waiting-topbar-side">
-          <Link to="/lobby" className="btn btn-text">
+          <Link to="/idioms" className="btn btn-text">
             ← Lobby
           </Link>
           {me && !isHost && isMember && (

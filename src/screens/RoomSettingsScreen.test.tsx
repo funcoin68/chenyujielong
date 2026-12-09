@@ -93,7 +93,7 @@ async function renderSettingsScreen(
       <MemoryRouter initialEntries={[route]}>
         <Routes>
           <Route path="/room/:roomId/settings" element={<RoomSettingsScreen />} />
-          <Route path="/lobby" element={<Lobby />} />
+          <Route path="/idioms" element={<Lobby />} />
         </Routes>
       </MemoryRouter>,
     )
@@ -175,7 +175,7 @@ describe('RoomSettingsScreen (CYJ-28)', () => {
     expect(checkedRadioText(container, 'dict')).toContain('Full')
   })
 
-  it('AC #2: 404 redirects to /lobby with a visible notice', async () => {
+  it('AC #2: 404 redirects to /idioms with a visible notice', async () => {
     const { container } = await renderSettingsScreen('/room/r-missing/settings', {
       room: () => Promise.resolve(new Response('{"error":"room not found"}', { status: 404 })),
     })
@@ -186,7 +186,7 @@ describe('RoomSettingsScreen (CYJ-28)', () => {
     expect(notice?.textContent).toContain('Room not found.')
   })
 
-  it('AC #2: a failed GET (500) redirects to /lobby with a visible notice', async () => {
+  it('AC #2: a failed GET (500) redirects to /idioms with a visible notice', async () => {
     const { container } = await renderSettingsScreen('/room/r-broken/settings', {
       room: () => Promise.resolve(new Response('{"error":"room lookup failed"}', { status: 500 })),
     })
