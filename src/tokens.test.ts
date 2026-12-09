@@ -143,3 +143,75 @@ describe('Profile theme matches Landing (CYJ-54)', () => {
     }
   })
 })
+
+// CYJ-73: full visual-language parity — Profile's root background is asserted
+// EQUAL to .miaoyu's (not just both-present), and Profile's headings, section
+// titles, body copy, and cards consume the same Landing recipes (values
+// copied verbatim into Profile.css per the CYJ-54 convention). CSS-source
+// comparison, same idiom as the CYJ-54 block above.
+describe('Profile theme matches Landing (CYJ-73)', () => {
+  const BALOO_STACK =
+    "'Baloo 2', 'Noto Sans SC', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif"
+
+  /** Trimmed value of `prop: <value>;` inside a CSS block, or undefined. */
+  function decl(block: string, prop: string): string | undefined {
+    return block.match(new RegExp(`${prop}\\s*:\\s*([^;]+);`))?.[1].trim()
+  }
+
+  it('root background parity: .profile paints exactly what .miaoyu paints', () => {
+    const profileBlock = profileCss.match(/\.profile\s*\{([^}]*)\}/)?.[1] ?? ''
+    const miaoyuBlock = landingCss.match(/\.miaoyu\s*\{([^}]*)\}/)?.[1] ?? ''
+    const profileBg = decl(profileBlock, 'background')
+    const miaoyuBg = decl(miaoyuBlock, 'background')
+    expect(profileBg, '.profile background').toBeTruthy()
+    expect(profileBg, '.profile background must equal .miaoyu background').toBe(miaoyuBg)
+  })
+
+  it('body-copy parity: .profile matches .miaoyu font-size and line-height', () => {
+    const profileBlock = profileCss.match(/\.profile\s*\{([^}]*)\}/)?.[1] ?? ''
+    const miaoyuBlock = landingCss.match(/\.miaoyu\s*\{([^}]*)\}/)?.[1] ?? ''
+    expect(decl(profileBlock, 'font-size'), '.profile font-size').toBe(
+      decl(miaoyuBlock, 'font-size'),
+    )
+    expect(decl(profileBlock, 'line-height'), '.profile line-height').toBe(
+      decl(miaoyuBlock, 'line-height'),
+    )
+  })
+
+  it('heading font-stack parity: Profile headings use --font-display (the Baloo stack), not --font-heading', () => {
+    const rootBlock = css.match(/:root\s*\{([^}]*)\}/)?.[1] ?? ''
+    expect(decl(rootBlock, '--font-display')).toBe(BALOO_STACK)
+    const profileHeadings =
+      profileCss.match(/\.profile h1,\s*\.profile h2,\s*\.profile h3\s*\{([^}]*)\}/)?.[1] ?? ''
+    expect(decl(profileHeadings, 'font-family'), '.profile heading font-family').toBe(
+      'var(--font-display)',
+    )
+  })
+
+  it('page-heading parity: .profile-heading matches .miaoyu .lz-h2 scale and weight', () => {
+    const profileHeading = profileCss.match(/\.profile-heading\s*\{([^}]*)\}/)?.[1] ?? ''
+    const lzH2 = landingCss.match(/\.miaoyu \.lz-h2\s*\{([^}]*)\}/)?.[1] ?? ''
+    for (const prop of ['font-size', 'font-weight', 'letter-spacing', 'line-height']) {
+      expect(decl(profileHeading, prop), `.profile-heading ${prop}`).toBe(decl(lzH2, prop))
+    }
+  })
+
+  it('section-title parity: .profile-section-title matches .miaoyu .lz-eyebrow', () => {
+    const profileTitle = profileCss.match(/\.profile-section-title\s*\{([^}]*)\}/)?.[1] ?? ''
+    const lzEyebrow = landingCss.match(/\.miaoyu \.lz-eyebrow\s*\{([^}]*)\}/)?.[1] ?? ''
+    for (const prop of ['font-size', 'letter-spacing', 'color']) {
+      expect(decl(profileTitle, prop), `.profile-section-title ${prop}`).toBe(
+        decl(lzEyebrow, prop),
+      )
+    }
+  })
+
+  it('card recipe parity: Profile cards match .miaoyu .game-card radius, shadow, and transition', () => {
+    const profileCards =
+      profileCss.match(/\.profile-identity,\s*\.profile-settings\s*\{([^}]*)\}/)?.[1] ?? ''
+    const gameCard = landingCss.match(/\.miaoyu \.game-card\s*\{([^}]*)\}/)?.[1] ?? ''
+    for (const prop of ['border-radius', 'box-shadow', 'transition']) {
+      expect(decl(profileCards, prop), `Profile cards ${prop}`).toBe(decl(gameCard, prop))
+    }
+  })
+})
