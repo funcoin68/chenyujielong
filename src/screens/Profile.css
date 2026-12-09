@@ -2,7 +2,10 @@
    :root by CYJ-38 (+ this ticket's four extra hoists) so a screen outside the
    .miaoyu wrapper consumes the same values. The .push-btn and card recipes
    below are verbatim copies of Landing.css so no Profile-specific color can
-   diverge from Landing (locked by tokens.test.ts). */
+   diverge from Landing (locked by tokens.test.ts).
+   CYJ-73: the same verbatim-copy rule extends to the landing type scale
+   (page heading, section-title eyebrow, body copy) and the landing
+   interactive states (selection, focus-visible, card hover lift). */
 
 .profile {
   display: flex;
@@ -15,6 +18,30 @@
   min-height: 100vh;
   background: hsl(var(--lz-bg));
   color: hsl(var(--lz-ink));
+  font-family: var(--font-display);
+  font-size: 17px;
+  line-height: 1.65;
+}
+
+/* Landing interactive-state treatments (.miaoyu ::selection / :focus-visible). */
+
+.profile ::selection {
+  background: hsl(var(--lz-pink));
+  color: hsl(var(--lz-ink));
+}
+
+.profile :focus-visible {
+  outline: 3px solid hsl(var(--lz-pink-deep));
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+/* Heading stacks: overrides the global --font-heading rule (index.css) so
+   Profile headings render in the same Baloo display stack as Landing. */
+
+.profile h1,
+.profile h2,
+.profile h3 {
   font-family: var(--font-display);
 }
 
@@ -72,7 +99,11 @@
 
 .profile-heading {
   margin: 0;
-  font-size: 24px;
+  /* Landing .lz-h2 recipe (Landing.css): same scale, weight, and tracking. */
+  font-size: clamp(2.25rem, 5vw, 3rem);
+  font-weight: 900;
+  letter-spacing: -0.02em;
+  line-height: 1.1;
 }
 
 .profile-topbar-spacer {
@@ -88,6 +119,14 @@
   background: hsl(var(--lz-bg));
   box-shadow: 7px 7px 0 0 hsl(var(--lz-ink));
   padding: 16px;
+  /* Landing .game-card interaction (Landing.css): hover lift. */
+  transition: transform 150ms ease-out, box-shadow 150ms ease-out;
+}
+
+.profile-identity:hover,
+.profile-settings:hover {
+  transform: translate(-3px, -3px);
+  box-shadow: 10px 10px 0 0 hsl(var(--lz-ink));
 }
 
 .profile-identity {
@@ -107,21 +146,27 @@
 .profile-name {
   margin: 0;
   font-size: 24px;
-  font-weight: 800;
+  /* Landing .lz-h3 weight/tracking (Landing.css). */
+  font-weight: 900;
+  letter-spacing: -0.01em;
 }
 
 .profile-meta {
   margin: 0;
   color: hsl(var(--lz-ink-soft));
-  font-size: 14px;
+  /* Landing body-copy lede idiom (Landing.css .lz-lede). */
+  font-size: 15px;
+  line-height: 1.65;
 }
 
 .profile-section-title {
   margin: 0 0 8px;
-  font-size: 16px;
-  color: hsl(var(--lz-ink-soft));
+  /* Landing .lz-eyebrow recipe (Landing.css): same scale, tracking, tone. */
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.3em;
   text-transform: uppercase;
-  letter-spacing: 0.04em;
+  color: hsl(var(--lz-pink-deep));
 }
 
 .profile-settings {
