@@ -19,6 +19,11 @@ export interface PopTile {
       same-reading tiles (木/目 both mù) both pop — unlike the quiz, where
       that ambiguity is a bug, here it is the AC #5 multi-match rule. */
   pinyin: string[]
+  /** CYJ-69: a correct match no longer removes the tile — it turns green
+      (`matched: true`) and stays inert on the board. Game logic (win check,
+      target re-pick, hints, speaker) must route through unmatchedTiles so
+      green tiles are invisible to it while remaining in the DOM. */
+  matched?: boolean
 }
 
 export type BuildGridResult =
@@ -53,16 +58,28 @@ export function isMatch(tile: PopTile, target: string): boolean {
 }
 
 /**
- * CYJ-65: picks the tiles a hint should highlight — the first ≤2 DISTINCT
- * tiles passing `isMatch(tile, target)`, i.e. valid moves against the CURRENT
- * target under the exact validation `resolveTap` applies. Implemented via
- * isMatch (never a parallel comparison) so a future matching-rule change
- * (e.g. CYJ-64 first-pinyin-only) flows through automatically. Deterministic
- * grid-order selection; degenerate single-match grids yield one tile, and a
- * grid with no match yields [] (unreachable today — pickTarget guarantees ≥1).
+ * CYJ-69: the single "still in play" filter. A matched (green) tile stays in
+ * the tiles array but must be invisible to every game-logic decision —
+ * win check, target re-pick, hint selection, speaker lookup. One shared
+ * filter so no code path can forget the exclusion.
+ */
+export function unmatchedTiles(tiles: ReadonlyArray<PopTile>): PopTile[] {
+  return tiles.filter((t) => !t.matched)
+}
+
+/**
+ * CYJ-65 (CYJ-69 revision): picks the tiles a hint should highlight — the
+ * first ≤2 DISTINCT tiles passing `isMatch(tile, target)`, i.e. valid moves
+ * against the CURRENT target under the exact validation `resolveTap` applies.
+ * Implemented via isMatch (never a parallel comparison) so a future
+ * matching-rule change (e.g. CYJ-64 first-pinyin-only) flows through
+ * automatically. Matched (green) tiles are excluded first, so a hint can
+ * never highlight one (CYJ-69 AC #4). Deterministic grid-order selection;
+ * degenerate single-match grids yield one tile, and a grid with no live
+ * match yields [] (defensive — pickTarget guarantees ≥1 among unmatched).
  */
 export function pickHintTiles(tiles: ReadonlyArray<PopTile>, target: string): PopTile[] {
-  return tiles.filter((t) => isMatch(t, target)).slice(0, 2)
+  return unmatchedTiles(tiles).filter((t) => isMatch(t, target)).slice(0, 2)
 }
 
 /**

@@ -186,6 +186,16 @@
   box-shadow: 0 0 0 3px hsl(var(--lz-ink));
 }
 
+/* CYJ-69: a correct match leaves the tile on the board, green and inert.
+   Reuses the spec --jade-green token (hex + OKLCH paired in index.css; the
+   ink-on-jade contrast is locked at WCAG AA in src/tokens.test.ts). Static
+   like the hint (no animation, so prefers-reduced-motion needs nothing new);
+   matched tiles are :disabled, so the :not(:disabled) hover/active rules
+   above don't fight the green. */
+.pp-tile--matched {
+  background: var(--jade-green);
+}
+
 .pp-over {
   display: flex;
   flex-direction: column;
