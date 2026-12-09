@@ -2848,9 +2848,10 @@ describe('Pinyin Pop landing modal (CYJ-61)', () => {
     expect(container.querySelector('[aria-label^="Hearts "]')?.getAttribute('aria-label')).toBe('Hearts 3')
   })
 
-  // AC #6 + AC #7 (CYJ-59 layout): the speaker icon shares the target
-  // prompt's row, immediately to its right at all viewport widths; clicking
-  // speaks the displayed target as a zh-CN utterance, and re-click replays.
+  // AC #6 + AC #7 (CYJ-59 layout; CYJ-68 revision): the speaker icon shares
+  // the target prompt's row, immediately to its right at all viewport widths;
+  // clicking speaks the matching CHARACTER as a zh-CN utterance, and re-click
+  // replays.
   it('speaker icon sits inline-right of the target prompt and speaks zh-CN', async () => {
     const speech = installSpeechMock()
     const container = await renderWithGameRoute('/')
@@ -2859,6 +2860,10 @@ describe('Pinyin Pop landing modal (CYJ-61)', () => {
 
     const prompt = container.querySelector('.pp-target-pinyin')!
     const target = prompt.textContent!.trim()
+    // The tile whose reading is the target — what the speaker now speaks.
+    const matchChar = Array.from(container.querySelectorAll<HTMLButtonElement>('.pp-tile')).find(
+      (t) => CHAR_CARDS.find((c) => c.char === t.textContent!.trim())!.pinyin === target,
+    )!.textContent!.trim()
     const button = container.querySelector<HTMLButtonElement>(
       'button.pp-speak[aria-label="Hear it pronounced"]',
     )!
@@ -2874,7 +2879,8 @@ describe('Pinyin Pop landing modal (CYJ-61)', () => {
     expect(speech.cancel).toHaveBeenCalledTimes(1)
     expect(speech.speak).toHaveBeenCalledTimes(1)
     expect(speech.utterances).toHaveLength(1)
-    expect(speech.utterances[0].text).toBe(target)
+    expect(speech.utterances[0].text).toBe(matchChar)
+    expect(speech.utterances[0].text).not.toBe(target)
     expect(speech.utterances[0].lang).toBe('zh-CN')
 
     // Re-click cancels and re-speaks (replay).
