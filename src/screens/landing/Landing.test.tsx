@@ -2697,8 +2697,9 @@ describe('Pronunciation button (CYJ-57)', () => {
     })
   }
 
-  // AC #1: Char Quest — the button sits in .cq-question next to the prompt,
-  // and clicking speaks the displayed character as a zh-CN utterance.
+  // AC #1 (CYJ-59 layout): the button shares the prompt's row, immediately
+  // to its right; clicking speaks the displayed character as a zh-CN
+  // utterance.
   it('Char Quest speaks the displayed character with lang zh-CN', async () => {
     const speech = installSpeechMock()
     const container = await renderLanding('/')
@@ -2709,8 +2710,15 @@ describe('Pronunciation button (CYJ-57)', () => {
     const shownChar = prompt.textContent!
     const button = speakerButton(container.querySelector('.cq-question')!)
     expect(button).not.toBeNull()
-    // Adjacent to the prompt, not nested in it.
-    expect(button!.parentElement?.classList.contains('cq-question')).toBe(true)
+    // Inline-right of the prompt: same row, immediately to its right.
+    const row = prompt.parentElement!
+    expect(row.classList.contains('cq-prompt-row')).toBe(true)
+    expect(button!.parentElement).toBe(row)
+    expect(prompt.nextElementSibling).toBe(button)
+    // Ancillary example-word copy, when present, stays on its own line
+    // below the row.
+    const word = row.nextElementSibling
+    if (word) expect(word.classList.contains('cq-word')).toBe(true)
 
     await act(async () => {
       button!.click()
@@ -2722,8 +2730,9 @@ describe('Pronunciation button (CYJ-57)', () => {
     expect(speech.utterances[0].lang).toBe('zh-CN')
   })
 
-  // AC #2: Pinyin Quest — the button sits next to the pinyin prompt, and
-  // clicking speaks the character whose reading is the displayed pinyin.
+  // AC #2: Pinyin Quest — the button sits next to the pinyin prompt on the
+  // same row, and clicking speaks the character whose reading is the
+  // displayed pinyin.
   it('Pinyin Quest speaks the prompt card’s character with lang zh-CN', async () => {
     const speech = installSpeechMock()
     const container = await renderLanding('/')
@@ -2731,18 +2740,27 @@ describe('Pronunciation button (CYJ-57)', () => {
     await clickPlazaPlay(container, 'Pinyin Quest')
 
     const card = plazaQuestCard(container)!
-    const prompt = card.querySelector('.cq-question .cq-char')!.textContent!
-    const matching = CHAR_CARDS.find((c) => c.pinyin === prompt)!
-    expect(matching).toBeDefined()
+    const promptEl = card.querySelector('.cq-question .cq-char')!
+    const prompt = promptEl.textContent!
 
     const button = speakerButton(card.querySelector('.cq-question')!)
     expect(button).not.toBeNull()
+    // Inline-right of the pinyin prompt: same row, immediately to its right.
+    const row = promptEl.parentElement!
+    expect(row.classList.contains('cq-prompt-row')).toBe(true)
+    expect(button!.parentElement).toBe(row)
+    expect(promptEl.nextElementSibling).toBe(button)
 
     await act(async () => {
       button!.click()
     })
     expect(speech.speak).toHaveBeenCalledTimes(1)
-    expect(speech.utterances[0].text).toBe(matching.char)
+    // The spoken character is whichever card the quiz drew — pinyin readings
+    // are not unique across the deck (e.g. 木/目 both "mù"), so resolve the
+    // spoken char back to its card rather than guessing the first pinyin match.
+    const spokenCard = CHAR_CARDS.find((c) => c.char === speech.utterances[0].text)!
+    expect(spokenCard).toBeDefined()
+    expect(spokenCard.pinyin).toBe(prompt)
     expect(speech.utterances[0].lang).toBe('zh-CN')
   })
 

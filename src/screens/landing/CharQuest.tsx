@@ -428,40 +428,42 @@ export function CharQuest({
         {phase === 'playing' && question && (
           <>
             <div className="cq-question">
-              {direction === 'pinyin-to-char' ? (
-                <p className="cq-char" aria-label={`Pinyin ${question.card.pinyin}`}>
-                  {question.card.pinyin}
-                </p>
-              ) : (
-                <>
+              <div className="cq-prompt-row">
+                {direction === 'pinyin-to-char' ? (
+                  <p className="cq-char" aria-label={`Pinyin ${question.card.pinyin}`}>
+                    {question.card.pinyin}
+                  </p>
+                ) : (
                   <p className="cq-char" aria-label={`Character ${question.card.char}`}>
                     {question.card.char}
                   </p>
-                  {question.card.word && <p className="cq-word">Example word: {question.card.word}</p>}
-                </>
-              )}
-              {/* CYJ-57: hear the prompt pronounced. question.card.char is
-                  present in both directions, so one button covers both. */}
-              <button
-                type="button"
-                className="cq-speak"
-                aria-label="Hear it pronounced"
-                onClick={() => speakChinese(question.card.char)}
-              >
-                <svg
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth={2.2}
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  viewBox="0 0 24 24"
-                  aria-hidden="true"
+                )}
+                {/* CYJ-57: hear the prompt pronounced. question.card.char is
+                    present in both directions, so one button covers both. */}
+                <button
+                  type="button"
+                  className="cq-speak"
+                  aria-label="Hear it pronounced"
+                  onClick={() => speakChinese(question.card.char)}
                 >
-                  <path d="M11 5 6.5 9H3v6h3.5L11 19V5z" />
-                  <path d="M15.5 8.5a5 5 0 0 1 0 7" />
-                  <path d="M18.5 5.5a9.5 9.5 0 0 1 0 13" />
-                </svg>
-              </button>
+                  <svg
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth={2.2}
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    viewBox="0 0 24 24"
+                    aria-hidden="true"
+                  >
+                    <path d="M11 5 6.5 9H3v6h3.5L11 19V5z" />
+                    <path d="M15.5 8.5a5 5 0 0 1 0 7" />
+                    <path d="M18.5 5.5a9.5 9.5 0 0 1 0 13" />
+                  </svg>
+                </button>
+              </div>
+              {direction === 'char-to-pinyin' && question.card.word && (
+                <p className="cq-word">Example word: {question.card.word}</p>
+              )}
             </div>
 
             <div className="cq-options">

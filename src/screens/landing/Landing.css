@@ -631,8 +631,14 @@
   text-align: center;
 }
 
+.miaoyu .cq-prompt-row {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.75rem;
+}
+
 .miaoyu .cq-speak {
-  margin-top: 0.75rem;
   display: inline-flex;
   align-items: center;
   justify-content: center;
