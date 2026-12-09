@@ -2742,8 +2742,6 @@ describe('Pronunciation button (CYJ-57)', () => {
     const card = plazaQuestCard(container)!
     const promptEl = card.querySelector('.cq-question .cq-char')!
     const prompt = promptEl.textContent!
-    const matching = CHAR_CARDS.find((c) => c.pinyin === prompt)!
-    expect(matching).toBeDefined()
 
     const button = speakerButton(card.querySelector('.cq-question')!)
     expect(button).not.toBeNull()
@@ -2757,7 +2755,12 @@ describe('Pronunciation button (CYJ-57)', () => {
       button!.click()
     })
     expect(speech.speak).toHaveBeenCalledTimes(1)
-    expect(speech.utterances[0].text).toBe(matching.char)
+    // The spoken character is whichever card the quiz drew — pinyin readings
+    // are not unique across the deck (e.g. 木/目 both "mù"), so resolve the
+    // spoken char back to its card rather than guessing the first pinyin match.
+    const spokenCard = CHAR_CARDS.find((c) => c.char === speech.utterances[0].text)!
+    expect(spokenCard).toBeDefined()
+    expect(spokenCard.pinyin).toBe(prompt)
     expect(speech.utterances[0].lang).toBe('zh-CN')
   })
 
