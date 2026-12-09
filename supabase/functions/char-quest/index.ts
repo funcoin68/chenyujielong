@@ -383,7 +383,7 @@ async function handleNextSet(req: Request): Promise<Response> {
     llmOutput = raw === null ? null : parseLlmCharacterList(raw)
   }
 
-  const decision = nextSetDecision({ history: history.sessions, pool: pool.pool, size, llmOutput })
+  const decision = nextSetDecision({ history: history.sessions, pool: pool.pool, size, llmOutput, game: gameType })
   return json(decision.body, decision.status, headers)
 }
 

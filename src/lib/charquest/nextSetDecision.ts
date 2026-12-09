@@ -10,6 +10,12 @@
  *
  * CYJ-64: this layer owns the response mapping — every returned character
  * carries only its FIRST pinyin entry (the DB keeps the full list).
+ *
+ * CYJ-66: for pinyin_pop only, a fully-correct most-recent run hard-excludes
+ * its characters from the next set in BOTH branches — after a perfect run the
+ * next set must never equal the one just completed, even when a temperature-0
+ * LLM deterministically echoes it. Char Quest (the default `game`) is
+ * byte-for-byte unchanged.
  */
 
 import { deterministicSet } from './deterministicSet.ts'
@@ -100,7 +106,9 @@ function responseRow(row: CharacterPoolRow): CharacterPoolRow {
  *   with higher complexity). No LLM call was made, so fallback is false
  *   (deterministic is the designed behavior here).
  * - History + LLM output yielding >= size known, deduped characters: the
- *   LLM-derived set (LLM order preserved), fallback false (AC #5).
+ *   LLM-derived set (LLM order preserved), fallback false (AC #5). For
+ *   pinyin_pop with a fully-correct most-recent run, the LLM picks are also
+ *   filtered through that run's characters (CYJ-66).
  * - History + missing/invalid/short LLM output: deterministic set excluding
  *   the characters from the based-on sessions, fallback true (AC #7) — never
  *   an empty or short-and-silent response. If the exclusion covers the whole
@@ -117,10 +125,22 @@ export function nextSetDecision(args: {
   pool: CharacterPoolRow[]
   size: number
   llmOutput: string[] | null
+  game?: GameType
 }): NextSetDecision {
   const { history, size, llmOutput } = args
+  const game = args.game ?? 'char_quest'
   const pool = args.pool.filter((row) => row.pinyin.length > 0)
   const basedOnSessions = history.map((h) => h.sessionId)
+
+  // CYJ-66: history[0] is the most recent run (the transport orders desc).
+  // When it is fully correct AND the game is pinyin_pop, its characters are a
+  // hard exclusion for every branch below. The length guard keeps an empty
+  // result map (no recorded outcomes) from counting as a vacuous "perfect" run.
+  const recent = history[0]
+  const perfectExclusion =
+    game === 'pinyin_pop' && recent && recent.results.length > 0 && recent.results.every((r) => r.correct)
+      ? new Set(recent.results.map((r) => r.character))
+      : null
 
   if (history.length === 0) {
     const beginnerPool = pool.filter((row) => row.complexity === 1)
@@ -140,6 +160,10 @@ export function nextSetDecision(args: {
     const picked: CharacterPoolRow[] = []
     for (const character of llmOutput) {
       if (seen.has(character)) continue
+      // CYJ-66: a perfect most-recent run's characters are excluded even when
+      // the LLM returns them — a below-size surviving pick falls through to
+      // the deterministic fallback (never a short-and-silent response).
+      if (perfectExclusion?.has(character)) continue
       const row = byCharacter.get(character)
       if (!row) continue
       seen.add(character)
@@ -159,12 +183,22 @@ export function nextSetDecision(args: {
 
   const exclude = new Set(history.flatMap((h) => h.results.map((r) => r.character)))
   const excludedSet = deterministicSet(pool, exclude, size)
+  // CYJ-66 pool-exhaustion guard (pinyin_pop only): a sub-size grid hard-errors
+  // the client's buildGrid, so repeats beat a short set. Degenerate-data
+  // exception only — the realistic pool is far larger than 2× size. Char Quest
+  // keeps its CYJ-41 "empty → unexcluded" rule untouched.
+  const characters =
+    game === 'pinyin_pop'
+      ? excludedSet.length >= size
+        ? excludedSet
+        : deterministicSet(pool, new Set(), size)
+      : excludedSet.length > 0
+        ? excludedSet
+        : deterministicSet(pool, new Set(), size)
   return {
     status: 200,
     body: {
-      characters: (excludedSet.length > 0 ? excludedSet : deterministicSet(pool, new Set(), size)).map(
-        responseRow,
-      ),
+      characters: characters.map(responseRow),
       based_on_sessions: basedOnSessions,
       fallback: true,
     },
