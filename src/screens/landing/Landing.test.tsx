@@ -574,6 +574,116 @@ describe('Landing mobile menu (CYJ-53)', () => {
   })
 })
 
+// ---- CYJ-56: signed-in "Welcome back" greeting in the mobile menu ----
+
+describe('Landing mobile menu greeting (CYJ-56)', () => {
+  const CYJ56_USER = {
+    id: 'u1',
+    email: 'janedoe@example.com',
+    display_name: 'Jane Doe',
+    avatar_url: null,
+  }
+
+  const landingCss = readFileSync(
+    resolve(dirname(fileURLToPath(import.meta.url)), 'Landing.css'),
+    'utf8',
+  )
+
+  function sessionFetchStub(user: Record<string, unknown> | null, status = 200) {
+    return vi.fn((input: RequestInfo | URL) => {
+      const url = String(input)
+      if (url.endsWith('/auth/me')) {
+        return Promise.resolve(
+          new Response(JSON.stringify(user ? { user } : { error: 'no session' }), { status }),
+        )
+      }
+      return Promise.resolve(
+        new Response(JSON.stringify({ error: 'unauthorized' }), { status: 401 }),
+      )
+    })
+  }
+
+  async function openMenu(container: HTMLElement) {
+    const menuBtn = container.querySelector<HTMLButtonElement>('.lz-menu-btn')!
+    await act(async () => {
+      menuBtn.click()
+      for (let i = 0; i < 10; i++) await Promise.resolve()
+    })
+    const menu = container.querySelector('.lz-menu')
+    expect(menu).not.toBeNull()
+    return menu!
+  }
+
+  // AC #1/#5: with an active session, the opened mobile menu renders the
+  // exact same "Welcome back <display_name>" string the desktop nav shows —
+  // identical case/spacing, same capitalizeName logic. Scoped to .lz-menu so
+  // the desktop .lz-nav instance (jsdom renders it too at width 0) can't
+  // satisfy the assertion.
+  it('signed-in menu renders "Welcome back Jane Doe" inside .lz-menu', async () => {
+    vi.stubGlobal('fetch', sessionFetchStub(CYJ56_USER))
+    const container = await renderLanding('/')
+    await flushMicrotasks()
+
+    const menu = await openMenu(container)
+    const welcome = menu.querySelector('.lz-welcome')
+    expect(welcome).not.toBeNull()
+    expect(welcome!.textContent).toBe('Welcome back Jane Doe')
+  })
+
+  // AC #2: signed-out, no "Welcome back" text anywhere in the mobile menu.
+  it('signed-out menu contains no "Welcome back" text', async () => {
+    vi.stubGlobal('fetch', sessionFetchStub(null, 401))
+    const container = await renderLanding('/')
+    await flushMicrotasks()
+
+    const menu = await openMenu(container)
+    expect(menu.textContent).not.toContain('Welcome back')
+  })
+
+  // AC #2 (loading): while the session check is in flight, no greeting either.
+  it('loading-session menu contains no "Welcome back" text', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((input: RequestInfo | URL) => {
+        if (String(input).endsWith('/auth/me')) return new Promise<Response>(() => {})
+        return Promise.resolve(
+          new Response(JSON.stringify({ error: 'unauthorized' }), { status: 401 }),
+        )
+      }),
+    )
+    const container = await renderLanding('/')
+    await flushMicrotasks()
+
+    const menu = await openMenu(container)
+    expect(menu.textContent).not.toContain('Welcome back')
+  })
+
+  // AC #4: a long display name must not overflow the menu at 360px. jsdom does
+  // no layout, so (CYJ-46 precedent) assert the behavior-bearing CSS rule:
+  // the menu-scoped .lz-welcome truncates with an ellipsis instead of
+  // overflowing, and the full name still renders (accessible, not clipped
+  // from the DOM).
+  it('long display name renders inside .lz-menu and the CSS truncates with ellipsis', async () => {
+    const longName = 'Jane Doe-With-A-Very-Long-Family-Name That Goes On And On'
+    vi.stubGlobal('fetch', sessionFetchStub({ ...CYJ56_USER, display_name: longName }))
+    const container = await renderLanding('/')
+    await flushMicrotasks()
+
+    const menu = await openMenu(container)
+    const welcome = menu.querySelector('.lz-welcome')
+    expect(welcome).not.toBeNull()
+    expect(welcome!.textContent).toContain('Welcome back')
+    expect(welcome!.textContent).toContain(longName)
+
+    expect(landingCss).toMatch(/\.miaoyu \.lz-menu \.lz-welcome\s*\{[^}]*overflow:\s*hidden/)
+    expect(landingCss).toMatch(/\.miaoyu \.lz-menu \.lz-welcome\s*\{[^}]*text-overflow:\s*ellipsis/)
+  })
+})
+
+// ---- CYJ-56 acceptance: desktop nav greeting unchanged ----
+// (covered by the pre-existing desktop tests above — lines 255-280 assert
+// the exact "Welcome back …" strings on /auth/me 200)
+
 describe('charQuest question builder', () => {
   // Deterministic PRNG (mulberry32) so the random picks are reproducible
   // in CI — the lib takes `rand` as an injectable for exactly this.

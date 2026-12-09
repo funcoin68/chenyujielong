@@ -289,6 +289,16 @@
   padding: 0.75rem;
 }
 
+/* CYJ-56: the mobile-menu greeting truncates with an ellipsis at narrow
+   viewports (360px) instead of overflowing the menu column. */
+.miaoyu .lz-menu .lz-welcome {
+  margin: 0.25rem 0.75rem 0.5rem;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .miaoyu .lz-banner {
   position: fixed;
   top: 4.25rem;

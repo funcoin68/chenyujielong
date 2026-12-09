@@ -83,6 +83,15 @@ export default function Landing() {
 
   useReveal()
 
+  // CYJ-56: the desktop nav and the mobile menu render the SAME greeting
+  // string — one expression guarantees identical case/spacing in both.
+  const welcomeName =
+    sessionStatus === 'signed-in' && authUser
+      ? authUser.display_name
+        ? capitalizeName(authUser.display_name)
+        : authUser.email
+      : null
+
   const onSignIn = async () => {
     // Same real Google OAuth flow as before (CYJ-14/16): fetch the authorize
     // URL programmatically (the gateway needs the apikey header), persist the
@@ -132,10 +141,7 @@ export default function Landing() {
             ))}
             {sessionStatus === 'signed-in' && authUser ? (
               <>
-                <span className="lz-welcome">
-                  Welcome back{' '}
-                  {authUser.display_name ? capitalizeName(authUser.display_name) : authUser.email}
-                </span>
+                <span className="lz-welcome">Welcome back {welcomeName}</span>
                 {/* CYJ-38 AC #2 / CYJ-39: inert CTA — intentionally no onClick, so
                     the URL and rendered route cannot change on click. */}
                 <button type="button" className="push-btn">
@@ -179,6 +185,11 @@ export default function Landing() {
 
         {menuOpen && (
           <nav className="lz-menu" aria-label="Mobile navigation">
+            {/* CYJ-56: signed-in mobile menu shows the same "Welcome back
+                <display_name>" the desktop nav shows (shared welcomeName). */}
+            {sessionStatus === 'signed-in' && authUser && (
+              <span className="lz-welcome">Welcome back {welcomeName}</span>
+            )}
             {NAV.map((item) => (
               <a key={item.href} href={item.href} onClick={() => setMenuOpen(false)}>
                 {item.label}
