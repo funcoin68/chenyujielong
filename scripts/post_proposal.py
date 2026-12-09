@@ -73,6 +73,10 @@ def set_label(issue_key, label, on):
     op = "add" if on else "remove"
     jira("PUT", f"/issue/{issue_key}", {"update": {"labels": [{op: label}]}})
 
+def _gha_escape(s):
+    """bug #49: workflow commands need %/CR/LF escaped or the annotation breaks."""
+    return s.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+
 def _dump_out(raw, out_file):
     """bug #45: on parse failure, show what the agent ACTUALLY wrote — marker
     drift is invisible from a bare exception. Size + first 800 chars."""
@@ -81,6 +85,18 @@ def _dump_out(raw, out_file):
     print("--- end dump ---")
 
 def main():
+    try:
+        _main_impl()
+    except SystemExit as e:
+        # bug #49: put the diagnosis IN the run annotation. Without this the
+        # only public trace is "Process completed with exit code 1" - job logs
+        # are admin-gated and the run may have 0 artifacts. One wrapper covers
+        # every SystemExit site: parse guards, empty-body, jira()/slack HTTP.
+        if str(e):
+            print(f"::error::{_gha_escape(str(e))}")
+        raise
+
+def _main_impl():
     out_file, args = sys.argv[1], sys.argv[2:]
     opt = {args[i]: args[i+1] for i in range(len(args)-1) if args[i].startswith("--")}
     key, rnd = opt["--ticket"], opt.get("--round", "0")
