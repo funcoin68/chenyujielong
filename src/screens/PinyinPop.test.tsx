@@ -101,25 +101,28 @@ const targetOf = (c: HTMLElement) => c.querySelector('.pp-target-pinyin')!.textC
 const scoreLabelOf = (c: HTMLElement) => c.querySelector('[aria-label^="Score "]')?.getAttribute('aria-label')
 const heartsLabelOf = (c: HTMLElement) => c.querySelector('[aria-label^="Hearts "]')?.getAttribute('aria-label')
 
-/** The first tile whose server row carries the current target reading. */
+/** The first UNMATCHED tile whose server row carries the current target
+    reading (CYJ-69: green tiles stay on the grid and must be skipped). */
 function matchingTile(c: HTMLElement) {
   const target = targetOf(c)
   const tile = tilesOf(c).find((t) => {
+    if (t.classList.contains('pp-tile--matched')) return false
     const row = API_ROWS.find((r) => r.character === t.textContent!.trim())!
     return row.pinyin.includes(target)
   })
-  expect(tile, `a tile matching ${target}`).toBeDefined()
+  expect(tile, `an unmatched tile matching ${target}`).toBeDefined()
   return tile!
 }
 
-/** The first tile whose readings do NOT include the current target. */
+/** The first UNMATCHED tile whose readings do NOT include the current target. */
 function nonMatchingTile(c: HTMLElement) {
   const target = targetOf(c)
   const tile = tilesOf(c).find((t) => {
+    if (t.classList.contains('pp-tile--matched')) return false
     const row = API_ROWS.find((r) => r.character === t.textContent!.trim())!
     return !row.pinyin.includes(target)
   })
-  expect(tile, `a tile not matching ${target}`).toBeDefined()
+  expect(tile, `an unmatched tile not matching ${target}`).toBeDefined()
   return tile!
 }
 
@@ -141,6 +144,10 @@ const hintButtonOf = (c: HTMLElement) =>
 /** Highlighted hint tiles. */
 const hintedTilesOf = (c: HTMLElement) =>
   Array.from(c.querySelectorAll<HTMLButtonElement>('.pp-tile--hint'))
+
+/** Green (matched) tiles — CYJ-69: they stay on the board, inert. */
+const matchedTilesOf = (c: HTMLElement) =>
+  Array.from(c.querySelectorAll<HTMLButtonElement>('.pp-tile--matched'))
 
 beforeEach(() => {
   vi.stubGlobal('localStorage', memoryStorage())
@@ -190,7 +197,7 @@ describe('PinyinPop screen (CYJ-60)', () => {
     expect(String(call![0])).toBe('https://fn.example/char-quest/next-set?size=16&game=pinyin_pop')
   })
 
-  it('popping a matching tile removes it and adds 10 points (AC #3)', async () => {
+  it('popping a matching tile turns it green, keeps it on the board, and adds 10 points (CYJ-69 AC #1)', async () => {
     stubFetch(true)
     const container = await renderGame()
     expect(scoreLabelOf(container)).toBe('Score 0')
@@ -198,10 +205,44 @@ describe('PinyinPop screen (CYJ-60)', () => {
     const char = matchingTile(container).textContent!.trim()
     await click(matchingTile(container))
 
-    const chars = tilesOf(container).map((t) => t.textContent!.trim())
-    expect(chars).toHaveLength(15)
-    expect(chars).not.toContain(char)
+    const tiles = tilesOf(container)
+    expect(tiles).toHaveLength(16)
+    const popped = tiles.find((t) => t.textContent!.trim() === char)!
+    expect(popped.classList.contains('pp-tile--matched')).toBe(true)
+    expect(popped.disabled).toBe(true)
     expect(scoreLabelOf(container)).toBe('Score 10')
+  })
+
+  it('clicking a green matched tile is fully inert — no score, heart, or state change (CYJ-69 AC #3)', async () => {
+    stubFetch(true)
+    const container = await renderGame()
+
+    await click(matchingTile(container))
+    const green = matchedTilesOf(container)
+    expect(green).toHaveLength(1)
+
+    const before = scoreLabelOf(container)
+    const heartsBefore = heartsLabelOf(container)
+    const charsBefore = tilesOf(container).map((t) => t.textContent!.trim()).join(',')
+    await click(green[0])
+
+    expect(scoreLabelOf(container)).toBe(before)
+    expect(heartsLabelOf(container)).toBe(heartsBefore)
+    expect(tilesOf(container).map((t) => t.textContent!.trim()).join(',')).toBe(charsBefore)
+    // Still one green tile — the click produced no second match attempt.
+    expect(matchedTilesOf(container)).toHaveLength(1)
+  })
+
+  it('the target pinyin prompt keeps its default styling after a match — never green (CYJ-69 AC #2)', async () => {
+    stubFetch(true)
+    const container = await renderGame()
+
+    await click(matchingTile(container))
+    expect(matchedTilesOf(container)).toHaveLength(1)
+
+    const prompt = container.querySelector('.pp-target-pinyin')!
+    expect(prompt.classList.contains('pp-tile--matched')).toBe(false)
+    expect(prompt.classList.length).toBe(1) // .pp-target-pinyin only
   })
 
   it('a wrong tap shakes the tile, keeps it and the score, and costs one heart (AC #4)', async () => {
@@ -221,7 +262,7 @@ describe('PinyinPop screen (CYJ-60)', () => {
     expect(tile.disabled).toBe(false)
   })
 
-  it('popping every tile with the target swaps in a new target from the remaining grid (AC #5)', async () => {
+  it('matching every tile with the target swaps in a new target while green tiles stay on the grid (AC #5, CYJ-69)', async () => {
     stubFetch(true)
     const container = await renderGame()
 
@@ -229,13 +270,13 @@ describe('PinyinPop screen (CYJ-60)', () => {
     for (let pop = 0; pop < 16; pop++) {
       const target = targetOf(container)
       const match = matchingTile(container)
-      const before = tilesOf(container).length
       await click(match)
-      const remaining = tilesOf(container)
-      expect(remaining).toHaveLength(before - 1)
-      if (remaining.length === 0) break // win — covered by its own test
+      const tiles = tilesOf(container)
+      expect(tiles).toHaveLength(16)
+      if (matchedTilesOf(container).length === 16) break // win — covered by its own test
       const nowTarget = targetOf(container)
-      const stillHasMatch = remaining.some((t) => {
+      const stillHasMatch = tiles.some((t) => {
+        if (t.classList.contains('pp-tile--matched')) return false
         const row = API_ROWS.find((r) => r.character === t.textContent!.trim())!
         return row.pinyin.includes(target)
       })
@@ -243,10 +284,12 @@ describe('PinyinPop screen (CYJ-60)', () => {
         // Tiles carrying the target remain → the prompt must not move yet.
         expect(nowTarget).toBe(target)
       } else {
-        // All of the target's tiles are gone → a fresh target from the tiles
-        // still on the grid, guaranteed matchable.
+        // All of the target's unmatched tiles are gone → a fresh target from
+        // the tiles still live on the grid, guaranteed matchable.
         expect(nowTarget).not.toBe(target)
-        const row = API_ROWS.find((r) => remaining.some((t) => t.textContent!.trim() === r.character && r.pinyin.includes(nowTarget)))
+        const row = API_ROWS.find((r) =>
+          tiles.some((t) => !t.classList.contains('pp-tile--matched') && t.textContent!.trim() === r.character && r.pinyin.includes(nowTarget)),
+        )
         expect(row).toBeDefined()
         targetChanges++
       }
@@ -254,17 +297,21 @@ describe('PinyinPop screen (CYJ-60)', () => {
     expect(targetChanges).toBeGreaterThan(0)
   })
 
-  it('clearing the whole grid wins with the final score and saves exactly one pinyin_pop result (AC #7a/AC #8)', async () => {
+  it('clearing the whole grid wins with the final score and saves exactly one pinyin_pop result — 16 green tiles remain on the board (AC #7a/AC #8, CYJ-69)', async () => {
     const spy = stubFetch(true)
     const container = await renderGame()
 
     for (let pop = 0; pop < 16; pop++) {
-      const tiles = tilesOf(container)
-      if (tiles.length === 0) break
+      if (matchedTilesOf(container).length === 16) break
       await click(matchingTile(container))
     }
 
-    expect(tilesOf(container)).toHaveLength(0)
+    const tiles = tilesOf(container)
+    expect(tiles).toHaveLength(16)
+    for (const tile of tiles) {
+      expect(tile.classList.contains('pp-tile--matched')).toBe(true)
+      expect(tile.disabled).toBe(true)
+    }
     expect(container.querySelector('.pp-over')).not.toBeNull()
     expect(container.querySelector('.pp-over-kicker')!.textContent).toContain('Grid cleared')
     expect(container.querySelector('[aria-label^="Final score "]')?.getAttribute('aria-label')).toBe('Final score 160')
@@ -423,6 +470,34 @@ describe('PinyinPop hints (CYJ-65)', () => {
     expect(hintedTilesOf(container)).toHaveLength(0)
   })
 
+  it('a hint never highlights a green matched tile — only currently valid live tiles (CYJ-69 AC #4)', async () => {
+    stubFetch(true)
+    const container = await renderGame()
+
+    // Match one tile of the mù pair (木/目), leaving its twin live.
+    await click(matchingTile(container))
+    expect(matchedTilesOf(container)).toHaveLength(1)
+
+    // While the target still has a live match, a hint must not touch green.
+    await click(hintButtonOf(container)!)
+    const hinted = hintedTilesOf(container)
+    expect(hinted.length).toBeGreaterThan(0)
+    for (const tile of hinted) {
+      expect(tile.classList.contains('pp-tile--matched')).toBe(false)
+      const row = API_ROWS.find((r) => r.character === tile.textContent!.trim())!
+      expect(row.pinyin.includes(targetOf(container))).toBe(true)
+    }
+
+    // A second use after the board has more green: hints still draw only
+    // from live tiles (the highlight from use #1 was retired by the tap).
+    await click(matchingTile(container))
+    expect(matchedTilesOf(container).length).toBeGreaterThanOrEqual(2)
+    await click(hintButtonOf(container)!)
+    for (const tile of hintedTilesOf(container)) {
+      expect(tile.classList.contains('pp-tile--matched')).toBe(false)
+    }
+  })
+
   it('a guest run gets hints too — a valid pair highlights with zero game-server calls', async () => {
     const spy = stubFetch(false)
     const container = await renderGame()
@@ -564,9 +639,10 @@ describe('PinyinPop embedded mode (CYJ-61)', () => {
     expect(utterances).toHaveLength(2)
   })
 
-  // CYJ-68: after a win the grid is empty, so find(isMatch) yields nothing
-  // and the speaker falls back to the pinyin string — speech still fires
-  // exactly once and nothing throws (both branches of `?? target` covered).
+  // CYJ-68: after a win every tile is green (CYJ-69), so the speaker's
+  // !matched && isMatch lookup yields nothing and it falls back to the pinyin
+  // string — speech still fires exactly once and nothing throws (both
+  // branches of `?? target` covered).
   it('after a win the speaker still speaks via the pinyin fallback', async () => {
     stubFetch(true)
     const utterances: { text: string; lang: string }[] = []
@@ -598,10 +674,12 @@ describe('PinyinPop embedded mode (CYJ-61)', () => {
     await flush()
 
     for (let pop = 0; pop < 16; pop++) {
-      if (tilesOf(container).length === 0) break
+      if (matchedTilesOf(container).length === 16) break
       await click(matchingTile(container))
     }
-    expect(tilesOf(container)).toHaveLength(0)
+    // The full-green board stays behind the win overlay (CYJ-69 AC #1).
+    expect(tilesOf(container)).toHaveLength(16)
+    expect(matchedTilesOf(container)).toHaveLength(16)
 
     const button = container.querySelector<HTMLButtonElement>(
       'button.pp-speak[aria-label="Hear it pronounced"]',
