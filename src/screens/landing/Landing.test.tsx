@@ -2750,25 +2750,23 @@ describe('Pinyin Pop landing modal (CYJ-61)', () => {
     expect(container.querySelector('.lz-plaza-head')).not.toBeNull()
   })
 
-  // AC #3: the close control dismisses the modal and returns to the landing
-  // route.
-  it('close control dismisses the modal and returns to the landing route', async () => {
+  // CYJ-71: accidental dismissal mid-run silently discards progress, so the
+  // Pinyin Pop modal is dismissible only via the in-game End Game button — no
+  // close control is rendered at all.
+  it('the Pinyin Pop modal renders no close control', async () => {
     const container = await renderWithGameRoute('/')
     await flushMicrotasks()
     await clickPlay(container)
-    expect(dialogOf(container)).not.toBeNull()
+    const dialog = dialogOf(container)
+    expect(dialog).not.toBeNull()
 
-    await act(async () => {
-      container.querySelector<HTMLButtonElement>('.modal-close')!.click()
-      for (let i = 0; i < 10; i++) await Promise.resolve()
-    })
-    expect(dialogOf(container)).toBeNull()
+    expect(dialog!.querySelector('.modal-close')).toBeNull()
+    expect(dialogOf(container)).not.toBeNull()
     expect(urlOf(container)).toBe('/')
-    expect(container.querySelector('#games')).not.toBeNull()
   })
 
-  // AC #3: Escape closes via the Modal's own keydown handler.
-  it('Escape dismisses the modal', async () => {
+  // CYJ-71: Escape no longer dismisses the Pinyin Pop modal.
+  it('Escape leaves the Pinyin Pop modal open', async () => {
     const container = await renderWithGameRoute('/')
     await flushMicrotasks()
     await clickPlay(container)
@@ -2778,7 +2776,22 @@ describe('Pinyin Pop landing modal (CYJ-61)', () => {
       document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
       for (let i = 0; i < 10; i++) await Promise.resolve()
     })
-    expect(dialogOf(container)).toBeNull()
+    expect(dialogOf(container)).not.toBeNull()
+    expect(urlOf(container)).toBe('/')
+  })
+
+  // CYJ-71: clicking the backdrop (outside the panel) no longer dismisses.
+  it('clicking the modal backdrop leaves the Pinyin Pop modal open', async () => {
+    const container = await renderWithGameRoute('/')
+    await flushMicrotasks()
+    await clickPlay(container)
+    expect(dialogOf(container)).not.toBeNull()
+
+    await act(async () => {
+      container.querySelector<HTMLElement>('.modal-scrim')!.click()
+      for (let i = 0; i < 10; i++) await Promise.resolve()
+    })
+    expect(dialogOf(container)).not.toBeNull()
     expect(urlOf(container)).toBe('/')
   })
 

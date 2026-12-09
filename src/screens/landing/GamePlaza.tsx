@@ -343,18 +343,21 @@ export function GamePlaza({
         )}
       </div>
 
-      {/* CYJ-61/CYJ-62: the Pinyin Pop game plays in the shared Modal (same
-          component/backdrop/close control as everywhere else). Local open
-          state: Play opens it in place (no navigation); the route stays live
-          as a deep link only — a direct visit (or refresh) initializes it
-          open, and closing from that route returns to the landing page.
-          Escape, backdrop click, and the close button all dismiss via Modal's
-          own handlers; the in-game End Game button quits via the same close. */}
+      {/* CYJ-61/CYJ-62/CYJ-71: the Pinyin Pop game plays in the shared Modal.
+          Local open state: Play opens it in place (no navigation); the route
+          stays live as a deep link only — a direct visit (or refresh)
+          initializes it open, and closing from that route returns to the
+          landing page. Accidental dismissal mid-run silently discards
+          progress, so this modal is dismissible ONLY via the in-game End
+          Game button (dismissable={false} disables the ✕, Escape, and
+          backdrop-click paths); the End Game button quits via the same
+          close. */}
       {pinyinPopOpen && (
         <Modal
           open
           onClose={closePinyinPop}
           title="Pinyin Pop 拼音消消乐"
+          dismissable={false}
         >
           <PinyinPop embedded onExit={closePinyinPop} />
         </Modal>
