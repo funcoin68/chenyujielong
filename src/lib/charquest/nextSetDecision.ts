@@ -24,6 +24,7 @@ import type { GameType } from './parseResultBody.ts'
 
 export interface SessionHistoryEntry {
   sessionId: string
+  score: string
   results: { character: string; correct: boolean }[]
 }
 
@@ -45,8 +46,8 @@ export type NextSetDecision = {
  * → PostgREST returns all of them; 0 rows → the no-history branch below).
  * "timestamp" is a quoted reserved word; only the order clause needs it —
  * PostgREST does NOT require ordering columns in the select list, and the
- * row consumer (gameResultRowToHistoryEntry) reads only id + result, so the
- * select list stays minimal. The quoting is Vitest-locked so a regression
+ * row consumer (gameResultRowToHistoryEntry) reads only id + result + score,
+ * so the select list stays minimal. The quoting is Vitest-locked so a regression
  * fails here, not in production. Verified live against PostgREST 16.7
  * (docker postgrest/postgrest): this exact order clause returns 200 with
  * rows in descending timestamp order. The Edge Function uses this builder
@@ -61,7 +62,7 @@ export function recentSessionsPath(userId: string, gameType: GameType): string {
   return (
     `/game_results?user_id=eq.${userId}` +
     `&game_enum=eq.${gameType}` +
-    '&select=id,result' +
+    '&select=id,result,score' +
     '&order="timestamp".desc&limit=5'
   )
 }
@@ -69,6 +70,7 @@ export function recentSessionsPath(userId: string, gameType: GameType): string {
 /** One game_results row as PostgREST returns it for the history query. */
 export interface GameResultRow {
   id: string
+  score: string
   result: Record<string, string>
 }
 
@@ -81,6 +83,7 @@ export interface GameResultRow {
 export function gameResultRowToHistoryEntry(row: GameResultRow): SessionHistoryEntry {
   return {
     sessionId: row.id,
+    score: row.score,
     results: Object.entries(row.result).map(([character, outcome]) => ({
       character,
       correct: outcome === 'y',

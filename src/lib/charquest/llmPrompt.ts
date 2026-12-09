@@ -11,10 +11,13 @@ import type { SessionHistoryEntry } from './nextSetDecision.ts'
 
 /**
  * Builds the next-set prompt: the caller's recent per-character outcomes
- * (with complexity from the pool) and an instruction to answer with a JSON
- * array of exactly `size` characters. The LLM only ever SELECTS — its output
- * is validated against chinese_characters before use and never written to
- * the DB, so prompt content can't become a write primitive.
+ * (with complexity from the pool) and per-run score, plus an instruction to
+ * answer with a JSON array of exactly `size` characters. The LLM only ever
+ * SELECTS — its output is validated against chinese_characters before use and
+ * never written to the DB, so prompt content can't become a write primitive.
+ *
+ * CYJ-67: each session line carries the run's score (e.g. "score 7/10") so
+ * the LLM decision is derived from score + correct/wrong characters (AC #1).
  */
 export function buildNextSetPrompt(
   history: SessionHistoryEntry[],
@@ -29,7 +32,7 @@ export function buildNextSetPrompt(
         return `${r.character} (${r.correct ? 'correct' : 'incorrect'}${complexity === undefined ? '' : `, complexity ${complexity}`})`
       })
       .join(', ')
-    return `Session ${i + 1}: ${outcomes}`
+    return `Session ${i + 1}: ${outcomes || '(no recorded outcomes)'} — score ${session.score}`
   })
   return [
     'You are picking the next set of Chinese characters for a learner.',
