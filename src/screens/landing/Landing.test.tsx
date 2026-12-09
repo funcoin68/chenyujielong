@@ -1707,6 +1707,8 @@ describe('Char Quest wrong-answer review (CYJ-48)', () => {
 })
 
 // ---- CYJ-49: Pinyin Quest — the pinyin → character game in the Game Plaza ----
+// Always-on as of CYJ-50: no feature flag gates the quiz, so these tests run
+// against a plain '/' URL (signed-out and signed-in alike).
 
 describe('Pinyin Quest (CYJ-49)', () => {
   const CYJ49_USER = {
@@ -1836,7 +1838,7 @@ describe('Pinyin Quest (CYJ-49)', () => {
         )
       }),
     )
-    const container = await renderLanding('/?flags=flag-cyj-49')
+    const container = await renderLanding('/')
     await flushMicrotasks()
 
     const play = findButton(plaza(container), 'Play')
@@ -1847,7 +1849,7 @@ describe('Pinyin Quest (CYJ-49)', () => {
   // AC #1/#2: the entry launches the reverse quiz in the enlarged play area —
   // pinyin prompt, character options, exactly one correct answer.
   it('guest Play launches the reverse quiz: enlarged card, pinyin prompt, character options, one correct answer', async () => {
-    const container = await renderLanding('/?flags=flag-cyj-49')
+    const container = await renderLanding('/')
     await flushMicrotasks()
     await clickPlazaPlay(container)
 
@@ -1868,7 +1870,7 @@ describe('Pinyin Quest (CYJ-49)', () => {
   // AC #2/#3: correct picks auto-advance; a wrong pick holds with the same
   // feedback UI and moves on only via Next.
   it('correct pick auto-advances; wrong pick holds with Answer feedback and advances only on Next', async () => {
-    const container = await renderLanding('/?flags=flag-cyj-49')
+    const container = await renderLanding('/')
     await flushMicrotasks()
     await clickPlazaPlay(container)
     const card = plazaQuestCard(container)!
@@ -1915,7 +1917,7 @@ describe('Pinyin Quest (CYJ-49)', () => {
   it('guest completion: result in the enlarged card, no save call, own best key; Take a break restores the layout', async () => {
     const fetchSpy = defaultFetchStub()
     vi.stubGlobal('fetch', fetchSpy)
-    const container = await renderLanding('/?flags=flag-cyj-49')
+    const container = await renderLanding('/')
     await flushMicrotasks()
     await clickPlazaPlay(container)
 
@@ -1954,7 +1956,7 @@ describe('Pinyin Quest (CYJ-49)', () => {
   it('signed-in round fetches next-set with game=pinyin_quest and saves game_type pinyin_quest', async () => {
     const fetchSpy = signedInFetchStub()
     vi.stubGlobal('fetch', fetchSpy)
-    const container = await renderLanding('/?flags=flag-cyj-49')
+    const container = await renderLanding('/')
     await flushMicrotasks()
     await clickPlazaPlay(container)
 
@@ -1996,7 +1998,7 @@ describe('Pinyin Quest (CYJ-49)', () => {
   it('confirmed end-early fires no save call and exits to the non-enlarged layout', async () => {
     const fetchSpy = signedInFetchStub()
     vi.stubGlobal('fetch', fetchSpy)
-    const container = await renderLanding('/?flags=flag-cyj-49')
+    const container = await renderLanding('/')
     await flushMicrotasks()
     await clickPlazaPlay(container)
     const card = plazaQuestCard(container)!
