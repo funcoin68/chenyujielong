@@ -126,7 +126,14 @@ function nonMatchingTile(c: HTMLElement) {
 /** Guest-deck variant: readings come from CHAR_CARDS, not API_ROWS. */
 function guestNonMatchingTile(c: HTMLElement) {
   const target = targetOf(c)
-  return tilesOf(c).find((t) => CHAR_CARDS.find((card) => card.char === t.textContent!.trim())!.pinyin !== target)!
+  const tile = tilesOf(c).find((t) => {
+    const char = t.textContent!.trim()
+    const card = CHAR_CARDS.find((card) => card.char === char)
+    expect(card, `CHAR_CARDS entry for tile ${char}`).toBeDefined()
+    return card!.pinyin !== target
+  })
+  expect(tile, `a tile not matching ${target}`).toBeDefined()
+  return tile!
 }
 
 const resultCallsOf = (spy: ReturnType<typeof vi.fn>) =>
