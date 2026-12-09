@@ -46,11 +46,18 @@
   --font-numerals: 'Baloo 2', 'PingFang SC', 'Microsoft YaHei', 'Noto Sans SC', sans-serif;
 
   /* CYJ-38: Landing design values shared with the Lobby theme. Hoisted from
-     .miaoyu so both pages consume the same tokens (single source of truth). */
+     .miaoyu so both pages consume the same tokens (single source of truth).
+     CYJ-54: --lz-ink-soft/--lz-pink-ghost/--lz-muted/--lz-destructive join
+     them so the Profile screen (outside the .miaoyu wrapper) reuses the same
+     recipes. */
   --lz-bg: 0 0% 100%;
   --lz-ink: 300 12% 6%;
   --lz-pink: 317 100% 80%;
   --lz-pink-deep: 317 84% 58%;
+  --lz-ink-soft: 300 4% 34%;
+  --lz-pink-ghost: 317 100% 96%;
+  --lz-muted: 300 6% 96%;
+  --lz-destructive: 4 78% 52%;
   --font-display: 'Baloo 2', 'Noto Sans SC', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif;
 
   /* Radius scale (spec §2.4) */

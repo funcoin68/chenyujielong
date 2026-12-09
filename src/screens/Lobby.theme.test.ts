@@ -30,7 +30,16 @@ describe('Lobby theme matches Landing (CYJ-38)', () => {
 
   it('keeps a single source of truth: .miaoyu no longer redefines the hoisted tokens', () => {
     const miaoyuBlock = landingCss.match(/\.miaoyu\s*\{([^}]*)\}/)?.[1] ?? ''
-    for (const name of ['--lz-bg', '--lz-ink', '--lz-pink', '--lz-pink-deep']) {
+    for (const name of [
+      '--lz-bg',
+      '--lz-ink',
+      '--lz-pink',
+      '--lz-pink-deep',
+      '--lz-ink-soft',
+      '--lz-pink-ghost',
+      '--lz-muted',
+      '--lz-destructive',
+    ]) {
       expect(tokenDef(miaoyuBlock, name), `${name} must come from :root, not .miaoyu`).toBeUndefined()
     }
   })

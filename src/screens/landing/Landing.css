@@ -5,15 +5,13 @@
 
 .miaoyu {
   /* pink accent family (OKLCH) + derived tints; --lz-bg/--lz-ink/--lz-pink/
-     --lz-pink-deep and the display font are hoisted to :root (CYJ-38) so the
-     Lobby theme consumes the same values */
-  --lz-ink-soft: 300 4% 34%;
-  --lz-pink-ghost: 317 100% 96%;
+     --lz-pink-deep are hoisted to :root (CYJ-38) so the Lobby theme consumes
+     the same values; --lz-ink-soft/--lz-pink-ghost/--lz-muted/--lz-destructive
+     joined them (CYJ-54) for the Profile screen — .miaoyu redefines none of
+     the eight */
   --lz-sun: 55 100% 62%;
   --lz-sun-ghost: 55 100% 94%;
   --lz-line: 300 8% 88%;
-  --lz-muted: 300 6% 96%;
-  --lz-destructive: 4 78% 52%;
 
   background: hsl(var(--lz-bg));
   color: hsl(var(--lz-ink));
