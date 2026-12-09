@@ -25,6 +25,67 @@ const history: SessionHistoryEntry[] = [
   },
 ]
 
+describe('CYJ-64 first-pinyin-only responses', () => {
+  // The DB stores the full reading list per character; the API contract is
+  // first-entry-only so the quiz's correct answer is unambiguous (AC #1).
+  const polyPool: CharacterPoolRow[] = [
+    { character: '好', pinyin: ['hǎo', 'hào'], complexity: 1 },
+    { character: '长', pinyin: ['cháng', 'zhǎng'], complexity: 1 },
+    { character: '一', pinyin: ['yī'], complexity: 1 },
+    { character: '学', pinyin: ['xué'], complexity: 4 },
+  ]
+
+  const assertFirstOnly = (rows: CharacterPoolRow[]) => {
+    for (const row of rows) {
+      expect(row.pinyin).toHaveLength(1)
+    }
+  }
+
+  it('no-history path exposes only the first pinyin entry per character (AC #1)', () => {
+    const decision = nextSetDecision({ history: [], pool: polyPool, size: 2, llmOutput: null })
+    expect(decision.status).toBe(200)
+    assertFirstOnly(decision.body.characters)
+    expect(decision.body.characters.find((r) => r.character === '好')!.pinyin).toEqual(['hǎo'])
+    expect(decision.body.characters.find((r) => r.character === '长')!.pinyin).toEqual(['cháng'])
+  })
+
+  it('LLM-derived path exposes only the first pinyin entry per character (AC #1)', () => {
+    const decision = nextSetDecision({
+      history,
+      pool: polyPool,
+      size: 2,
+      llmOutput: ['好', '长'],
+    })
+    expect(decision.body.fallback).toBe(false)
+    assertFirstOnly(decision.body.characters)
+    expect(decision.body.characters.map((r) => r.pinyin)).toEqual([['hǎo'], ['cháng']])
+  })
+
+  it('fallback path exposes only the first pinyin entry per character (AC #1)', () => {
+    const polyHistory: SessionHistoryEntry[] = [
+      { sessionId: 's-1', results: [{ character: '学', correct: true }] },
+    ]
+    const decision = nextSetDecision({ history: polyHistory, pool: polyPool, size: 3, llmOutput: null })
+    expect(decision.body.fallback).toBe(true)
+    assertFirstOnly(decision.body.characters)
+    expect(decision.body.characters.find((r) => r.character === '好')!.pinyin).toEqual(['hǎo'])
+    expect(decision.body.characters.find((r) => r.character === '长')!.pinyin).toEqual(['cháng'])
+  })
+
+  it('a row with an empty pinyin list is dropped, never echoed as an unusable row', () => {
+    // The client transport rejects a row whose pinyin array is empty
+    // (questClient array validation); one bad DB row must not poison a round.
+    const withEmpty: CharacterPoolRow[] = [
+      { character: '空', pinyin: [], complexity: 1 },
+      { character: '好', pinyin: ['hǎo', 'hào'], complexity: 1 },
+      { character: '长', pinyin: ['cháng', 'zhǎng'], complexity: 1 },
+    ]
+    const decision = nextSetDecision({ history: [], pool: withEmpty, size: 2, llmOutput: null })
+    expect(decision.body.characters.map((r) => r.character)).toEqual(['好', '长'])
+    assertFirstOnly(decision.body.characters)
+  })
+})
+
 describe('nextSetDecision (CYJ-41)', () => {
   it('no history → deterministic complexity-1 set, empty based_on_sessions, no fallback (AC #4)', () => {
     const decision = nextSetDecision({ history: [], pool, size: 2, llmOutput: null })

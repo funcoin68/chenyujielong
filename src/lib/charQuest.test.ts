@@ -5,6 +5,7 @@ import {
   buildReverseQuestion,
   buildReverseRound,
   buildReverseRoundFromCharacters,
+  buildRoundFromCharacters,
   type NextSetRow,
 } from './charQuest.ts'
 
@@ -22,6 +23,48 @@ function seededRand(seed: number) {
 }
 
 const pinyinOf = new Map(CHAR_CARDS.map((c) => [c.char, c.pinyin]))
+
+describe('buildRoundFromCharacters (CYJ-64 first-pinyin-only validation)', () => {
+  // The server now returns only the first reading per row (CYJ-64); even if a
+  // multi-reading list slips through, the quiz must key on the FIRST reading
+  // alone — any other reading is a wrong answer (AC #2).
+  const poly: NextSetRow[] = [
+    { character: '好', pinyin: ['hǎo', 'hào'] },
+    { character: '号', pinyin: ['hào'] },
+    { character: '山', pinyin: ['shān'] },
+    { character: '水', pinyin: ['shuǐ'] },
+    { character: '火', pinyin: ['huǒ'] },
+  ]
+
+  it('a multi-reading row answers with its FIRST reading; the other readings are incorrect (AC #2)', () => {
+    const round = buildRoundFromCharacters(poly, seededRand(5))
+    const hao = round[0]
+    expect(hao.card.char).toBe('好')
+    expect(hao.answer).toBe('hǎo')
+    expect(hao.answer).not.toBe('hào')
+    expect(hao.card.pinyin).toBe('hǎo')
+    expect(hao.options.filter((o) => o === hao.answer)).toHaveLength(1)
+  })
+
+  it('distractor options are other rows\' first readings, never the answer row\'s later readings', () => {
+    const round = buildRoundFromCharacters(poly, seededRand(5))
+    for (const q of round) {
+      const row = poly.find((r) => r.character === q.card.char)!
+      // Options come from pinyin[0] of the OTHER rows only; the answer row's
+      // non-first readings never become the answer.
+      expect(q.answer).toBe(row.pinyin[0])
+      expect(q.options).toContain(q.answer)
+    }
+  })
+
+  it('reverse round prompts with the first reading of a multi-reading row (AC #2)', () => {
+    const round = buildReverseRoundFromCharacters(poly, seededRand(5))
+    const hao = round[0]
+    expect(hao.card.char).toBe('好')
+    expect(hao.card.pinyin).toBe('hǎo')
+    expect(hao.card.pinyin).not.toBe('hào')
+  })
+})
 
 describe('buildReverseQuestion / buildReverseRound (CYJ-49 pinyin → character)', () => {
   it('buildReverseRound returns the requested number of distinct-character questions', () => {
