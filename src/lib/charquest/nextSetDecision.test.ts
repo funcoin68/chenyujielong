@@ -42,7 +42,7 @@ describe('CYJ-64 first-pinyin-only responses', () => {
   }
 
   it('no-history path exposes only the first pinyin entry per character (AC #1)', () => {
-    const decision = nextSetDecision({ history: [], pool: polyPool, size: 2, llmOutput: null })
+    const decision = nextSetDecision({ history: [], pool: polyPool, size: 3, llmOutput: null })
     expect(decision.status).toBe(200)
     assertFirstOnly(decision.body.characters)
     expect(decision.body.characters.find((r) => r.character === '好')!.pinyin).toEqual(['hǎo'])

@@ -7,6 +7,9 @@
  * based_on_sessions carries exactly the ids of the history rows it was given
  * — the transport loads them filtered by the session-derived user_id, so one
  * user's response can never reference another user's sessions (AC #9).
+ *
+ * CYJ-64: this layer owns the response mapping — every returned character
+ * carries only its FIRST pinyin entry (the DB keeps the full list).
  */
 
 import { deterministicSet } from './deterministicSet.ts'
@@ -80,6 +83,16 @@ export function gameResultRowToHistoryEntry(row: GameResultRow): SessionHistoryE
 }
 
 /**
+ * Maps a pool row to its API response shape (CYJ-64): the DB stores the full
+ * reading list, but the response contract exposes only the FIRST pinyin entry
+ * so the quiz's correct answer is unambiguous. The wire shape stays
+ * `pinyin: string[]` of length ≤ 1 — no client or transport change.
+ */
+function responseRow(row: CharacterPoolRow): CharacterPoolRow {
+  return { ...row, pinyin: row.pinyin.slice(0, 1) }
+}
+
+/**
  * Maps history + pool + LLM output to the next-set response.
  *
  * - No history: deterministic set of ONLY complexity-1 characters (AC #4 is
@@ -93,6 +106,11 @@ export function gameResultRowToHistoryEntry(row: GameResultRow): SessionHistoryE
  *   an empty or short-and-silent response. If the exclusion covers the whole
  *   pool, the unexcluded deterministic set is returned instead (repeats beat
  *   empty).
+ *
+ * CYJ-64: every returned row carries pinyin sliced to its first entry, and
+ * pool rows with an empty pinyin list are dropped up front — the client
+ * transport rejects empty pinyin arrays, so one bad DB row must not poison a
+ * round.
  */
 export function nextSetDecision(args: {
   history: SessionHistoryEntry[]
@@ -100,7 +118,8 @@ export function nextSetDecision(args: {
   size: number
   llmOutput: string[] | null
 }): NextSetDecision {
-  const { history, pool, size, llmOutput } = args
+  const { history, size, llmOutput } = args
+  const pool = args.pool.filter((row) => row.pinyin.length > 0)
   const basedOnSessions = history.map((h) => h.sessionId)
 
   if (history.length === 0) {
@@ -108,7 +127,7 @@ export function nextSetDecision(args: {
     return {
       status: 200,
       body: {
-        characters: deterministicSet(beginnerPool, new Set(), size),
+        characters: deterministicSet(beginnerPool, new Set(), size).map(responseRow),
         based_on_sessions: [],
         fallback: false,
       },
@@ -130,7 +149,7 @@ export function nextSetDecision(args: {
       return {
         status: 200,
         body: {
-          characters: picked.slice(0, size),
+          characters: picked.slice(0, size).map(responseRow),
           based_on_sessions: basedOnSessions,
           fallback: false,
         },
@@ -143,7 +162,9 @@ export function nextSetDecision(args: {
   return {
     status: 200,
     body: {
-      characters: excludedSet.length > 0 ? excludedSet : deterministicSet(pool, new Set(), size),
+      characters: (excludedSet.length > 0 ? excludedSet : deterministicSet(pool, new Set(), size)).map(
+        responseRow,
+      ),
       based_on_sessions: basedOnSessions,
       fallback: true,
     },
