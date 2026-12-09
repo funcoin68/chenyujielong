@@ -5,7 +5,6 @@ import { navigateTo, startGoogleSignIn } from '../../auth/authStart'
 import { saveOauthState } from '../../auth/oauthState'
 import { fetchCurrentUser, type AuthUser } from '../../auth/sessionClient'
 import { capitalizeName } from '../../lib/capitalizeName'
-import { hasFlag } from '../../flags'
 import { GoogleMark } from './GoogleMark'
 import { Hero } from './Hero'
 import { Marquee } from './Marquee'
@@ -196,11 +195,10 @@ export default function Landing() {
         <Hero signedIn={sessionStatus === 'signed-in'} />
         <Marquee />
         {/* CYJ-49: the plaza's Pinyin Quest reuses Landing's resolved session
-            state; the entry itself is gated behind flag-cyj-49 (rollout). */}
+            state; the entry renders unconditionally (AC #1). */}
         <GamePlaza
           signedIn={sessionStatus === 'signed-in'}
           sessionReady={sessionStatus !== 'loading'}
-          showPinyinQuest={hasFlag('flag-cyj-49', searchParams)}
         />
         <HowItWorks />
         <ForParents />

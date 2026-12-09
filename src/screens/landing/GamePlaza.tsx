@@ -42,8 +42,8 @@ const GAMES: Game[] = [
       </svg>
     ),
   },
-  // CYJ-49: the reverse quiz, separately labeled from the hero Char Quest.
-  // Flag-gated (flag-cyj-49) until the rollout flips it on for everyone.
+  // CYJ-49: the reverse quiz, separately labeled from the hero Char Quest,
+  // rendered unconditionally (AC #1).
   {
     id: 'pinyin-quest',
     name: 'Pinyin Quest',
@@ -146,7 +146,6 @@ const GAMES: Game[] = [
 export function GamePlaza({
   signedIn,
   sessionReady,
-  showPinyinQuest,
 }: {
   /** CYJ-49: Landing's already-resolved session state routes the Pinyin
       Quest between the guest deck and the adaptive next-set API. */
@@ -154,8 +153,6 @@ export function GamePlaza({
   /** Play stays disabled until the session check resolves, so a signed-in
       user is never mis-routed to the guest deck. */
   sessionReady: boolean
-  /** flag-cyj-49 preview gate (pack §4 rollout convention). */
-  showPinyinQuest: boolean
 }) {
   const [email, setEmail] = useState('')
   const [game, setGame] = useState('every new game')
@@ -165,8 +162,6 @@ export function GamePlaza({
   // section on Play; "Take a break" / a confirmed end collapse it back to
   // its idle inline state.
   const [pinyinQuestActive, setPinyinQuestActive] = useState(false)
-
-  const games = GAMES.filter((g) => g.id !== 'pinyin-quest' || showPinyinQuest)
 
   const notify = (name: string) => {
     setGame(name)
@@ -210,7 +205,7 @@ export function GamePlaza({
       </div>
 
       <div className="lz-plaza-grid">
-        {games.map((g, i) => (
+        {GAMES.map((g, i) => (
           <article
             key={g.id}
             className="game-card rise lz-game-card"

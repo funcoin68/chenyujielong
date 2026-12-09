@@ -1789,17 +1789,21 @@ describe('Pinyin Quest (CYJ-49)', () => {
     ).find((b) => pinyinOf.get(b.textContent ?? '') !== prompt)!
   }
 
-  // Rollout: the new entry is behind the flag-cyj-49 preview convention.
-  it('renders no Pinyin Quest entry without the flag', async () => {
+  // AC #1: the entry renders unconditionally — no flag gate.
+  it('renders the Pinyin Quest entry by default, without any flag', async () => {
     const container = await renderLanding('/')
     await flushMicrotasks()
 
-    expect(plaza(container).textContent).not.toContain('Pinyin Quest')
-    expect(plazaQuestCard(container)).toBeNull()
+    const entry = Array.from(plaza(container).querySelectorAll('.lz-game-card')).find((c) =>
+      c.textContent?.includes('Pinyin Quest'),
+    )
+    expect(entry).toBeDefined()
+    expect(entry!.textContent).toContain('拼音识字')
+    expect(findButton(entry!, 'Play')).toBeDefined()
   })
 
-  it('with flag-cyj-49 the plaza renders a separately labeled, playable Pinyin Quest entry', async () => {
-    const container = await renderLanding('/?flags=flag-cyj-49')
+  it('the plaza renders a separately labeled, playable Pinyin Quest entry', async () => {
+    const container = await renderLanding('/')
     await flushMicrotasks()
 
     const entry = Array.from(plaza(container).querySelectorAll('.lz-game-card')).find((c) =>
