@@ -538,7 +538,7 @@ describe('PinyinPop embedded mode (CYJ-61)', () => {
     const prompt = container.querySelector('.pp-target-pinyin')!
     const target = prompt.textContent!.trim()
     // The character on the first tile whose readings include the target —
-    // exactly what the screen's find(isMatch) resolves.
+    // exactly what the screen resolves when the target is set (targetChar).
     const tileChar = matchingTile(container).textContent!.trim()
     const button = container.querySelector<HTMLButtonElement>(
       'button.pp-speak[aria-label="Hear it pronounced"]',
@@ -562,6 +562,62 @@ describe('PinyinPop embedded mode (CYJ-61)', () => {
     expect(cancel).toHaveBeenCalledTimes(2)
     expect(speak).toHaveBeenCalledTimes(2)
     expect(utterances).toHaveLength(2)
+  })
+
+  // Review round 2: the spoken character is resolved when the target is set,
+  // not at click time — popping the first of two same-reading tiles (木/目,
+  // both mù) must not swap the speaker to the remaining 目. Math.random is
+  // seeded so pickTarget lands on mù (index 10 of the 16 distinct readings).
+  it('speaker keeps the originally resolved character after a same-reading tile is popped', async () => {
+    stubFetch(true)
+    vi.spyOn(Math, 'random').mockReturnValue(10.5 / 16)
+    const utterances: { text: string; lang: string }[] = []
+    const speak = vi.fn((u: { text: string; lang: string }) => {
+      utterances.push(u)
+    })
+    const cancel = vi.fn()
+    class MockUtterance {
+      text: string
+      lang = ''
+      voice: unknown = null
+      constructor(text: string) {
+        this.text = text
+      }
+    }
+    vi.stubGlobal('speechSynthesis', { speak, cancel, getVoices: () => [] })
+    vi.stubGlobal('SpeechSynthesisUtterance', MockUtterance)
+
+    const container = document.createElement('div')
+    const root = createRoot(container)
+    roots.push(root)
+    await act(async () => {
+      root.render(
+        <MemoryRouter initialEntries={['/']}>
+          <PinyinPop embedded />
+        </MemoryRouter>,
+      )
+    })
+    await flush()
+
+    expect(targetOf(container)).toBe('mù')
+    const first = matchingTile(container)
+    expect(first.textContent!.trim()).toBe('木')
+    const button = container.querySelector<HTMLButtonElement>(
+      'button.pp-speak[aria-label="Hear it pronounced"]',
+    )!
+
+    await click(button)
+    expect(utterances[0].text).toBe('木')
+
+    // Pop 木 — 目 still carries mù, so the target does not advance.
+    await click(first)
+    expect(targetOf(container)).toBe('mù')
+    expect(matchingTile(container).textContent!.trim()).toBe('目')
+
+    await click(button)
+    expect(utterances).toHaveLength(2)
+    expect(utterances[1].text).toBe('木')
+    expect(utterances[1].text).not.toBe('目')
   })
 
   // CYJ-68: after a win the grid is empty, so find(isMatch) yields nothing

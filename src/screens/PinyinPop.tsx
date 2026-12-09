@@ -56,6 +56,10 @@ export default function PinyinPop({
   const [phase, setPhase] = useState<Phase>('boot')
   const [tiles, setTiles] = useState<PopTile[]>([])
   const [target, setTarget] = useState('')
+  // CYJ-68: the character to speak, resolved once when the target is (re)set
+  // — never re-resolved at click time against the shrinking grid (review
+  // round 2: a mid-target pop would otherwise swap the spoken character).
+  const [targetChar, setTargetChar] = useState('')
   const [score, setScore] = useState(0)
   const [hearts, setHearts] = useState(START_HEARTS)
   const [overKind, setOverKind] = useState<OverKind | null>(null)
@@ -94,7 +98,9 @@ export default function PinyinPop({
     setTiles(fresh)
     // Guaranteed to have ≥1 matchable tile: pickTarget draws only from
     // readings still present on the grid.
-    setTarget(pickTarget(fresh))
+    const t = pickTarget(fresh)
+    setTarget(t)
+    setTargetChar(fresh.find((tile) => isMatch(tile, t))?.char ?? t)
     setScore(0)
     setHearts(START_HEARTS)
     setOverKind(null)
@@ -177,7 +183,9 @@ export default function PinyinPop({
       // prompt move — and its replacement always comes from the grid that's
       // left (pickTarget), so the game can never stall.
       if (!remaining.some((t) => isMatch(t, target))) {
-        setTarget(pickTarget(remaining))
+        const next = pickTarget(remaining)
+        setTarget(next)
+        setTargetChar(remaining.find((tile) => isMatch(tile, next))?.char ?? next)
       }
       return
     }
@@ -321,13 +329,15 @@ export default function PinyinPop({
                   helper's cancel-before-speak makes a re-click replay.
                   CYJ-68: speak the matching CHARACTER (same input Pinyin
                   Quest uses) — zh voices read characters reliably, the
-                  tone-marked pinyin string only inconsistently. An empty
+                  tone-marked pinyin string only inconsistently. The char is
+                  resolved when the target is set (targetChar state), so a
+                  mid-target pop never swaps the spoken character; an empty
                   grid (post-win) falls back to the pinyin string. */}
               <button
                 type="button"
                 className="pp-speak"
                 aria-label="Hear it pronounced"
-                onClick={() => speakChinese(tiles.find((t) => isMatch(t, target))?.char ?? target)}
+                onClick={() => speakChinese(tiles.length === 0 ? target : targetChar)}
               >
                 <svg
                   fill="none"
