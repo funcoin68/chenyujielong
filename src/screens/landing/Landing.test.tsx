@@ -2861,9 +2861,15 @@ describe('Pinyin Pop landing modal (CYJ-61)', () => {
     const prompt = container.querySelector('.pp-target-pinyin')!
     const target = prompt.textContent!.trim()
     // The tile whose reading is the target — what the speaker now speaks.
-    const matchChar = Array.from(container.querySelectorAll<HTMLButtonElement>('.pp-tile')).find(
-      (t) => CHAR_CARDS.find((c) => c.char === t.textContent!.trim())!.pinyin === target,
-    )!.textContent!.trim()
+    const tileButton = Array.from(
+      container.querySelectorAll<HTMLButtonElement>('.pp-tile'),
+    ).find((t) => {
+      const card = CHAR_CARDS.find((c) => c.char === t.textContent!.trim())
+      if (!card) throw new Error(`No CHAR_CARDS entry for tile "${t.textContent}"`)
+      return card.pinyin === target
+    })
+    if (!tileButton) throw new Error(`No tile matches target pinyin "${target}"`)
+    const matchChar = tileButton.textContent!.trim()
     const button = container.querySelector<HTMLButtonElement>(
       'button.pp-speak[aria-label="Hear it pronounced"]',
     )!
