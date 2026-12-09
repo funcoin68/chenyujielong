@@ -1,5 +1,8 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import { readFileSync } from 'node:fs'
+import { dirname, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
@@ -7,6 +10,8 @@ import PinyinPop from './PinyinPop'
 import { CHAR_CARDS } from '../lib/charQuest'
 import type { NextSetCharacter } from '../quest/questClient'
 import { memoryStorage } from '../auth/memoryStorage'
+
+const here = dirname(fileURLToPath(import.meta.url))
 
 // Same convention as WaitingRoom.test.tsx: the functions URL is baked at
 // build time, so tests provide one.
@@ -518,7 +523,55 @@ describe('PinyinPop hints (CYJ-65)', () => {
   })
 })
 
-// CYJ-61: when a Landing-owned Modal embeds the game, PinyinPop drops its own
+// CYJ-72: the board's Chinese characters (tiles + title) resolve to the
+// 楷书 --font-idiom stack; the pinyin prompt and mono chips keep their
+// pre-existing non-CJK stacks. jsdom applies no stylesheets, so resolution
+// is asserted against the CSS sources the rendered classes consume
+// (tokens.test.ts:120 idiom).
+describe('PinyinPop font resolution (CYJ-72)', () => {
+  const rootCss = readFileSync(resolve(here, '../index.css'), 'utf8')
+  const popCss = readFileSync(resolve(here, 'PinyinPop.css'), 'utf8')
+
+  /** Value of `prop: <value>;` inside a CSS rule block, or undefined. */
+  const decl = (css: string, selector: string, prop: string) =>
+    (css.match(new RegExp(`${selector}\\s*\\{([^}]*)\\}`))?.[1] ?? '').match(
+      new RegExp(`${prop}\\s*:\\s*([^;]+);`),
+    )?.[1].trim()
+
+  const rootBlock = rootCss.match(/:root\s*\{([^}]*)\}/)?.[1] ?? ''
+  const idiomStack = rootBlock.match(/--font-idiom\s*:\s*([^;]+);/)?.[1].trim()!
+  const numeralsStack = rootBlock.match(/--font-numerals\s*:\s*([^;]+);/)?.[1].trim()!
+
+  it('every grid tile carries a Chinese character and resolves to the --font-idiom 楷书 stack (AC #2)', async () => {
+    stubFetch(true)
+    const container = await renderGame()
+
+    const tiles = tilesOf(container)
+    expect(tiles).toHaveLength(16)
+    for (const tile of tiles) {
+      const text = tile.textContent!.trim()
+      expect(text, `tile ${text} must be a CJK codepoint`).toMatch(/^\p{Script=Han}$/u)
+    }
+
+    expect(decl(popCss, '\\.pp-tile', 'font-family')).toBe('var(--font-idiom)')
+    for (const face of ['KaiTi', 'STKaiti', "'Noto Sans SC'", 'sans-serif']) {
+      expect(idiomStack, `--font-idiom must contain ${face}`).toContain(face)
+    }
+  })
+
+  it('the game title renders Chinese characters in the same 楷书 stack', () => {
+    expect(decl(popCss, '\\.pp-title span', 'font-family')).toBe('var(--font-idiom)')
+  })
+
+  it('the target pinyin prompt and mono chips keep the pre-existing non-CJK stacks (AC #3)', () => {
+    expect(decl(popCss, '\\.pp-target-pinyin', 'font-family')).toBe('var(--font-numerals)')
+    expect(numeralsStack).not.toContain('KaiTi')
+    expect(numeralsStack).not.toContain('STKaiti')
+    expect(decl(popCss, '\\.pp \\.chip', 'font-family')).toBe(
+      "'Space Mono', 'Noto Sans SC', monospace",
+    )
+  })
+})
 // topbar (the Modal supplies title + close) and renders a <div> instead of a
 // <main> so the page keeps a single <main> landmark.
 describe('PinyinPop embedded mode (CYJ-61)', () => {
