@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from 'react'
+import { CharQuest } from './CharQuest'
 
 interface Game {
   id: string
@@ -38,6 +39,24 @@ const GAMES: Game[] = [
       <svg {...ICON_PROPS}>
         <rect x="4" y="3" width="16" height="18" rx="2" />
         <path d="M8 8h8M8 12h8M8 16h5" />
+      </svg>
+    ),
+  },
+  // CYJ-49: the reverse quiz, separately labeled from the hero Char Quest,
+  // rendered unconditionally (AC #1).
+  {
+    id: 'pinyin-quest',
+    name: 'Pinyin Quest',
+    cn: '拼音识字',
+    desc: 'The mirror of Char Quest: read the pinyin, pick the right character from four. Signed-in rounds adapt to your last five games. Try it right on this page!',
+    skill: 'Pinyin · Characters',
+    age: 'Ages 5–8',
+    status: 'live',
+    accent: 'pink',
+    icon: (
+      <svg {...ICON_PROPS}>
+        <rect x="3" y="4" width="18" height="16" rx="2" />
+        <path d="M7 9h10M7 13h6" />
       </svg>
     ),
   },
@@ -124,11 +143,25 @@ const GAMES: Game[] = [
   },
 ]
 
-export function GamePlaza() {
+export function GamePlaza({
+  signedIn,
+  sessionReady,
+}: {
+  /** CYJ-49: Landing's already-resolved session state routes the Pinyin
+      Quest between the guest deck and the adaptive next-set API. */
+  signedIn: boolean
+  /** Play stays disabled until the session check resolves, so a signed-in
+      user is never mis-routed to the guest deck. */
+  sessionReady: boolean
+}) {
   const [email, setEmail] = useState('')
   const [game, setGame] = useState('every new game')
   const [done, setDone] = useState(false)
   const [error, setError] = useState('')
+  // CYJ-49: the Pinyin Quest card mounts (and auto-starts) inside this
+  // section on Play; "Take a break" / a confirmed end collapse it back to
+  // its idle inline state.
+  const [pinyinQuestActive, setPinyinQuestActive] = useState(false)
 
   const notify = (name: string) => {
     setGame(name)
@@ -192,7 +225,16 @@ export function GamePlaza() {
               <span className="lz-tag">{g.skill}</span>
               <span className="lz-tag">{g.age}</span>
             </div>
-            {g.status === 'live' ? (
+            {g.id === 'pinyin-quest' ? (
+              <button
+                type="button"
+                onClick={() => setPinyinQuestActive(true)}
+                disabled={!sessionReady}
+                className="push-btn lz-game-btn"
+              >
+                Play
+              </button>
+            ) : g.status === 'live' ? (
               <a href="/lobby" className="push-btn lz-game-btn">
                 Play multiplayer
               </a>
@@ -208,6 +250,16 @@ export function GamePlaza() {
           </article>
         ))}
       </div>
+
+      {/* CYJ-49: the Pinyin Quest play area. Mounted inside a revealed .rise
+          wrapper so the CYJ-46 .rise:has(.cq-card--expanded) containing-block
+          fix applies unchanged; is-in is set directly because this element
+          mounts after useReveal's initial pass. */}
+      {pinyinQuestActive && (
+        <div className="rise is-in lz-plaza-quest">
+          <CharQuest signedIn={signedIn} direction="pinyin-to-char" autoStart />
+        </div>
+      )}
 
       <div id="notify-form" className="game-card rise lz-notify">
         <div className="lz-notify-inner">

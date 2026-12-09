@@ -194,7 +194,12 @@ export default function Landing() {
             the hero CTA fetches the next-set API or plays the local deck. */}
         <Hero signedIn={sessionStatus === 'signed-in'} />
         <Marquee />
-        <GamePlaza />
+        {/* CYJ-49: the plaza's Pinyin Quest reuses Landing's resolved session
+            state; the entry renders unconditionally (AC #1). */}
+        <GamePlaza
+          signedIn={sessionStatus === 'signed-in'}
+          sessionReady={sessionStatus !== 'loading'}
+        />
         <HowItWorks />
         <ForParents />
       </main>

@@ -4,15 +4,34 @@ import {
   POINTS_CORRECT,
   QUESTIONS_PER_ROUND,
   buildRound,
+  buildReverseRound,
+  buildReverseRoundFromCharacters,
   buildRoundFromCharacters,
   type Question,
 } from '../../lib/charQuest'
+import type { GameType } from '../../lib/charquest/parseResultBody'
 import { fetchNextSet, saveResult } from '../../quest/questClient'
 import { Modal } from '../../ui/Modal'
 
 const HINTS_PER_ROUND = 3
-const BEST_KEY = 'miaoyu-charquest-best'
 const ADVANCE_MS = 950
+
+/**
+ * CYJ-49: one quiz component, two directions. 'char-to-pinyin' is the hero
+ * Char Quest (unchanged); 'pinyin-to-char' is the Game Plaza Pinyin Quest —
+ * same state machine, different prompt/options and its own game_enum.
+ */
+export type QuizDirection = 'char-to-pinyin' | 'pinyin-to-char'
+
+const BEST_KEYS: Record<QuizDirection, string> = {
+  'char-to-pinyin': 'miaoyu-charquest-best',
+  'pinyin-to-char': 'miaoyu-pinyinquest-best',
+}
+
+const GAME_TYPE_BY_DIRECTION: Record<QuizDirection, GameType> = {
+  'char-to-pinyin': 'char_quest',
+  'pinyin-to-char': 'pinyin_quest',
+}
 
 type Phase = 'idle' | 'loading' | 'playing' | 'error' | 'over'
 
@@ -40,9 +59,9 @@ function burst(count: number): ConfettiBit[] {
   })
 }
 
-function readBest(): number {
+function readBest(key: string): number {
   try {
-    const v = Number(localStorage.getItem(BEST_KEY) ?? 0)
+    const v = Number(localStorage.getItem(key) ?? 0)
     return Number.isFinite(v) ? v : 0
   } catch {
     return 0
@@ -53,9 +72,19 @@ function readBest(): number {
  * Char Quest — the playable hero demo on the landing page. Guests pick the
  * correct pinyin for a character from the local deck; signed-in users play
  * the adaptive set from the char-quest next-set API (CYJ-43). Scores stay in
- * localStorage on-device.
+ * localStorage on-device. CYJ-49: the Game Plaza mounts the same component
+ * with direction="pinyin-to-char" (read the pinyin, pick the character).
  */
-export function CharQuest({ signedIn }: { signedIn: boolean }) {
+export function CharQuest({
+  signedIn,
+  direction = 'char-to-pinyin',
+  autoStart = false,
+}: {
+  signedIn: boolean
+  direction?: QuizDirection
+  /** CYJ-49: the Game Plaza entry launches the quiz directly on mount. */
+  autoStart?: boolean
+}) {
   const [phase, setPhase] = useState<Phase>('idle')
   const [round, setRound] = useState<Question[]>([])
   const [index, setIndex] = useState(0)
@@ -73,7 +102,8 @@ export function CharQuest({ signedIn }: { signedIn: boolean }) {
   const [errorMessage, setErrorMessage] = useState('')
   const [saveState, setSaveState] = useState<'idle' | 'saving' | 'saved' | 'failed'>('idle')
   const [saveError, setSaveError] = useState('')
-  const [best, setBest] = useState<number>(readBest)
+  const [best, setBest] = useState<number>(() => readBest(BEST_KEYS[direction]))
+  const gameType = GAME_TYPE_BY_DIRECTION[direction]
   // CYJ-43 AC #5: an in-flight next-set request dedupes repeat CTA clicks —
   // state alone can't, because a same-tick double click lands before the
   // re-render that hides the button.
@@ -123,7 +153,7 @@ export function CharQuest({ signedIn }: { signedIn: boolean }) {
     }
     if (!signedIn) {
       // Guests keep the local deck with zero network calls (AC #3).
-      beginRound(buildRound())
+      beginRound(direction === 'pinyin-to-char' ? buildReverseRound() : buildRound())
       return
     }
     // Signed-in: transition immediately (AC #1), then play exactly the
@@ -132,10 +162,14 @@ export function CharQuest({ signedIn }: { signedIn: boolean }) {
     // fetch; the local deck is never silently substituted (AC #4).
     inFlightRef.current = true
     setPhase('loading')
-    void fetchNextSet(QUESTIONS_PER_ROUND).then((result) => {
+    void fetchNextSet(QUESTIONS_PER_ROUND, gameType).then((result) => {
       inFlightRef.current = false
       if (result.kind === 'ok') {
-        beginRound(buildRoundFromCharacters(result.characters))
+        beginRound(
+          direction === 'pinyin-to-char'
+            ? buildReverseRoundFromCharacters(result.characters)
+            : buildRoundFromCharacters(result.characters),
+        )
       } else {
         setErrorMessage(
           result.kind === 'unauthorized'
@@ -145,18 +179,28 @@ export function CharQuest({ signedIn }: { signedIn: boolean }) {
         setPhase('error')
       }
     })
-  }, [signedIn])
+  }, [signedIn, direction, gameType])
+
+  // CYJ-49: the Game Plaza entry launches the quiz directly on mount — no
+  // second click on the idle card's Start button. The ref keeps StrictMode's
+  // double-effect from starting two rounds.
+  const autoStartedRef = useRef(false)
+  useEffect(() => {
+    if (!autoStart || autoStartedRef.current) return
+    autoStartedRef.current = true
+    start()
+  }, [autoStart, start])
 
   useEffect(() => {
     if (phase === 'over' && score > best) {
       setBest(score)
       try {
-        localStorage.setItem(BEST_KEY, String(score))
+        localStorage.setItem(BEST_KEYS[direction], String(score))
       } catch {
         // storage unavailable — best score just won't persist
       }
     }
-  }, [phase, score, best])
+  }, [phase, score, best, direction])
 
   // CYJ-46: while the card is fixed at 90% of the viewport, lock body scroll
   // so the page doesn't move under the 5vh/5vw margins.
@@ -179,7 +223,7 @@ export function CharQuest({ signedIn }: { signedIn: boolean }) {
       resultMap[outcome.character] = outcome.correct ? 'y' : 'n'
     }
     void saveResult({
-      game_type: 'char_quest',
+      game_type: gameType,
       timestamp: new Date().toISOString(),
       result: resultMap,
       score: `${correctCount}/${outcomes.length}`,
@@ -195,7 +239,7 @@ export function CharQuest({ signedIn }: { signedIn: boolean }) {
           : result.message,
       )
     })
-  }, [correctCount, outcomes])
+  }, [correctCount, outcomes, gameType])
 
   // CYJ-44 AC #4: completing a signed-in round fires exactly one result-save
   // (the ref blocks re-render/StrictMode double-fires; retry re-runs
@@ -349,7 +393,9 @@ export function CharQuest({ signedIn }: { signedIn: boolean }) {
               className="cq-mascot"
             />
             <p className="cq-idle-copy">
-              Look at the character, pick the right pinyin.{' '}
+              {direction === 'pinyin-to-char'
+                ? 'Read the pinyin, pick the right character.'
+                : 'Look at the character, pick the right pinyin.'}{' '}
               <strong>10 questions a round</strong> — 5 in a row earns confetti!
             </p>
             <p className="cq-idle-meta mono">{CHAR_CARDS.length} flashcards · the deck keeps growing</p>
@@ -381,10 +427,18 @@ export function CharQuest({ signedIn }: { signedIn: boolean }) {
         {phase === 'playing' && question && (
           <>
             <div className="cq-question">
-              <p className="cq-char" aria-label={`Character ${question.card.char}`}>
-                {question.card.char}
-              </p>
-              {question.card.word && <p className="cq-word">Example word: {question.card.word}</p>}
+              {direction === 'pinyin-to-char' ? (
+                <p className="cq-char" aria-label={`Pinyin ${question.card.pinyin}`}>
+                  {question.card.pinyin}
+                </p>
+              ) : (
+                <>
+                  <p className="cq-char" aria-label={`Character ${question.card.char}`}>
+                    {question.card.char}
+                  </p>
+                  {question.card.word && <p className="cq-word">Example word: {question.card.word}</p>}
+                </>
+              )}
             </div>
 
             <div className="cq-options">
@@ -436,7 +490,9 @@ export function CharQuest({ signedIn }: { signedIn: boolean }) {
                 <p className={picked === question.answer ? 'cq-ok' : 'cq-bad'}>
                   {picked === question.answer
                     ? `Correct! +${POINTS_CORRECT} points`
-                    : `Answer: ${question.card.char} (${question.answer})`}
+                    : direction === 'pinyin-to-char'
+                      ? `Answer: ${question.card.char} (${question.card.pinyin})`
+                      : `Answer: ${question.card.char} (${question.answer})`}
                 </p>
               )}
               {picked && picked !== question.answer && (

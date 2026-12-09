@@ -5,11 +5,12 @@
  * maps {ok:false} to 400 — malformed input is never a 500 (AC #3).
  */
 
-// Mirrors the public.game_type PG enum (migration 20261208123732_char_quest).
+// Mirrors the public.game_type PG enum (migration 20261208123732_char_quest,
+// value 'pinyin_quest' added by 20261209022538_pinyin_quest_enum, CYJ-49).
 // Same drift-discipline as RULES in src/lib/room/createRoom.ts: the DB enum
 // is authoritative and new values require a migration; this list is the
 // parser's copy so malformed game_type values are a 400, never a DB error.
-export const GAME_TYPES = ['char_quest'] as const
+export const GAME_TYPES = ['char_quest', 'pinyin_quest'] as const
 export type GameType = (typeof GAME_TYPES)[number]
 
 // Realistic quiz sets are far smaller. The cap bounds the known-character

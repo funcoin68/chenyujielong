@@ -137,24 +137,38 @@ describe('recentSessionsPath (CYJ-45 read scoping + last-5 selection)', () => {
     // The select list carries only the columns the row consumer reads — the
     // quoted "timestamp" is needed only in the order clause (PostgREST does
     // not require ordering columns in the select list).
-    expect(recentSessionsPath(USER_A)).toBe(
-      `/game_results?user_id=eq.${USER_A}&select=id,result&order="timestamp".desc&limit=5`,
+    expect(recentSessionsPath(USER_A, 'char_quest')).toBe(
+      `/game_results?user_id=eq.${USER_A}&game_enum=eq.char_quest&select=id,result&order="timestamp".desc&limit=5`,
     )
   })
 
   it('scopes the history query to the caller via user_id=eq.<caller>', () => {
-    const path = recentSessionsPath(USER_A)
+    const path = recentSessionsPath(USER_A, 'char_quest')
     expect(path).toContain(`user_id=eq.${USER_A}`)
     expect(path).not.toContain(USER_B)
   })
 
   it('two callers get two disjointly-scoped queries — no shared or unscoped read', () => {
-    const pathA = recentSessionsPath(USER_A)
-    const pathB = recentSessionsPath(USER_B)
+    const pathA = recentSessionsPath(USER_A, 'char_quest')
+    const pathB = recentSessionsPath(USER_B, 'char_quest')
     expect(pathA).not.toBe(pathB)
     expect(pathA.replace(USER_A, USER_B)).toBe(pathB)
     expect(pathB).toContain(`user_id=eq.${USER_B}`)
     expect(pathB).not.toContain(USER_A)
+  })
+
+  // CYJ-49 (AC #8): each game passes only its OWN last-5 results to the Kimi
+  // prompt — the game_enum filter is the per-game scoping boundary.
+  it('scopes the history query to the requested game via game_enum=eq.<gameType>', () => {
+    expect(recentSessionsPath(USER_A, 'char_quest')).toContain('game_enum=eq.char_quest')
+    expect(recentSessionsPath(USER_A, 'pinyin_quest')).toContain('game_enum=eq.pinyin_quest')
+  })
+
+  it('the two games get disjointly-scoped queries for the same caller', () => {
+    const charPath = recentSessionsPath(USER_A, 'char_quest')
+    const pinyinPath = recentSessionsPath(USER_A, 'pinyin_quest')
+    expect(charPath).not.toBe(pinyinPath)
+    expect(charPath.replace('char_quest', 'pinyin_quest')).toBe(pinyinPath)
   })
 })
 

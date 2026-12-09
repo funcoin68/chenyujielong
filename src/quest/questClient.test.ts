@@ -53,8 +53,19 @@ describe('fetchNextSet (CYJ-43)', () => {
     const res = await fetchNextSet(10)
     expect(res).toEqual({ kind: 'ok', characters: ROWS })
     const [url, init] = spy.mock.calls[0] as unknown as [string, RequestInit]
-    expect(url).toBe('https://fn.example/char-quest/next-set?size=10')
+    // CYJ-49: the game param defaults to char_quest (the server's own default
+    // for old clients), so the hero quiz sends its own enum explicitly.
+    expect(url).toBe('https://fn.example/char-quest/next-set?size=10&game=char_quest')
     expect(init.credentials).toBe('include')
+  })
+
+  // CYJ-49 (AC #8): the pinyin → character quiz scopes its next-set history
+  // to its own enum value.
+  it('passes an explicit game param through to the next-set URL', async () => {
+    const spy = mockFetch(okResponse)
+    await fetchNextSet(10, 'pinyin_quest')
+    const [url] = spy.mock.calls[0] as unknown as [string]
+    expect(url).toBe('https://fn.example/char-quest/next-set?size=10&game=pinyin_quest')
   })
 
   it('sends the stored session token as x-cyj-session', async () => {
@@ -153,6 +164,16 @@ describe('saveResult (CYJ-44)', () => {
     expect(init.credentials).toBe('include')
     expect(new Headers(init.headers).get('Content-Type')).toBe('application/json')
     expect(JSON.parse(init.body as string)).toEqual(PAYLOAD)
+  })
+
+  // CYJ-49: the widened game_type carries the new enum through verbatim.
+  it('POSTs a pinyin_quest payload verbatim', async () => {
+    const spy = mockFetch(okResponse)
+    const payload: SaveResultPayload = { ...PAYLOAD, game_type: 'pinyin_quest' }
+    const res = await saveResult(payload)
+    expect(res).toEqual({ kind: 'ok' })
+    const [, init] = spy.mock.calls[0] as unknown as [string, RequestInit]
+    expect(JSON.parse(init.body as string)).toEqual(payload)
   })
 
   it('sends the stored session token as x-cyj-session', async () => {
