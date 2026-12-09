@@ -220,6 +220,10 @@ async function callKimi(prompt: string): Promise<string | null> {
         model: CONFIG.kimiModel,
         max_tokens: 1024,
         temperature: 0,
+        // CYJ-58: pin Kimi (anthropic-compatible) to its non-thinking setting —
+        // a no-op on non-thinking models. Thinking mode needlessly slows
+        // next-set selection.
+        thinking: { type: 'disabled' },
         messages: [{ role: 'user', content: prompt }],
       }),
       signal: AbortSignal.timeout(10_000),
