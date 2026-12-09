@@ -10,6 +10,7 @@ import {
   pickHintTiles,
   pickTarget,
   resolveTap,
+  unmatchedTiles,
   type PopTile,
 } from './pinyinPop'
 import { CHAR_CARDS } from './charQuest'
@@ -111,6 +112,23 @@ describe('pickTarget (CYJ-60)', () => {
   })
 })
 
+describe('unmatchedTiles (CYJ-69)', () => {
+  it('excludes green matched tiles while keeping every unmatched one (AC #1)', () => {
+    const tiles = [
+      { ...tile('木', 'mù'), matched: true },
+      tile('一', 'yī'),
+      { ...tile('目', 'mù'), matched: true },
+      tile('好', 'hǎo', 'hào'),
+    ]
+    expect(unmatchedTiles(tiles).map((t) => t.char)).toEqual(['一', '好'])
+  })
+
+  it('leaves tiles without the flag untouched (matched is opt-in)', () => {
+    const tiles = [tile('木', 'mù'), tile('一', 'yī')]
+    expect(unmatchedTiles(tiles)).toHaveLength(2)
+  })
+})
+
 describe('pickHintTiles (CYJ-65)', () => {
   const tiles = [tile('木', 'mù'), tile('目', 'mù'), tile('好', 'hǎo', 'hào'), tile('一', 'yī')]
 
@@ -147,6 +165,23 @@ describe('pickHintTiles (CYJ-65)', () => {
 
   it('deterministically picks the first matching tiles in grid order', () => {
     expect(pickHintTiles(tiles, 'mù').map((t) => t.char)).toEqual(['木', '目'])
+  })
+
+  it('never returns a green matched tile (CYJ-69, AC #4)', () => {
+    const grid = [
+      { ...tile('木', 'mù'), matched: true },
+      tile('目', 'mù'),
+      tile('好', 'hǎo', 'hào'),
+      tile('一', 'yī'),
+    ]
+    const hinted = pickHintTiles(grid, 'mù')
+    expect(hinted.map((t) => t.char)).toEqual(['目'])
+    for (const t of hinted) expect(t.matched).not.toBe(true)
+  })
+
+  it('yields [] on a fully matched grid (CYJ-69 degenerate case)', () => {
+    const grid = [tile('木', 'mù'), tile('目', 'mù')].map((t) => ({ ...t, matched: true }))
+    expect(pickHintTiles(grid, 'mù')).toEqual([])
   })
 })
 

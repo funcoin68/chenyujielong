@@ -82,6 +82,13 @@ describe('design tokens (spec §2.2–2.4)', () => {
     expect(ratio, `ink-secondary vs bg-canvas is ${ratio.toFixed(2)}:1`).toBeGreaterThanOrEqual(4.5)
   })
 
+  // CYJ-69: Pinyin Pop's matched tile is --jade-green with ink-primary text.
+  // Locked so the green state can never ship an unreadable pairing.
+  it('keeps the Pinyin Pop matched tile (jade-green, ink-primary text) at WCAG AA (>= 4.5:1) (CYJ-69)', () => {
+    const ratio = contrastRatio(tokenHex('--ink-primary'), tokenHex('--jade-green'))
+    expect(ratio, `ink-primary vs jade-green is ${ratio.toFixed(2)}:1`).toBeGreaterThanOrEqual(4.5)
+  })
+
   // The spec (§2.2) requires all six player identity colors at >= 3:1 vs bg-canvas.
   // Its sample hexes for P2/P3/P4/P6 fail that requirement, so the shipped tokens
   // are darkened variants of the same hues (documented deviation in the CYJ-6 PR).

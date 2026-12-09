@@ -12,6 +12,7 @@ import {
   pickHintTiles,
   pickTarget,
   resolveTap,
+  unmatchedTiles,
   type BuildGridResult,
   type PopTile,
 } from '../lib/pinyinPop'
@@ -45,6 +46,12 @@ type OverKind = 'win' | 'hearts'
  * counter, and disables permanently after the 3rd use. The highlight clears
  * on any tile tap or board change and resets with every new run. Fully
  * client-side — guests get hints too, zero network impact.
+ *
+ * CYJ-69: a correct match no longer removes the tile — it turns green
+ * (`matched: true`) and stays on the board, inert (disabled + early return).
+ * All "remaining tiles" decisions (win check, target re-pick, hint
+ * selection, speaker lookup) route through lib's unmatchedTiles, so a green
+ * tile is invisible to game logic but stays in the DOM behind the overlay.
  */
 export default function PinyinPop({
   embedded = false,
@@ -160,24 +167,31 @@ export default function PinyinPop({
 
   const tap = (tile: PopTile) => {
     if (phase !== 'playing') return
+    // CYJ-69: a green matched tile is inert — no match attempt, score change,
+    // or state mutation (the render also disables it; this is belt-and-braces).
+    if (tile.matched) return
     // CYJ-65: any player act or board change retires the hint highlight.
     setHinted([])
     const resolution = resolveTap(tile, target, hearts)
     if (resolution.popped) {
       poppedRef.current.add(tile.char)
-      const remaining = tiles.filter((t) => t.char !== tile.char)
-      setTiles(remaining)
+      // CYJ-69: the tile stays on the board, green and inert, instead of
+      // being filtered out. Win/prompt logic below runs on the unmatched
+      // subset only.
+      const updated = tiles.map((t) => (t.char === tile.char ? { ...t, matched: true } : t))
+      setTiles(updated)
       setScore(score + resolution.points)
-      if (remaining.length === 0) {
+      const live = unmatchedTiles(updated)
+      if (live.length === 0) {
         setOverKind('win')
         setPhase('over')
         return
       }
-      // AC #5: only when every tile carrying the target is gone does the
-      // prompt move — and its replacement always comes from the grid that's
-      // left (pickTarget), so the game can never stall.
-      if (!remaining.some((t) => isMatch(t, target))) {
-        setTarget(pickTarget(remaining))
+      // AC #5: only when every UNMATCHED tile carrying the target is gone
+      // does the prompt move — and its replacement always comes from the
+      // live grid (pickTarget), so the game can never stall.
+      if (!live.some((t) => isMatch(t, target))) {
+        setTarget(pickTarget(live))
       }
       return
     }
@@ -196,7 +210,8 @@ export default function PinyinPop({
   const useHint = () => {
     if (phase !== 'playing' || hintsLeft <= 0 || hinted.length > 0) return
     setHintsLeft((h) => h - 1)
-    setHinted(pickHintTiles(tiles, target).map((t) => t.char))
+    // CYJ-69: only live tiles are eligible — a green tile can never highlight.
+    setHinted(pickHintTiles(unmatchedTiles(tiles), target).map((t) => t.char))
   }
 
   // CYJ-45: the persisted shape is a jsonb object mapping each grid character
@@ -321,13 +336,18 @@ export default function PinyinPop({
                   helper's cancel-before-speak makes a re-click replay.
                   CYJ-68: speak the matching CHARACTER (same input Pinyin
                   Quest uses) — zh voices read characters reliably, the
-                  tone-marked pinyin string only inconsistently. An empty
-                  grid (post-win) falls back to the pinyin string. */}
+                  tone-marked pinyin string only inconsistently. CYJ-69: the
+                  lookup skips green tiles; a fully matched grid (post-win)
+                  falls back to the pinyin string. */}
               <button
                 type="button"
                 className="pp-speak"
                 aria-label="Hear it pronounced"
-                onClick={() => speakChinese(tiles.find((t) => isMatch(t, target))?.char ?? target)}
+                onClick={() =>
+                  speakChinese(
+                    unmatchedTiles(tiles).find((t) => isMatch(t, target))?.char ?? target,
+                  )
+                }
               >
                 <svg
                   fill="none"
@@ -351,11 +371,12 @@ export default function PinyinPop({
                 key={tile.char}
                 type="button"
                 onClick={() => tap(tile)}
-                disabled={phase !== 'playing'}
+                disabled={phase !== 'playing' || tile.matched === true}
                 className={[
                   'pp-tile',
                   shaken === tile.char ? 'pp-tile--shake' : '',
                   hinted.includes(tile.char) ? 'pp-tile--hint' : '',
+                  tile.matched === true ? 'pp-tile--matched' : '',
                 ]
                   .filter(Boolean)
                   .join(' ')}

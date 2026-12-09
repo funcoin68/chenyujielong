@@ -2861,7 +2861,9 @@ describe('Pinyin Pop landing modal (CYJ-61)', () => {
       match.click()
       for (let i = 0; i < 10; i++) await Promise.resolve()
     })
-    expect(container.querySelectorAll('.pp-tile')).toHaveLength(15)
+    // CYJ-69: the matched tile stays on the board, green — 16 tiles, 1 green.
+    expect(container.querySelectorAll('.pp-tile')).toHaveLength(16)
+    expect(container.querySelectorAll('.pp-tile--matched')).toHaveLength(1)
 
     await act(async () => {
       findButton(container, 'End Game')!.click()
