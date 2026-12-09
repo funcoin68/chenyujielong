@@ -34,4 +34,15 @@ describe('Modal (spec §5: Esc + backdrop close, labelled dialog)', () => {
     )
     expect(html).toMatch(/<button[^>]*aria-label="Close"/)
   })
+
+  it('omits the close control when dismissable={false}', () => {
+    const html = renderToString(
+      <Modal open={true} onClose={() => {}} title="Pinyin Pop" dismissable={false}>
+        <p>body</p>
+      </Modal>,
+    )
+    expect(html).not.toContain('modal-close')
+    expect(html).toContain('role="dialog"')
+    expect(html).toContain('body')
+  })
 })
