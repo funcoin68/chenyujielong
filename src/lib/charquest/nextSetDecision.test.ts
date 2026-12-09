@@ -86,6 +86,96 @@ describe('CYJ-64 first-pinyin-only responses', () => {
   })
 })
 
+describe('CYJ-67 multi-run adaptivity (AC #1 freeze regression)', () => {
+  // 8-char pool, all complexity 1 → deterministicSet orders purely by code
+  // point. size 4: once history excludes the whole pool, the fallback reset
+  // fires — and must rotate the window so two consecutive runs with differing
+  // results never return the identical list (the pre-CYJ-67 reset returned the
+  // same complexity-ascending prefix on every call: "identical questions on
+  // every run"). LLM output is null throughout: the guarantee must hold even
+  // when the LLM route fails (AC #4 fallback path).
+  const FREEZE_CHARS = ['一', '二', '三', '四', '五', '六', '七', '八']
+  const freezePool: CharacterPoolRow[] = FREEZE_CHARS.map((c, i) => ({
+    character: c,
+    pinyin: [`p${i}`],
+    complexity: 1,
+  }))
+  const SIZE = 4
+
+  const outcomes = (chars: string[], wrongAt: number[] = []) =>
+    chars.map((character, i) => ({ character, correct: !wrongAt.includes(i) }))
+
+  const runTwoConsecutive = (game?: 'char_quest' | 'pinyin_quest' | 'pinyin_pop') => {
+    // Run 1: one completed run whose outcomes cover the whole pool → the
+    // exclusion-set path is empty and the reset path fires.
+    const history1: SessionHistoryEntry[] = [
+      { sessionId: 's-a', results: outcomes(FREEZE_CHARS, [0]) },
+    ]
+    const run1 = nextSetDecision({
+      history: history1,
+      pool: freezePool,
+      size: SIZE,
+      llmOutput: null,
+      ...(game ? { game } : {}),
+    })
+    expect(run1.status).toBe(200)
+    expect(run1.body.fallback).toBe(true)
+    expect(run1.body.characters.length).toBeGreaterThan(0)
+    const run1Chars = run1.body.characters.map((r) => r.character)
+    // The player completes run 1 with DIFFERING results; it is recorded and
+    // the next decision consumes it (recordResultDecision → game_results →
+    // recentSessionsPath → history).
+    const history2: SessionHistoryEntry[] = [
+      history1[0],
+      { sessionId: 's-b', results: outcomes(run1Chars, [1]) },
+    ]
+    const run2 = nextSetDecision({
+      history: history2,
+      pool: freezePool,
+      size: SIZE,
+      llmOutput: null,
+      ...(game ? { game } : {}),
+    })
+    expect(run2.status).toBe(200)
+    expect(run2.body.fallback).toBe(true)
+    expect(run2.body.characters.length).toBeGreaterThan(0)
+    return { run1Chars, run2Chars: run2.body.characters.map((r) => r.character) }
+  }
+
+  it('char_quest: two consecutive runs with differing results never return the identical set, even when the LLM route fails (AC #1)', () => {
+    const { run1Chars, run2Chars } = runTwoConsecutive()
+    expect(run2Chars).not.toEqual(run1Chars)
+  })
+
+  it('pinyin_quest: two consecutive runs with differing results never return the identical set (AC #1/#2)', () => {
+    const { run1Chars, run2Chars } = runTwoConsecutive('pinyin_quest')
+    expect(run2Chars).not.toEqual(run1Chars)
+  })
+
+  it('pinyin_pop: two consecutive runs never return the identical set and the grid stays ≥ size (AC #1/#2)', () => {
+    const { run1Chars, run2Chars } = runTwoConsecutive('pinyin_pop')
+    expect(run2Chars).not.toEqual(run1Chars)
+    expect(run2Chars.length).toBeGreaterThanOrEqual(SIZE)
+  })
+
+  it('degenerate pool (pool.length ≤ size) yields the single possible set — rotation offset is 0', () => {
+    // Only one set of 4 exists in a 4-char pool, so consecutive runs MUST
+    // repeat it; the rotation documents that limit instead of hiding it.
+    const tinyPool = freezePool.slice(0, SIZE)
+    const history1: SessionHistoryEntry[] = [
+      { sessionId: 's-a', results: outcomes(FREEZE_CHARS.slice(0, SIZE), [0]) },
+    ]
+    const run1 = nextSetDecision({ history: history1, pool: tinyPool, size: SIZE, llmOutput: null })
+    const run1Chars = run1.body.characters.map((r) => r.character)
+    const history2: SessionHistoryEntry[] = [
+      history1[0],
+      { sessionId: 's-b', results: outcomes(run1Chars, [1]) },
+    ]
+    const run2 = nextSetDecision({ history: history2, pool: tinyPool, size: SIZE, llmOutput: null })
+    expect(run2.body.characters.map((r) => r.character)).toEqual(run1Chars)
+  })
+})
+
 describe('CYJ-66 pinyin_pop adaptivity', () => {
   // 32-char pool: the first 16 form a completable perfect run (every outcome
   // correct); the last 16 are the fresh material the next set should draw
