@@ -1,0 +1,166 @@
+/* Pinyin Pop 拼音消消乐 (CYJ-60) — standalone game screen. Composes the
+   global primitives from index.css (.btn/.chip) with the design tokens;
+   animations inherit the global prefers-reduced-motion override. */
+
+.pp {
+  max-width: 560px;
+  margin: 0 auto;
+  padding: var(--space-3);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.pp-topbar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.pp-title {
+  margin: 0;
+  font-size: 1.35rem;
+}
+
+.pp-title span {
+  font-family: var(--font-idiom);
+}
+
+.pp-chips {
+  display: flex;
+  gap: var(--space-2);
+}
+
+.pp-chip-label {
+  font-weight: 700;
+  color: var(--ink-secondary);
+  margin-right: var(--space-1);
+}
+
+.pp-chip-value {
+  font-weight: 800;
+}
+
+.pp-hearts {
+  display: inline-flex;
+  gap: 2px;
+}
+
+.pp-heart {
+  color: var(--brand-red);
+}
+
+.pp-heart--lost {
+  color: var(--chain-link);
+}
+
+.pp-status {
+  text-align: center;
+  color: var(--ink-secondary);
+}
+
+.pp-panel {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.pp-error {
+  color: var(--error-coral);
+  font-weight: 700;
+  margin: 0;
+}
+
+.pp-target {
+  margin: 0;
+  text-align: center;
+  font-size: 1.15rem;
+}
+
+.pp-target-pinyin {
+  font-family: var(--font-numerals);
+  font-size: 1.6rem;
+  color: var(--brand-red);
+}
+
+.pp-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: var(--space-2);
+}
+
+.pp-tile {
+  aspect-ratio: 1;
+  font-family: var(--font-idiom);
+  font-size: 2rem;
+  background: var(--bg-surface);
+  color: var(--ink-primary);
+  border: 2px solid var(--tile-outline);
+  border-radius: var(--radius-card);
+  cursor: pointer;
+  transition: transform 150ms var(--spring), border-color 150ms ease-out;
+}
+
+.pp-tile:hover:not(:disabled) {
+  transform: translateY(-2px);
+  border-color: var(--brand-red);
+}
+
+.pp-tile:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
+.pp-tile:disabled {
+  cursor: default;
+}
+
+.pp-tile--shake {
+  animation: pp-shake 0.4s ease-out;
+}
+
+.pp-over {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-2);
+  text-align: center;
+}
+
+.pp-over-kicker {
+  margin: 0;
+  font-weight: 800;
+  color: var(--ink-secondary);
+}
+
+.pp-over-score {
+  margin: 0;
+  font-size: 3rem;
+  font-weight: 800;
+  color: var(--brand-red);
+}
+
+.pp-over-line {
+  margin: 0;
+}
+
+.pp-save-error {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.pp-over-actions {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+}
+
+@keyframes pp-shake {
+  0%, 100% { transform: translateX(0); }
+  20% { transform: translateX(-8px); }
+  40% { transform: translateX(7px); }
+  60% { transform: translateX(-5px); }
+  80% { transform: translateX(4px); }
+}
