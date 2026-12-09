@@ -1036,6 +1036,13 @@
   padding: 0.65rem;
 }
 
+/* CYJ-49: the Pinyin Quest mounts between the plaza grid and the notify
+   form; the wrapper only needs the grid's spacing — the card inside reuses
+   the CYJ-46 expanded-card rules unchanged. */
+.miaoyu .lz-plaza-quest {
+  margin-top: 2.5rem;
+}
+
 .miaoyu .lz-notify {
   margin-top: 2.5rem;
   padding: 1.5rem;

@@ -1705,3 +1705,323 @@ describe('Char Quest wrong-answer review (CYJ-48)', () => {
     }
   })
 })
+
+// ---- CYJ-49: Pinyin Quest — the pinyin → character game in the Game Plaza ----
+
+describe('Pinyin Quest (CYJ-49)', () => {
+  const CYJ49_USER = {
+    id: 'u1',
+    email: 'janedoe@example.com',
+    display_name: 'Jane Doe',
+    avatar_url: null,
+  }
+  // Characters deliberately NOT in CHAR_CARDS (same discipline as CYJ-43).
+  const API_ROWS = [
+    { character: '甲', pinyin: ['jiǎ'], complexity: 1 },
+    { character: '乙', pinyin: ['yǐ'], complexity: 1 },
+    { character: '丙', pinyin: ['bǐng'], complexity: 2 },
+    { character: '丁', pinyin: ['dīng'], complexity: 2 },
+  ]
+  const pinyinOf = new Map(CHAR_CARDS.map((c) => [c.char, c.pinyin]))
+
+  function findButton(root: ParentNode, label: string) {
+    return Array.from(root.querySelectorAll('button')).find(
+      (b) => b.textContent?.trim() === label,
+    )
+  }
+
+  const plaza = (container: HTMLElement) => container.querySelector('#games')!
+
+  const plazaQuestCard = (container: HTMLElement) => plaza(container).querySelector('.cq-card')
+
+  const nextSetCallsOf = (spy: ReturnType<typeof vi.fn>) =>
+    spy.mock.calls.filter(([url]) => String(url).includes('/char-quest/next-set'))
+
+  const resultCallsOf = (spy: ReturnType<typeof vi.fn>) =>
+    spy.mock.calls.filter(([url]) => String(url).includes('/char-quest/result'))
+
+  function signedInFetchStub() {
+    return vi.fn((input: RequestInfo | URL) => {
+      const url = String(input)
+      if (url.endsWith('/auth/me')) {
+        return Promise.resolve(
+          new Response(JSON.stringify({ user: CYJ49_USER }), { status: 200 }),
+        )
+      }
+      if (url.includes('/char-quest/next-set')) {
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({ characters: API_ROWS, based_on_sessions: [], fallback: false }),
+            { status: 200 },
+          ),
+        )
+      }
+      if (url.includes('/char-quest/result')) {
+        return Promise.resolve(new Response('{"sessionId":"s1"}', { status: 201 }))
+      }
+      return Promise.resolve(new Response('{"error":"unauthorized"}', { status: 401 }))
+    })
+  }
+
+  // Clicks the plaza entry's Play control and waits for the quiz to mount.
+  async function clickPlazaPlay(container: HTMLElement) {
+    const play = findButton(plaza(container), 'Play')
+    expect(play).toBeDefined()
+    await act(async () => {
+      play!.click()
+      for (let i = 0; i < 10; i++) await Promise.resolve()
+    })
+  }
+
+  // The correct option for the currently shown guest-deck question: the only
+  // option character whose reading matches the pinyin prompt.
+  function guestCorrectOption(container: HTMLElement) {
+    const prompt = plazaQuestCard(container)!.querySelector('.cq-char')!.textContent!
+    return Array.from(
+      plazaQuestCard(container)!.querySelectorAll<HTMLButtonElement>('.cq-option'),
+    ).find((b) => pinyinOf.get(b.textContent ?? '') === prompt)!
+  }
+
+  function guestWrongOption(container: HTMLElement) {
+    const prompt = plazaQuestCard(container)!.querySelector('.cq-char')!.textContent!
+    return Array.from(
+      plazaQuestCard(container)!.querySelectorAll<HTMLButtonElement>('.cq-option'),
+    ).find((b) => pinyinOf.get(b.textContent ?? '') !== prompt)!
+  }
+
+  // Rollout: the new entry is behind the flag-cyj-49 preview convention.
+  it('renders no Pinyin Quest entry without the flag', async () => {
+    const container = await renderLanding('/')
+    await flushMicrotasks()
+
+    expect(plaza(container).textContent).not.toContain('Pinyin Quest')
+    expect(plazaQuestCard(container)).toBeNull()
+  })
+
+  it('with flag-cyj-49 the plaza renders a separately labeled, playable Pinyin Quest entry', async () => {
+    const container = await renderLanding('/?flags=flag-cyj-49')
+    await flushMicrotasks()
+
+    const entry = Array.from(plaza(container).querySelectorAll('.lz-game-card')).find((c) =>
+      c.textContent?.includes('Pinyin Quest'),
+    )
+    expect(entry).toBeDefined()
+    expect(entry!.textContent).toContain('拼音识字')
+    expect(findButton(entry!, 'Play')).toBeDefined()
+    // The pre-existing entries are untouched: Char Quest stays "Coming soon"
+    // and Idiom Chain stays last.
+    const names = Array.from(plaza(container).querySelectorAll('.lz-game-name')).map(
+      (n) => n.textContent,
+    )
+    expect(names[names.length - 1]).toContain('Idiom Chain')
+    const charQuestCard = Array.from(plaza(container).querySelectorAll('.lz-game-card')).find(
+      (c) => c.querySelector('.lz-game-name')?.textContent?.includes('Char Quest'),
+    )
+    expect(charQuestCard!.textContent).toContain('Coming soon')
+  })
+
+  // Session gating: Play stays disabled until the session check resolves, so
+  // a signed-in user is never mis-routed to the guest deck.
+  it('Play is disabled while the session check is in flight', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((input: RequestInfo | URL) => {
+        if (String(input).endsWith('/auth/me')) return new Promise<Response>(() => {})
+        return Promise.resolve(
+          new Response(JSON.stringify({ error: 'unauthorized' }), { status: 401 }),
+        )
+      }),
+    )
+    const container = await renderLanding('/?flags=flag-cyj-49')
+    await flushMicrotasks()
+
+    const play = findButton(plaza(container), 'Play')
+    expect(play).toBeDefined()
+    expect(play!.disabled).toBe(true)
+  })
+
+  // AC #1/#2: the entry launches the reverse quiz in the enlarged play area —
+  // pinyin prompt, character options, exactly one correct answer.
+  it('guest Play launches the reverse quiz: enlarged card, pinyin prompt, character options, one correct answer', async () => {
+    const container = await renderLanding('/?flags=flag-cyj-49')
+    await flushMicrotasks()
+    await clickPlazaPlay(container)
+
+    const card = plazaQuestCard(container)!
+    expect(card.classList.contains('cq-card--expanded')).toBe(true)
+    const prompt = card.querySelector('.cq-char')!.textContent!
+    // The prompt is a pinyin reading, not a character.
+    expect([...pinyinOf.values()]).toContain(prompt)
+    const options = Array.from(card.querySelectorAll('.cq-option')).map((b) => b.textContent!)
+    expect(options).toHaveLength(4)
+    for (const opt of options) expect(pinyinOf.has(opt)).toBe(true)
+    expect(options.filter((o) => pinyinOf.get(o) === prompt)).toHaveLength(1)
+    // The hero quiz stays idle and untouched.
+    expect(container.querySelector('#play .cq-card--expanded')).toBeNull()
+    expect(container.querySelector('#play .cq-idle')).not.toBeNull()
+  })
+
+  // AC #2/#3: correct picks auto-advance; a wrong pick holds with the same
+  // feedback UI and moves on only via Next.
+  it('correct pick auto-advances; wrong pick holds with Answer feedback and advances only on Next', async () => {
+    const container = await renderLanding('/?flags=flag-cyj-49')
+    await flushMicrotasks()
+    await clickPlazaPlay(container)
+    const card = plazaQuestCard(container)!
+
+    vi.useFakeTimers()
+    try {
+      // Q1 correct: auto-advance, no Next control.
+      await act(async () => {
+        guestCorrectOption(container).click()
+      })
+      expect(findButton(card, 'Next')).toBeUndefined()
+      await act(async () => {
+        vi.advanceTimersByTime(1000)
+      })
+      expect(card.querySelector('.cq-chip-sun .mono')?.textContent).toBe('2/10')
+
+      // Q2 wrong: holds past the advance window with the shared feedback UI.
+      const firstPrompt = card.querySelector('.cq-char')!.textContent!
+      await act(async () => {
+        guestWrongOption(container).click()
+        vi.advanceTimersByTime(2000)
+      })
+      expect(card.querySelector('.cq-char')?.textContent).toBe(firstPrompt)
+      expect(card.querySelector('.cq-chip-sun .mono')?.textContent).toBe('2/10')
+      const correctChar = Array.from(
+        card.querySelectorAll<HTMLButtonElement>('.cq-option'),
+      ).find((b) => pinyinOf.get(b.textContent ?? '') === firstPrompt)!.textContent
+      expect(card.querySelector('.cq-bad')?.textContent).toBe(
+        `Answer: ${correctChar} (${firstPrompt})`,
+      )
+
+      await act(async () => {
+        findButton(card, 'Next')!.click()
+      })
+      expect(card.querySelector('.cq-chip-sun .mono')?.textContent).toBe('3/10')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  // AC #4/#5/#6: a completed guest round shows the result in the enlarged
+  // card, saves nothing, tracks its own best score, and Take a break
+  // restores the original non-enlarged Landing layout.
+  it('guest completion: result in the enlarged card, no save call, own best key; Take a break restores the layout', async () => {
+    const fetchSpy = defaultFetchStub()
+    vi.stubGlobal('fetch', fetchSpy)
+    const container = await renderLanding('/?flags=flag-cyj-49')
+    await flushMicrotasks()
+    await clickPlazaPlay(container)
+
+    vi.useFakeTimers()
+    try {
+      for (let i = 0; i < QUESTIONS_PER_ROUND; i++) {
+        await act(async () => {
+          guestCorrectOption(container).click()
+          vi.advanceTimersByTime(1000)
+        })
+      }
+    } finally {
+      vi.useRealTimers()
+    }
+    await flushMicrotasks()
+
+    const card = plazaQuestCard(container)!
+    expect(card.classList.contains('cq-card--expanded')).toBe(true)
+    expect(card.querySelector('.cq-result')?.textContent).toContain('Round complete!')
+    expect(resultCallsOf(fetchSpy)).toHaveLength(0)
+    // Per-direction best score: the reverse game never touches the hero key.
+    expect(localStorage.getItem('miaoyu-pinyinquest-best')).toBe(String(10 * POINTS_CORRECT))
+    expect(localStorage.getItem('miaoyu-charquest-best')).toBeNull()
+
+    await act(async () => {
+      findButton(card, 'Take a break')!.click()
+      for (let i = 0; i < 10; i++) await Promise.resolve()
+    })
+
+    expect(container.querySelector('.cq-card--expanded')).toBeNull()
+    expect(plazaQuestCard(container)!.querySelector('.cq-idle')).not.toBeNull()
+  })
+
+  // AC #6/#7/#8: the signed-in round is fetched scoped to pinyin_quest and
+  // completion saves under the new enum value.
+  it('signed-in round fetches next-set with game=pinyin_quest and saves game_type pinyin_quest', async () => {
+    const fetchSpy = signedInFetchStub()
+    vi.stubGlobal('fetch', fetchSpy)
+    const container = await renderLanding('/?flags=flag-cyj-49')
+    await flushMicrotasks()
+    await clickPlazaPlay(container)
+
+    const [requestUrl] = nextSetCallsOf(fetchSpy)[0] as unknown as [string]
+    expect(requestUrl).toBe('https://fn.example/char-quest/next-set?size=10&game=pinyin_quest')
+
+    const card = plazaQuestCard(container)!
+    vi.useFakeTimers()
+    try {
+      for (const row of API_ROWS) {
+        expect(card.querySelector('.cq-char')?.textContent).toBe(row.pinyin[0])
+        const options = Array.from(card.querySelectorAll('.cq-option')).map((b) => b.textContent)
+        expect(options).toContain(row.character)
+        await act(async () => {
+          Array.from(card.querySelectorAll<HTMLButtonElement>('.cq-option'))
+            .find((b) => b.textContent === row.character)!
+            .click()
+          vi.advanceTimersByTime(1000)
+        })
+      }
+    } finally {
+      vi.useRealTimers()
+    }
+    await flushMicrotasks()
+
+    expect(card.querySelector('.cq-result')?.textContent).toContain('Round complete!')
+    const saveCalls = resultCallsOf(fetchSpy)
+    expect(saveCalls).toHaveLength(1)
+    const [, init] = saveCalls[0] as unknown as [string, RequestInit]
+    const body = JSON.parse(init.body as string)
+    expect(body.game_type).toBe('pinyin_quest')
+    expect(body.score).toBe('4/4')
+    expect(body.result).toEqual({ 甲: 'y', 乙: 'y', 丙: 'y', 丁: 'y' })
+    expect(parseResultBody(body).ok).toBe(true)
+  })
+
+  // AC #5: confirmed end-early fires no result-save call and exits the
+  // enlarged layout back to the Landing page.
+  it('confirmed end-early fires no save call and exits to the non-enlarged layout', async () => {
+    const fetchSpy = signedInFetchStub()
+    vi.stubGlobal('fetch', fetchSpy)
+    const container = await renderLanding('/?flags=flag-cyj-49')
+    await flushMicrotasks()
+    await clickPlazaPlay(container)
+    const card = plazaQuestCard(container)!
+
+    vi.useFakeTimers()
+    try {
+      await act(async () => {
+        Array.from(card.querySelectorAll<HTMLButtonElement>('.cq-option'))
+          .find((b) => b.textContent === API_ROWS[0].character)!
+          .click()
+        vi.advanceTimersByTime(1000)
+      })
+      await act(async () => {
+        findButton(card, 'End Game')!.click()
+      })
+      expect(container.querySelector('[role="dialog"]')).not.toBeNull()
+      await act(async () => {
+        findButton(container, 'End game')!.click()
+        vi.advanceTimersByTime(2000)
+        for (let i = 0; i < 10; i++) await Promise.resolve()
+      })
+    } finally {
+      vi.useRealTimers()
+    }
+    await flushMicrotasks()
+
+    expect(resultCallsOf(fetchSpy)).toHaveLength(0)
+    expect(container.querySelector('.cq-card--expanded')).toBeNull()
+    expect(container.querySelector('.cq-result')).toBeNull()
+    expect(plazaQuestCard(container)!.querySelector('.cq-idle')).not.toBeNull()
+  })
+})

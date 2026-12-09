@@ -5,6 +5,7 @@ import { navigateTo, startGoogleSignIn } from '../../auth/authStart'
 import { saveOauthState } from '../../auth/oauthState'
 import { fetchCurrentUser, type AuthUser } from '../../auth/sessionClient'
 import { capitalizeName } from '../../lib/capitalizeName'
+import { hasFlag } from '../../flags'
 import { GoogleMark } from './GoogleMark'
 import { Hero } from './Hero'
 import { Marquee } from './Marquee'
@@ -194,7 +195,13 @@ export default function Landing() {
             the hero CTA fetches the next-set API or plays the local deck. */}
         <Hero signedIn={sessionStatus === 'signed-in'} />
         <Marquee />
-        <GamePlaza />
+        {/* CYJ-49: the plaza's Pinyin Quest reuses Landing's resolved session
+            state; the entry itself is gated behind flag-cyj-49 (rollout). */}
+        <GamePlaza
+          signedIn={sessionStatus === 'signed-in'}
+          sessionReady={sessionStatus !== 'loading'}
+          showPinyinQuest={hasFlag('flag-cyj-49', searchParams)}
+        />
         <HowItWorks />
         <ForParents />
       </main>
