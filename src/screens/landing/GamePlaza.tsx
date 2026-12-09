@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react'
-import { CharQuest } from './CharQuest'
+import { CharQuest, type QuizDirection } from './CharQuest'
 
 interface Game {
   id: string
@@ -33,7 +33,7 @@ const GAMES: Game[] = [
     desc: 'Pick the right character from pinyin, guess from pictures, and follow the level map from 100 characters all the way to 1,000. Try it right on this page!',
     skill: 'Characters · Pinyin',
     age: 'Ages 5–8',
-    status: 'soon',
+    status: 'live',
     accent: 'sun',
     icon: (
       <svg {...ICON_PROPS}>
@@ -158,10 +158,11 @@ export function GamePlaza({
   const [game, setGame] = useState('every new game')
   const [done, setDone] = useState(false)
   const [error, setError] = useState('')
-  // CYJ-49: the Pinyin Quest card mounts (and auto-starts) inside this
-  // section on Play; "Take a break" / a confirmed end collapse it back to
-  // its idle inline state.
-  const [pinyinQuestActive, setPinyinQuestActive] = useState(false)
+  // CYJ-51: either playable quiz card (CYJ-49 Pinyin Quest, CYJ-51 Char
+  // Quest) mounts and auto-starts inside this section on Play; "Take a
+  // break" / a confirmed end collapse it back to its idle inline state. A
+  // single state guarantees only one plaza quiz is mounted at a time.
+  const [activeQuest, setActiveQuest] = useState<QuizDirection | null>(null)
 
   const notify = (name: string) => {
     setGame(name)
@@ -225,10 +226,12 @@ export function GamePlaza({
               <span className="lz-tag">{g.skill}</span>
               <span className="lz-tag">{g.age}</span>
             </div>
-            {g.id === 'pinyin-quest' ? (
+            {g.id === 'chars' || g.id === 'pinyin-quest' ? (
               <button
                 type="button"
-                onClick={() => setPinyinQuestActive(true)}
+                onClick={() =>
+                  setActiveQuest(g.id === 'chars' ? 'char-to-pinyin' : 'pinyin-to-char')
+                }
                 disabled={!sessionReady}
                 className="push-btn lz-game-btn"
               >
@@ -251,13 +254,16 @@ export function GamePlaza({
         ))}
       </div>
 
-      {/* CYJ-49: the Pinyin Quest play area. Mounted inside a revealed .rise
-          wrapper so the CYJ-46 .rise:has(.cq-card--expanded) containing-block
-          fix applies unchanged; is-in is set directly because this element
-          mounts after useReveal's initial pass. */}
-      {pinyinQuestActive && (
+      {/* CYJ-49/CYJ-51: the plaza quiz play area. Mounted inside a revealed
+          .rise wrapper so the CYJ-46 .rise:has(.cq-card--expanded)
+          containing-block fix applies unchanged; is-in is set directly
+          because this element mounts after useReveal's initial pass.
+          key={activeQuest} forces a remount on direction switch so
+          autoStartedRef / best-key state from one quiz can't leak into the
+          other (without it, a mounted idle instance would not auto-start). */}
+      {activeQuest && (
         <div className="rise is-in lz-plaza-quest">
-          <CharQuest signedIn={signedIn} direction="pinyin-to-char" autoStart />
+          <CharQuest key={activeQuest} signedIn={signedIn} direction={activeQuest} autoStart />
         </div>
       )}
 
