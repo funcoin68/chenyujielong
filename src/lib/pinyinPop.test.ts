@@ -1,11 +1,13 @@
 import { describe, it, expect } from 'vitest'
 import {
   GRID_TILES,
+  HINTS_PER_RUN,
   POINTS_PER_POP,
   START_HEARTS,
   buildGrid,
   drawGuestTiles,
   isMatch,
+  pickHintTiles,
   pickTarget,
   resolveTap,
   type PopTile,
@@ -106,6 +108,45 @@ describe('pickTarget (CYJ-60)', () => {
   it('picks the first reading at rand 0 and the last at rand just under 1 (uniform over distinct readings)', () => {
     expect(pickTarget(tiles, () => 0)).toBe('mù')
     expect(pickTarget(tiles, () => 0.9999)).toBe('yī')
+  })
+})
+
+describe('pickHintTiles (CYJ-65)', () => {
+  const tiles = [tile('木', 'mù'), tile('目', 'mù'), tile('好', 'hǎo', 'hào'), tile('一', 'yī')]
+
+  it('exposes 3 hints per run (AC: counter ×3 → ×0)', () => {
+    expect(HINTS_PER_RUN).toBe(3)
+  })
+
+  it('every returned tile passes the same isMatch validation resolveTap uses (AC: hinted pair is actually matchable)', () => {
+    // Sweep every distinct reading of the grid as the target — including the
+    // multi-reading 好 — and assert each hint tile satisfies isMatch, the
+    // exact check a player tap goes through.
+    const readings = [...new Set(tiles.flatMap((t) => t.pinyin))]
+    for (const target of readings) {
+      for (const hinted of pickHintTiles(tiles, target)) {
+        expect(isMatch(hinted, target)).toBe(true)
+      }
+    }
+  })
+
+  it('returns two DISTINCT tiles when at least two match the target (AC #5 multi-match)', () => {
+    const hinted = pickHintTiles(tiles, 'mù')
+    expect(hinted).toHaveLength(2)
+    expect(new Set(hinted.map((t) => t.char)).size).toBe(2)
+  })
+
+  it('returns the single matching tile when exactly one matches (hào → only 好)', () => {
+    const hinted = pickHintTiles(tiles, 'hào')
+    expect(hinted.map((t) => t.char)).toEqual(['好'])
+  })
+
+  it('returns an empty array when nothing matches (defensive — pickTarget guarantees ≥1)', () => {
+    expect(pickHintTiles(tiles, 'zz')).toEqual([])
+  })
+
+  it('deterministically picks the first matching tiles in grid order', () => {
+    expect(pickHintTiles(tiles, 'mù').map((t) => t.char)).toEqual(['木', '目'])
   })
 })
 
