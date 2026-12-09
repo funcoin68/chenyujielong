@@ -172,6 +172,20 @@
   animation: pp-shake 0.4s ease-out;
 }
 
+/* CYJ-65: hint highlight — CYJ-63 palette tokens, static (no animation, so
+   nothing to reconcile with prefers-reduced-motion), ink text kept for
+   contrast (.btn-primary is the ink-on-pink precedent). Composes with
+   --shake; the hover override keeps the highlight readable on hover. */
+.pp-tile--hint {
+  background: hsl(var(--lz-pink));
+  box-shadow: 0 0 0 3px hsl(var(--lz-ink));
+}
+
+.pp-tile--hint:hover:not(:disabled) {
+  background: hsl(var(--lz-pink));
+  box-shadow: 0 0 0 3px hsl(var(--lz-ink));
+}
+
 .pp-over {
   display: flex;
   flex-direction: column;

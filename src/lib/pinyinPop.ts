@@ -10,6 +10,7 @@ import { CHAR_CARDS } from './charQuest'
 export const GRID_TILES = 16
 export const POINTS_PER_POP = 10
 export const START_HEARTS = 3
+export const HINTS_PER_RUN = 3
 
 export interface PopTile {
   char: string
@@ -49,6 +50,19 @@ export function buildGrid(
 /** Tone-sensitive exact compare against every reading of the tile. */
 export function isMatch(tile: PopTile, target: string): boolean {
   return tile.pinyin.includes(target)
+}
+
+/**
+ * CYJ-65: picks the tiles a hint should highlight — the first ≤2 DISTINCT
+ * tiles passing `isMatch(tile, target)`, i.e. valid moves against the CURRENT
+ * target under the exact validation `resolveTap` applies. Implemented via
+ * isMatch (never a parallel comparison) so a future matching-rule change
+ * (e.g. CYJ-64 first-pinyin-only) flows through automatically. Deterministic
+ * grid-order selection; degenerate single-match grids yield one tile, and a
+ * grid with no match yields [] (unreachable today — pickTarget guarantees ≥1).
+ */
+export function pickHintTiles(tiles: ReadonlyArray<PopTile>, target: string): PopTile[] {
+  return tiles.filter((t) => isMatch(t, target)).slice(0, 2)
 }
 
 /**
