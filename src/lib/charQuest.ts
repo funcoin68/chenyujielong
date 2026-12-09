@@ -144,3 +144,74 @@ export function buildRoundFromCharacters(
     }
   })
 }
+
+/**
+ * CYJ-49 reverse direction (pinyin → character): the prompt is the card's
+ * pinyin, the options are characters. The ambiguity rule mirrors
+ * buildQuestion's, flipped: two options sharing a reading (木/目 both mù)
+ * would both be correct for a "mù" prompt, so same-pinyin distractors are
+ * excluded and every question has exactly one correct answer (AC #2).
+ */
+export function buildReverseQuestion(
+  excludeChars: ReadonlySet<string>,
+  rand: () => number = Math.random,
+): Question {
+  const pool = CHAR_CARDS.filter((c) => !excludeChars.has(c.char))
+  const card = pool[Math.floor(rand() * pool.length)]
+  const distractors = shuffle(
+    CHAR_CARDS.filter((c) => c.char !== card.char && c.pinyin !== card.pinyin),
+    rand,
+  ).slice(0, 3)
+  const options = shuffle([card.char, ...distractors.map((d) => d.char)], rand)
+  return { card, options, answer: card.char }
+}
+
+/** Build a full reverse round of N unique-character questions. */
+export function buildReverseRound(
+  n: number = QUESTIONS_PER_ROUND,
+  rand: () => number = Math.random,
+): Question[] {
+  const qs: Question[] = []
+  const seen = new Set<string>()
+  for (let i = 0; i < n; i++) {
+    const q = buildReverseQuestion(seen, rand)
+    seen.add(q.card.char)
+    qs.push(q)
+  }
+  return qs
+}
+
+/**
+ * Reverse-direction counterpart of buildRoundFromCharacters (CYJ-49). The
+ * server's row order IS the question order; the answer is the row's
+ * character and the prompt is its first listed reading. A distractor row is
+ * eligible only if its pinyin array does NOT intersect the answer row's —
+ * matching ANY reading of the answer (not just the displayed one) would make
+ * the question ambiguous. Fewer than 4 eligible rows degrades to fewer
+ * options, never a throw.
+ */
+export function buildReverseRoundFromCharacters(
+  rows: NextSetRow[],
+  rand: () => number = Math.random,
+): Question[] {
+  return rows.map((row, i) => {
+    const prompt = row.pinyin[0]
+    const distractors = shuffle(
+      [
+        ...new Set(
+          rows
+            .filter((_, j) => j !== i)
+            .filter((r) => r.character !== row.character)
+            .filter((r) => !r.pinyin.some((p) => row.pinyin.includes(p)))
+            .map((r) => r.character),
+        ),
+      ],
+      rand,
+    ).slice(0, 3)
+    return {
+      card: { char: row.character, pinyin: prompt, word: '' },
+      options: shuffle([row.character, ...distractors], rand),
+      answer: row.character,
+    }
+  })
+}

@@ -11,6 +11,7 @@
 
 import { deterministicSet } from './deterministicSet.ts'
 import type { CharacterPoolRow } from './deterministicSet.ts'
+import type { GameType } from './parseResultBody.ts'
 
 export interface SessionHistoryEntry {
   sessionId: string
@@ -41,10 +42,16 @@ export type NextSetDecision = {
  * (docker postgrest/postgrest): this exact order clause returns 200 with
  * rows in descending timestamp order. The Edge Function uses this builder
  * verbatim.
+ *
+ * CYJ-49: the game_enum filter is the per-game scoping boundary — each game
+ * passes only its OWN last-5 results to the Kimi prompt (AC #8). gameType is
+ * typed as the validated GameType enum so only a known enum value can reach
+ * the query string.
  */
-export function recentSessionsPath(userId: string): string {
+export function recentSessionsPath(userId: string, gameType: GameType): string {
   return (
     `/game_results?user_id=eq.${userId}` +
+    `&game_enum=eq.${gameType}` +
     '&select=id,result' +
     '&order="timestamp".desc&limit=5'
   )
