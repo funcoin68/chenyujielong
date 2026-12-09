@@ -2037,6 +2037,130 @@ describe('Pinyin Quest (CYJ-49)', () => {
     expect(container.querySelector('.cq-result')).toBeNull()
     expect(plazaQuestCard(container)!.querySelector('.cq-idle')).not.toBeNull()
   })
+
+  // CYJ-52 AC #1: after a confirmed early end, Play starts a fresh round —
+  // question 1 of N with selectable options, no page refresh needed.
+  it('Play after a confirmed early end starts a fresh round — no refresh', async () => {
+    const container = await renderLanding('/')
+    await flushMicrotasks()
+    await clickPlazaPlay(container)
+
+    vi.useFakeTimers()
+    try {
+      await act(async () => {
+        guestCorrectOption(container).click()
+        vi.advanceTimersByTime(1000)
+      })
+      await act(async () => {
+        findButton(plazaQuestCard(container)!, 'End Game')!.click()
+      })
+      expect(container.querySelector('[role="dialog"]')).not.toBeNull()
+      await act(async () => {
+        findButton(container, 'End game')!.click()
+        vi.advanceTimersByTime(2000)
+        for (let i = 0; i < 10; i++) await Promise.resolve()
+      })
+    } finally {
+      vi.useRealTimers()
+    }
+    await flushMicrotasks()
+
+    // The quiz collapsed back to its idle card…
+    expect(plazaQuestCard(container)!.querySelector('.cq-idle')).not.toBeNull()
+
+    // …and Play starts a brand-new session on question 1 of N.
+    await clickPlazaPlay(container)
+    const freshCard = plazaQuestCard(container)!
+    expect(freshCard.classList.contains('cq-card--expanded')).toBe(true)
+    expect(freshCard.querySelector('.cq-chip-sun .mono')?.textContent).toBe('1/10')
+    expect(freshCard.querySelectorAll('.cq-option')).toHaveLength(4)
+  })
+
+  // CYJ-52 AC #2 + CYJ-45 regression: after completing a round and exiting
+  // via Take a break, Play fetches a fresh question set and starts a new
+  // round; the completed session's single save is untouched.
+  it('Play after Take a break starts a fresh round with a fresh next-set fetch', async () => {
+    const fetchSpy = signedInFetchStub()
+    vi.stubGlobal('fetch', fetchSpy)
+    const container = await renderLanding('/')
+    await flushMicrotasks()
+    await clickPlazaPlay(container)
+
+    const card = plazaQuestCard(container)!
+    vi.useFakeTimers()
+    try {
+      for (const row of API_ROWS) {
+        await act(async () => {
+          Array.from(card.querySelectorAll<HTMLButtonElement>('.cq-option'))
+            .find((b) => b.textContent === row.character)!
+            .click()
+          vi.advanceTimersByTime(1000)
+        })
+      }
+    } finally {
+      vi.useRealTimers()
+    }
+    await flushMicrotasks()
+    expect(card.querySelector('.cq-result')?.textContent).toContain('Round complete!')
+    expect(resultCallsOf(fetchSpy)).toHaveLength(1)
+
+    await act(async () => {
+      findButton(plazaQuestCard(container)!, 'Take a break')!.click()
+      for (let i = 0; i < 10; i++) await Promise.resolve()
+    })
+    expect(plazaQuestCard(container)!.querySelector('.cq-idle')).not.toBeNull()
+
+    await clickPlazaPlay(container)
+
+    // A fresh question set was fetched for the new session…
+    expect(nextSetCallsOf(fetchSpy)).toHaveLength(2)
+    const freshCard = plazaQuestCard(container)!
+    expect(freshCard.classList.contains('cq-card--expanded')).toBe(true)
+    expect(freshCard.querySelector('.cq-char')?.textContent).toBe(API_ROWS[0].pinyin[0])
+    expect(freshCard.querySelectorAll('.cq-option')).toHaveLength(4)
+    // …and no save fired for the new in-progress session (CYJ-45/47 unchanged).
+    expect(resultCallsOf(fetchSpy)).toHaveLength(1)
+  })
+
+  // CYJ-52 AC #3 + CYJ-47 regression: two consecutive open → end-early →
+  // exit → Play cycles both succeed; abandoned rounds never save.
+  it('two consecutive open → end-early → exit → Play cycles both succeed', async () => {
+    const fetchSpy = defaultFetchStub()
+    vi.stubGlobal('fetch', fetchSpy)
+    const container = await renderLanding('/')
+    await flushMicrotasks()
+
+    for (let cycle = 0; cycle < 2; cycle++) {
+      await clickPlazaPlay(container)
+      const card = plazaQuestCard(container)!
+      expect(card.classList.contains('cq-card--expanded')).toBe(true)
+      expect(card.querySelector('.cq-chip-sun .mono')?.textContent).toBe('1/10')
+      expect(card.querySelectorAll('.cq-option')).toHaveLength(4)
+
+      vi.useFakeTimers()
+      try {
+        await act(async () => {
+          guestCorrectOption(container).click()
+          vi.advanceTimersByTime(1000)
+        })
+        await act(async () => {
+          findButton(plazaQuestCard(container)!, 'End Game')!.click()
+        })
+        await act(async () => {
+          findButton(container, 'End game')!.click()
+          vi.advanceTimersByTime(2000)
+          for (let i = 0; i < 10; i++) await Promise.resolve()
+        })
+      } finally {
+        vi.useRealTimers()
+      }
+      await flushMicrotasks()
+
+      expect(plazaQuestCard(container)!.querySelector('.cq-idle')).not.toBeNull()
+      // CYJ-47: an abandoned round never writes a game_results row.
+      expect(resultCallsOf(fetchSpy)).toHaveLength(0)
+    }
+  })
 })
 
 // ---- CYJ-51: the Game Plaza Char Quest card launches the char → pinyin quiz ----

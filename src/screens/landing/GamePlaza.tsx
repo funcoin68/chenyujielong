@@ -163,6 +163,10 @@ export function GamePlaza({
   // break" / a confirmed end collapse it back to its idle inline state. A
   // single state guarantees only one plaza quiz is mounted at a time.
   const [activeQuest, setActiveQuest] = useState<QuizDirection | null>(null)
+  // CYJ-52: bumped on every Play click and used as the quiz's React key, so
+  // Play after an end/exit always REMOUNTS a fresh instance (auto-start
+  // re-arms, question 1 of N renders) instead of re-setting the same latch.
+  const [questSession, setQuestSession] = useState(0)
 
   const notify = (name: string) => {
     setGame(name)
@@ -229,9 +233,10 @@ export function GamePlaza({
             {g.id === 'chars' || g.id === 'pinyin-quest' ? (
               <button
                 type="button"
-                onClick={() =>
+                onClick={() => {
+                  setQuestSession((n) => n + 1)
                   setActiveQuest(g.id === 'chars' ? 'char-to-pinyin' : 'pinyin-to-char')
-                }
+                }}
                 disabled={!sessionReady}
                 className="push-btn lz-game-btn"
               >
@@ -258,12 +263,13 @@ export function GamePlaza({
           .rise wrapper so the CYJ-46 .rise:has(.cq-card--expanded)
           containing-block fix applies unchanged; is-in is set directly
           because this element mounts after useReveal's initial pass.
-          key={activeQuest} forces a remount on direction switch so
-          autoStartedRef / best-key state from one quiz can't leak into the
-          other (without it, a mounted idle instance would not auto-start). */}
+          key={questSession} (CYJ-52) forces a remount on EVERY Play click —
+          direction switches and re-Plays after end/exit alike — so
+          autoStartedRef resets, the auto-start effect re-fires, and no
+          round state from a previous session can leak into the next. */}
       {activeQuest && (
         <div className="rise is-in lz-plaza-quest">
-          <CharQuest key={activeQuest} signedIn={signedIn} direction={activeQuest} autoStart />
+          <CharQuest key={questSession} signedIn={signedIn} direction={activeQuest} autoStart />
         </div>
       )}
 
