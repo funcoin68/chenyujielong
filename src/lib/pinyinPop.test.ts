@@ -84,9 +84,10 @@ describe('pickTarget (CYJ-60)', () => {
   const tiles = [tile('木', 'mù'), tile('目', 'mù'), tile('好', 'hǎo', 'hào'), tile('一', 'yī')]
 
   it('always picks a reading that at least one remaining tile matches (no deadlock, AC #5)', () => {
-    // Sweep seeded rand across the whole [0,1) range: whatever is picked must
-    // be matchable, so the game can never stall on an impossible target.
-    for (let i = 0; i <= 50; i++) {
+    // Sweep seeded rand across [0,1) — Math.random's actual range: whatever
+    // is picked must be matchable, so the game can never stall on an
+    // impossible target.
+    for (let i = 0; i < 50; i++) {
       const r = i / 50
       const target = pickTarget(tiles, () => r)
       expect(tiles.some((t) => isMatch(t, target))).toBe(true)
@@ -95,8 +96,8 @@ describe('pickTarget (CYJ-60)', () => {
 
   it('draws only from the distinct readings still on the grid', () => {
     const readings = [...new Set(tiles.flatMap((t) => t.pinyin))]
-    expect(readings.sort()).toEqual(['hǎo', 'hào', 'mù', 'yī'])
-    for (let i = 0; i <= 50; i++) {
+    expect(readings.sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))).toEqual(['hào', 'hǎo', 'mù', 'yī'])
+    for (let i = 0; i < 50; i++) {
       const target = pickTarget(tiles, () => i / 50)
       expect(readings).toContain(target)
     }

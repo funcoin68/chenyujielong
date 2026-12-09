@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { CharQuest, type QuizDirection } from './CharQuest'
 
 interface Game {
@@ -60,14 +61,16 @@ const GAMES: Game[] = [
       </svg>
     ),
   },
+  // CYJ-60: Pinyin Pop is a routed game screen (unlike the inline plaza
+  // quizzes), so its Play navigates instead of mounting a quiz here.
   {
     id: 'pinyin',
     name: 'Pinyin Pop',
     cn: '拼音消消乐',
-    desc: 'Match initials with finals, pop the four tones. Before they know it, pinyin is burned into their brains.',
+    desc: 'Pop every tile whose reading matches the target pinyin — tones matter! Clear the whole grid before your three hearts run out.',
     skill: 'Pinyin · Tones',
     age: 'Ages 5–8',
-    status: 'soon',
+    status: 'live',
     accent: 'pink',
     icon: (
       <svg {...ICON_PROPS}>
@@ -158,6 +161,7 @@ export function GamePlaza({
   const [game, setGame] = useState('every new game')
   const [done, setDone] = useState(false)
   const [error, setError] = useState('')
+  const navigate = useNavigate()
   // CYJ-51: either playable quiz card (CYJ-49 Pinyin Quest, CYJ-51 Char
   // Quest) mounts and auto-starts inside this section on Play; "Take a
   // break" / a confirmed end collapse it back to its idle inline state. A
@@ -230,7 +234,20 @@ export function GamePlaza({
               <span className="lz-tag">{g.skill}</span>
               <span className="lz-tag">{g.age}</span>
             </div>
-            {g.id === 'chars' || g.id === 'pinyin-quest' ? (
+            {g.id === 'pinyin' ? (
+              // CYJ-60 AC #1: flagless Play navigates to the routed game
+              // screen. Disabled until the session check resolves so a
+              // signed-in user is never mis-routed to the guest deck (same
+              // discipline as the inline quiz cards).
+              <button
+                type="button"
+                onClick={() => navigate('/games/pinyin-pop')}
+                disabled={!sessionReady}
+                className="push-btn lz-game-btn"
+              >
+                Play
+              </button>
+            ) : g.id === 'chars' || g.id === 'pinyin-quest' ? (
               <button
                 type="button"
                 onClick={() => {
