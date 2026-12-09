@@ -113,7 +113,9 @@ describe('design tokens (spec §2.2–2.4)', () => {
   // lack, so the text stays visible on hosts with neither installed.
   it('leads --font-idiom with KaiTi/STKaiti and keeps a generic CJK fallback (CYJ-72)', () => {
     const rootBlock = css.match(/:root\s*\{([^}]*)\}/)?.[1] ?? ''
-    const stack = rootBlock.match(/--font-idiom\s*:\s*([^;]+);/)?.[1].trim()!
+    const raw = rootBlock.match(/--font-idiom\s*:\s*([^;]+);/)?.[1]
+    expect(raw, '--font-idiom must be defined in :root').toBeTruthy()
+    const stack = raw!.trim()
     expect(stack.startsWith('KaiTi'), '--font-idiom must lead with KaiTi').toBe(true)
     expect(stack).toContain('STKaiti')
     expect(stack).toContain("'Noto Sans SC'")
@@ -123,7 +125,9 @@ describe('design tokens (spec §2.2–2.4)', () => {
   it('keeps KaiTi/STKaiti out of the romanized-text stacks (CYJ-72 AC #3)', () => {
     const rootBlock = css.match(/:root\s*\{([^}]*)\}/)?.[1] ?? ''
     for (const token of ['--font-numerals', '--font-body', '--font-heading', '--font-display']) {
-      const stack = rootBlock.match(new RegExp(`${token}\\s*:\\s*([^;]+);`))?.[1].trim()!
+      const raw = rootBlock.match(new RegExp(`${token}\\s*:\\s*([^;]+);`))?.[1]
+      expect(raw, `${token} must be defined in :root`).toBeTruthy()
+      const stack = raw!.trim()
       expect(stack, `${token} must not contain KaiTi`).not.toContain('KaiTi')
       expect(stack, `${token} must not contain STKaiti`).not.toContain('STKaiti')
     }

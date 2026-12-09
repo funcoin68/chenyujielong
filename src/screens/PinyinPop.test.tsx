@@ -539,8 +539,16 @@ describe('PinyinPop font resolution (CYJ-72)', () => {
     )?.[1].trim()
 
   const rootBlock = rootCss.match(/:root\s*\{([^}]*)\}/)?.[1] ?? ''
-  const idiomStack = rootBlock.match(/--font-idiom\s*:\s*([^;]+);/)?.[1].trim()!
-  const numeralsStack = rootBlock.match(/--font-numerals\s*:\s*([^;]+);/)?.[1].trim()!
+
+  /** Value of a custom property definition `--name: <value>;` in :root. */
+  function tokenStack(name: string): string {
+    const raw = rootBlock.match(new RegExp(`${name}\\s*:\\s*([^;]+);`))?.[1]
+    expect(raw, `${name} must be defined in :root`).toBeTruthy()
+    return raw!.trim()
+  }
+
+  const idiomStack = tokenStack('--font-idiom')
+  const numeralsStack = tokenStack('--font-numerals')
 
   it('every grid tile carries a Chinese character and resolves to the --font-idiom 楷书 stack (AC #2)', async () => {
     stubFetch(true)
