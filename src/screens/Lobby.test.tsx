@@ -6,7 +6,6 @@ import { createRoot, type Root } from 'react-dom/client'
 import { MemoryRouter, Route, Routes, useLocation, useParams } from 'react-router-dom'
 import Lobby from './Lobby'
 import { PROFILE } from '../mock/data'
-import { SESSION_TOKEN_KEY } from '../auth/sessionToken'
 import { invalidateSessionCache } from '../auth/sessionClient'
 import { memoryStorage } from '../auth/memoryStorage'
 
@@ -38,8 +37,8 @@ async function renderLobby(route: string | RouterInitialEntry): Promise<HTMLElem
     root.render(
       <MemoryRouter initialEntries={[route]}>
         <Lobby />
-        {/* CYJ-15: exposes the router's current path+query+hash so tests can
-            assert the Lobby stripped the one-shot cyj_session fragment. */}
+        {/* Exposes the router's current path+query+hash so tests can assert
+            the current route (CYJ-15 probe pattern). */}
         <UrlProbe />
       </MemoryRouter>,
     )
@@ -67,7 +66,7 @@ async function renderLobbyWithRoutes(route: string): Promise<HTMLElement> {
     root.render(
       <MemoryRouter initialEntries={[route]}>
         <Routes>
-          <Route path="/lobby" element={<Lobby />} />
+          <Route path="/idioms" element={<Lobby />} />
           <Route path="/room/:roomId" element={<RoomPage />} />
         </Routes>
         {/* CYJ-31: the join-by-code tests assert NO navigation via the probe. */}
@@ -136,7 +135,7 @@ describe('Lobby session consumption (CYJ-8 AC #4)', () => {
       'fetch',
       vi.fn(() => Promise.resolve(new Response(JSON.stringify({ user: USER }), { status: 200 }))),
     )
-    const container = await renderLobby('/lobby')
+    const container = await renderLobby('/idioms')
     expect(container.textContent).toContain(`Hi, ${USER.display_name}!`)
     // a real name must not be paired with the fabricated fixture streak
     expect(container.textContent).not.toContain('streak')
@@ -150,74 +149,34 @@ describe('Lobby session consumption (CYJ-8 AC #4)', () => {
   it('no session (401), keeps the fixture identity and the network was consulted', async () => {
     const spy = vi.fn(() => Promise.resolve(new Response('{"error":"no session"}', { status: 401 })))
     vi.stubGlobal('fetch', spy)
-    const container = await renderLobby('/lobby')
+    const container = await renderLobby('/idioms')
     expect(container.textContent).toContain(`Hi, ${PROFILE.name}!`)
     expect(container.textContent).toContain(`streak: ${PROFILE.streak}`)
     expect(container.querySelector('.lobby-header img')).toBeNull()
     expect(spy).toHaveBeenCalledTimes(1)
   })
 
-  // CYJ-15 AC #1: the sign-in success redirect carries the raw session token
-  // in a #cyj_session URL fragment; the Lobby must consume it into durable
-  // storage (so sessionClient can attach it as x-cyj-session), strip it from
-  // the URL before it hits browser history, and still run the session fetch.
-  it('consumes cyj_session from the URL fragment, stores it, strips it, and fetches /me with the header', async () => {
-    const spy = vi.fn(() => Promise.resolve(new Response(JSON.stringify({ user: USER }), { status: 200 })))
-    vi.stubGlobal('fetch', spy)
-    const container = await renderLobby('/lobby?flags=flag-cyj-7#cyj_session=tok-from-callback')
-    // stored durably — exactly what fetchCurrentUser later attaches
-    expect(localStorage.getItem(SESSION_TOKEN_KEY)).toBe('tok-from-callback')
-    // stripped from the router's current location via a replace navigation
-    expect(container.querySelector('[data-testid="url-probe"]')?.textContent).not.toContain('cyj_session')
-    // the session fetch ran, carrying the token header
-    expect(spy).toHaveBeenCalled()
-    const [, init] = spy.mock.calls[0] as unknown as [string, RequestInit]
-    expect(new Headers(init.headers).get('x-cyj-session')).toBe('tok-from-callback')
-    expect(container.textContent).toContain(`Hi, ${USER.display_name}!`)
-  })
-
-  // CYJ-28 review (round 2): a redirect-with-notice (router location state)
-  // landing on a URL that ALSO carries the #cyj_session fragment must render
-  // the notice after the strip effect's replace navigation — the effect
-  // preserves location.state, so the hand-off survives instead of being
-  // silently swallowed (rule 12).
-  it('survives the cyj_session fragment strip: a redirect-with-notice still renders', async () => {
-    // 200 (signed in), not 401: a 401 is the definitive signed-out state and
-    // clears the just-stored token (sessionClient), which would fight this
-    // test's storage assertion.
+  // CYJ-28: a redirect-with-notice (router location state) landing on /idioms
+  // renders the one-shot notice. (CYJ-55: the cyj_session fragment strip moved
+  // to Landing — the OAuth success redirect lands on / — so the notice no
+  // longer competes with a fragment effect here; the strip-survival case is
+  // covered in Landing.test.tsx.)
+  it('renders a redirect-with-notice handed over via router state', async () => {
     vi.stubGlobal(
       'fetch',
       vi.fn(() => Promise.resolve(new Response(JSON.stringify({ user: USER }), { status: 200 }))),
     )
     const container = await renderLobby({
-      pathname: '/lobby',
-      hash: '#cyj_session=tok-from-callback',
+      pathname: '/idioms',
       state: { notice: 'Room not found.' },
     })
     expect(container.querySelector('.lobby-notice')?.textContent).toContain('Room not found.')
-    expect(container.querySelector('[data-testid="url-probe"]')?.textContent).not.toContain('cyj_session')
-    expect(localStorage.getItem(SESSION_TOKEN_KEY)).toBe('tok-from-callback')
-  })
-
-  // CYJ-16: the flag gate is retired — this flagless URL is exactly what the
-  // OAuth callback produces (flow.ts echoes flags only when present). The
-  // fragment must still be consumed end-to-end: stored, stripped, and the
-  // session fetch must run with the token header.
-  it('with no flags, still consumes a cyj_session fragment (stores, strips, fetches)', async () => {
-    const spy = vi.fn(() => Promise.resolve(new Response(JSON.stringify({ user: USER }), { status: 200 })))
-    vi.stubGlobal('fetch', spy)
-    const container = await renderLobby('/lobby#cyj_session=tok-from-callback')
-    expect(localStorage.getItem(SESSION_TOKEN_KEY)).toBe('tok-from-callback')
-    expect(container.querySelector('[data-testid="url-probe"]')?.textContent).not.toContain('cyj_session')
-    const [, init] = spy.mock.calls[0] as unknown as [string, RequestInit]
-    expect(new Headers(init.headers).get('x-cyj-session')).toBe('tok-from-callback')
-    expect(container.textContent).toContain(`Hi, ${USER.display_name}!`)
   })
 })
 
 describe('Lobby create room (CYJ-17)', () => {
   // CYJ-17 review (round 1): the flag gate is retired — the real create-room
-  // path is unconditional, so these render the flagless /lobby route exactly
+  // path is unconditional, so these render the flagless /idioms route exactly
   // as the OAuth callback produces it.
 
   // Dispatches by URL: /auth/me answers the CYJ-7 session fetch, the
@@ -254,7 +213,7 @@ describe('Lobby create room (CYJ-17)', () => {
         }),
       ),
     )
-    const container = await renderLobbyWithRoutes('/lobby')
+    const container = await renderLobbyWithRoutes('/idioms')
     await openCreateModalAndSubmit(container)
 
     expect(createCalls).toHaveLength(1)
@@ -273,7 +232,7 @@ describe('Lobby create room (CYJ-17)', () => {
         }),
       ),
     )
-    const container = await renderLobbyWithRoutes('/lobby')
+    const container = await renderLobbyWithRoutes('/idioms')
     await openCreateModalAndSubmit(container)
     expect(container.querySelector('[data-testid="room-page"]')?.textContent).toBe(
       'ROOM PAGE r-existing',
@@ -285,7 +244,7 @@ describe('Lobby create room (CYJ-17)', () => {
     const { createCalls } = stubFetch(() =>
       Promise.resolve(new Response('{"error":"no session"}', { status: 401 })),
     )
-    const container = await renderLobbyWithRoutes('/lobby')
+    const container = await renderLobbyWithRoutes('/idioms')
     await openCreateModalAndSubmit(container)
 
     const alert = container.querySelector('[role="alert"]')
@@ -297,7 +256,7 @@ describe('Lobby create room (CYJ-17)', () => {
 
   it('network rejection: shows a visible error and does not navigate', async () => {
     stubFetch(() => Promise.reject(new Error('connection refused')))
-    const container = await renderLobbyWithRoutes('/lobby')
+    const container = await renderLobbyWithRoutes('/idioms')
     await openCreateModalAndSubmit(container)
 
     const alert = container.querySelector('[role="alert"]')
@@ -350,7 +309,7 @@ describe('Lobby create-room name default (CYJ-27)', () => {
   // AC #1: multi-token display_name → first token + "'s room".
   it('pre-fills "Wei\'s room" for display_name "Wei Chen"', async () => {
     stubFetch('Wei Chen')
-    const container = await renderLobbyWithRoutes('/lobby')
+    const container = await renderLobbyWithRoutes('/idioms')
     const input = await openCreateModal(container)
     expect(input.value).toBe("Wei's room")
   })
@@ -358,7 +317,7 @@ describe('Lobby create-room name default (CYJ-27)', () => {
   // AC #2: a single token is its own first token.
   it('pre-fills "小明\'s room" for single-token display_name "小明"', async () => {
     stubFetch('小明')
-    const container = await renderLobbyWithRoutes('/lobby')
+    const container = await renderLobbyWithRoutes('/idioms')
     const input = await openCreateModal(container)
     expect(input.value).toBe("小明's room")
   })
@@ -367,7 +326,7 @@ describe('Lobby create-room name default (CYJ-27)', () => {
   // shows, and no other user's name leaks into the form.
   it('empty display_name: renders empty with the "Room name" placeholder', async () => {
     stubFetch('')
-    const container = await renderLobbyWithRoutes('/lobby')
+    const container = await renderLobbyWithRoutes('/idioms')
     const input = await openCreateModal(container)
     expect(input.value).toBe('')
     expect(input.getAttribute('placeholder')).toBe('Room name')
@@ -377,7 +336,7 @@ describe('Lobby create-room name default (CYJ-27)', () => {
   // AC #3/#4: signed-out → empty field, no hardcoded "Wei's room" anywhere.
   it('signed out: renders empty and contains no "Wei\'s room" anywhere', async () => {
     stubFetch(null)
-    const container = await renderLobbyWithRoutes('/lobby')
+    const container = await renderLobbyWithRoutes('/idioms')
     const input = await openCreateModal(container)
     expect(input.value).toBe('')
     expect(input.getAttribute('placeholder')).toBe('Room name')
@@ -387,7 +346,7 @@ describe('Lobby create-room name default (CYJ-27)', () => {
   // AC #5: the derived default passes through to the create-room call verbatim.
   it('submits the pre-filled name unchanged to create-room', async () => {
     const { createCalls } = stubFetch('Wei Chen')
-    const container = await renderLobbyWithRoutes('/lobby')
+    const container = await renderLobbyWithRoutes('/idioms')
     await openCreateModalAndSubmit(container)
     expect(createCalls).toHaveLength(1)
     const body = JSON.parse(String(createCalls[0].init?.body))
@@ -421,7 +380,7 @@ describe('Lobby name capitalization (CYJ-35)', () => {
   // the same derivation feeds the avatar, so both capitalize together.
   it('renders the greeting "Hi, Wei Chen!" for display_name "wei chen"', async () => {
     stubFetch('wei chen')
-    const container = await renderLobbyWithRoutes('/lobby')
+    const container = await renderLobbyWithRoutes('/idioms')
     expect(container.querySelector('.lobby-greeting')?.textContent).toContain('Hi, Wei Chen!')
     expect(container.querySelector('.lobby-greeting')?.textContent).not.toContain('Hi, wei chen!')
   })
@@ -429,7 +388,7 @@ describe('Lobby name capitalization (CYJ-35)', () => {
   // The CYJ-27 default room name capitalizes the first token too.
   it('pre-fills "Wei\'s room" for display_name "wei chen"', async () => {
     stubFetch('wei chen')
-    const container = await renderLobbyWithRoutes('/lobby')
+    const container = await renderLobbyWithRoutes('/idioms')
     await act(async () => {
       findButton(container, 'Create Room').click()
     })
@@ -439,7 +398,7 @@ describe('Lobby name capitalization (CYJ-35)', () => {
   // Host names arrive raw from the server — the joined-rooms list capitalizes.
   it('renders "Host: Host Han" for a lowercase hostName from the server', async () => {
     stubFetch('Wei Chen', [{ roomId: 'r-j1', code: 'AB23CD', name: 'Chain gang', hostName: 'host han' }])
-    const container = await renderLobbyWithRoutes('/lobby')
+    const container = await renderLobbyWithRoutes('/idioms')
     const section = container.querySelector('[aria-labelledby="lobby-joined-heading"]')
     expect(section?.textContent).toContain('Host: Host Han')
     expect(section?.textContent).not.toContain('host han')
@@ -492,7 +451,7 @@ describe('Lobby active room (CYJ-23)', () => {
 
   it('shows the active room section with the code and navigates on Enter', async () => {
     stubFetch({})
-    const container = await renderLobbyWithRoutes('/lobby')
+    const container = await renderLobbyWithRoutes('/idioms')
     const section = container.querySelector('[aria-labelledby="lobby-active-heading"]')
     expect(section).not.toBeNull()
     expect(section?.textContent).toContain(ACTIVE_ROOM.code)
@@ -508,7 +467,7 @@ describe('Lobby active room (CYJ-23)', () => {
 
   it('shows the empty state when the signed-in user has no active room', async () => {
     stubFetch({ activeRoom: () => Promise.resolve(new Response('{"room":null}', { status: 200 })) })
-    const container = await renderLobbyWithRoutes('/lobby')
+    const container = await renderLobbyWithRoutes('/idioms')
     const section = container.querySelector('[aria-labelledby="lobby-active-heading"]')
     expect(section?.textContent).toContain('No active room')
   })
@@ -516,7 +475,7 @@ describe('Lobby active room (CYJ-23)', () => {
   it('signed out: the section is absent and the create-room flow is unaffected', async () => {
     const me = () => Promise.resolve(new Response('{"error":"no session"}', { status: 401 }))
     stubFetch({ me })
-    const container = await renderLobbyWithRoutes('/lobby')
+    const container = await renderLobbyWithRoutes('/idioms')
     expect(container.querySelector('[aria-labelledby="lobby-active-heading"]')).toBeNull()
 
     // create-room still works end to end from the signed-out view
@@ -543,7 +502,7 @@ describe('Lobby active room (CYJ-23)', () => {
       closeRoom: () =>
         Promise.resolve(new Response(JSON.stringify({ roomId: 'r-active', status: 'closed' }), { status: 200 })),
     })
-    const container = await renderLobbyWithRoutes('/lobby')
+    const container = await renderLobbyWithRoutes('/idioms')
     await confirmClose(container)
 
     expect(closeCalls).toHaveLength(1)
@@ -558,7 +517,7 @@ describe('Lobby active room (CYJ-23)', () => {
       closeRoom: () =>
         Promise.resolve(new Response('{"error":"not the room owner"}', { status: 403 })),
     })
-    const container = await renderLobbyWithRoutes('/lobby')
+    const container = await renderLobbyWithRoutes('/idioms')
     await confirmClose(container)
 
     const section = container.querySelector('[aria-labelledby="lobby-active-heading"]')
@@ -574,7 +533,7 @@ describe('Lobby active room (CYJ-23)', () => {
     stubFetch({
       activeRoom: () => Promise.resolve(new Response('{"error":"lookup failed"}', { status: 500 })),
     })
-    const container = await renderLobbyWithRoutes('/lobby')
+    const container = await renderLobbyWithRoutes('/idioms')
     const section = container.querySelector('[aria-labelledby="lobby-active-heading"]')
     expect(section?.textContent).not.toContain('No active room')
     expect(section?.querySelector('[role="alert"]')?.textContent).toBeTruthy()
@@ -584,7 +543,7 @@ describe('Lobby active room (CYJ-23)', () => {
   // positions; content is unchanged (the CYJ-23 tests above pass unmodified).
   it('renders the friends-rooms section before the active-room section', async () => {
     stubFetch({})
-    const container = await renderLobbyWithRoutes('/lobby')
+    const container = await renderLobbyWithRoutes('/idioms')
     const rooms = container.querySelector('[aria-labelledby="lobby-rooms-heading"]')
     const active = container.querySelector('[aria-labelledby="lobby-active-heading"]')
     expect(rooms).not.toBeNull()
@@ -661,7 +620,7 @@ describe('Lobby join by code (CYJ-31)', () => {
         new Response(JSON.stringify({ roomId: 'r-joined', code: 'AB23CD' }), { status: 200 }),
       ),
     )
-    const container = await renderLobbyWithRoutes('/lobby')
+    const container = await renderLobbyWithRoutes('/idioms')
     await pasteCode(container, 'AB23CD')
 
     expect(lookupCalls).toHaveLength(1)
@@ -680,16 +639,16 @@ describe('Lobby join by code (CYJ-31)', () => {
     const { lookupCalls, joinCalls } = stubFetch(() =>
       Promise.resolve(new Response('{"error":"no room found for that code"}', { status: 404 })),
     )
-    const container = await renderLobbyWithRoutes('/lobby')
+    const container = await renderLobbyWithRoutes('/idioms')
     const dialog = await pasteCode(container, 'ZZZZZZ')
 
     expect(lookupCalls).toHaveLength(1)
     expect(joinCalls).toHaveLength(0)
     const alert = dialog.querySelector('[role="alert"]')
     expect(alert?.textContent).toContain('No room found for that code.')
-    // no navigation: no room page, the URL probe still reports /lobby
+    // no navigation: no room page, the URL probe still reports /idioms
     expect(container.querySelector('[data-testid="room-page"]')).toBeNull()
-    expect(container.querySelector('[data-testid="url-probe"]')?.textContent).toBe('/lobby')
+    expect(container.querySelector('[data-testid="url-probe"]')?.textContent).toBe('/idioms')
     // the modal stayed open, so CodeInput kept its state — the six boxes
     // still hold the typed characters
     const boxes = Array.from(dialog.querySelectorAll<HTMLInputElement>('input.code-input-box'))
@@ -707,14 +666,14 @@ describe('Lobby join by code (CYJ-31)', () => {
         ),
       () => Promise.resolve(new Response('{"error":"room has closed"}', { status: 404 })),
     )
-    const container = await renderLobbyWithRoutes('/lobby')
+    const container = await renderLobbyWithRoutes('/idioms')
     const dialog = await pasteCode(container, 'AB23CD')
 
     expect(joinCalls).toHaveLength(1)
     const alert = dialog.querySelector('[role="alert"]')
     expect(alert?.textContent).toContain('That room is no longer available.')
     expect(container.querySelector('[data-testid="room-page"]')).toBeNull()
-    expect(container.querySelector('[data-testid="url-probe"]')?.textContent).toBe('/lobby')
+    expect(container.querySelector('[data-testid="url-probe"]')?.textContent).toBe('/idioms')
   })
 
   // Joining requires an account (the insert needs a user id) — a 401 from
@@ -727,13 +686,13 @@ describe('Lobby join by code (CYJ-31)', () => {
         ),
       () => Promise.resolve(new Response('{"error":"no session"}', { status: 401 })),
     )
-    const container = await renderLobbyWithRoutes('/lobby')
+    const container = await renderLobbyWithRoutes('/idioms')
     const dialog = await pasteCode(container, 'AB23CD')
 
     const alert = dialog.querySelector('[role="alert"]')
     expect(alert?.textContent).toContain('Please sign in to join a room.')
     expect(container.querySelector('[data-testid="room-page"]')).toBeNull()
-    expect(container.querySelector('[data-testid="url-probe"]')?.textContent).toBe('/lobby')
+    expect(container.querySelector('[data-testid="url-probe"]')?.textContent).toBe('/idioms')
   })
 
   // A join transport failure surfaces its message inline (rule 12) — no
@@ -746,26 +705,26 @@ describe('Lobby join by code (CYJ-31)', () => {
         ),
       () => Promise.resolve(new Response('{"error":"room join failed"}', { status: 500 })),
     )
-    const container = await renderLobbyWithRoutes('/lobby')
+    const container = await renderLobbyWithRoutes('/idioms')
     const dialog = await pasteCode(container, 'AB23CD')
 
     const alert = dialog.querySelector('[role="alert"]')
     expect(alert?.textContent).toContain('room join failed')
     expect(container.querySelector('[data-testid="room-page"]')).toBeNull()
-    expect(container.querySelector('[data-testid="url-probe"]')?.textContent).toBe('/lobby')
+    expect(container.querySelector('[data-testid="url-probe"]')?.textContent).toBe('/idioms')
   })
 
   // A server/transport failure surfaces its message inline, same discipline
   // as the create modal — no navigation, no silent swallow (rule 12).
   it('lookup failure: shows the server message inline and does not navigate', async () => {
     stubFetch(() => Promise.resolve(new Response('{"error":"room lookup failed"}', { status: 500 })))
-    const container = await renderLobbyWithRoutes('/lobby')
+    const container = await renderLobbyWithRoutes('/idioms')
     const dialog = await pasteCode(container, 'AB23CD')
 
     const alert = dialog.querySelector('[role="alert"]')
     expect(alert?.textContent).toContain('room lookup failed')
     expect(container.querySelector('[data-testid="room-page"]')).toBeNull()
-    expect(container.querySelector('[data-testid="url-probe"]')?.textContent).toBe('/lobby')
+    expect(container.querySelector('[data-testid="url-probe"]')?.textContent).toBe('/idioms')
   })
 })
 
@@ -816,7 +775,7 @@ describe('Lobby joined rooms (CYJ-34)', () => {
   // from the hosted-rooms ("Your active room") section.
   it('lists every joined room with its name and host name in its own section', async () => {
     stubFetch()
-    const container = await renderLobbyWithRoutes('/lobby')
+    const container = await renderLobbyWithRoutes('/idioms')
     const section = joinedSection(container)
     expect(section.textContent).toContain('Chain gang')
     expect(section.textContent).toContain('Host Han')
@@ -830,7 +789,7 @@ describe('Lobby joined rooms (CYJ-34)', () => {
   // AC #4: each entry navigates to /room/:roomId for that room.
   it('navigates to /room/:roomId when a joined entry is opened', async () => {
     stubFetch()
-    const container = await renderLobbyWithRoutes('/lobby')
+    const container = await renderLobbyWithRoutes('/idioms')
     const enterButtons = Array.from(joinedSection(container).querySelectorAll('button')).filter(
       (b) => b.textContent === 'Enter',
     )
@@ -849,7 +808,7 @@ describe('Lobby joined rooms (CYJ-34)', () => {
     stubFetch({
       joinedRooms: () => Promise.resolve(new Response('{"rooms":[]}', { status: 200 })),
     })
-    const container = await renderLobbyWithRoutes('/lobby')
+    const container = await renderLobbyWithRoutes('/idioms')
     const section = joinedSection(container)
     expect(section.textContent).toContain("You haven't joined any rooms yet")
     expect(section.querySelector('[role="alert"]')).toBeNull()
@@ -861,7 +820,7 @@ describe('Lobby joined rooms (CYJ-34)', () => {
       joinedRooms: () =>
         Promise.resolve(new Response('{"error":"joined rooms lookup failed"}', { status: 500 })),
     })
-    const container = await renderLobbyWithRoutes('/lobby')
+    const container = await renderLobbyWithRoutes('/idioms')
     const section = joinedSection(container)
     expect(section.textContent).not.toContain("haven't joined")
     expect(section.querySelector('[role="alert"]')?.textContent).toBeTruthy()
@@ -878,7 +837,7 @@ describe('Lobby joined rooms (CYJ-34)', () => {
       joinedRooms: () =>
         Promise.resolve(new Response(JSON.stringify({ rooms: [JOINED[0]] }), { status: 200 })),
     })
-    const container = await renderLobbyWithRoutes('/lobby')
+    const container = await renderLobbyWithRoutes('/idioms')
     const active = container.querySelector('[aria-labelledby="lobby-active-heading"]')
     expect(active?.textContent).toContain('ZZ99ZZ')
     const section = joinedSection(container)
@@ -893,7 +852,7 @@ describe('Lobby joined rooms (CYJ-34)', () => {
     const { joinedCalls } = stubFetch({
       me: () => Promise.resolve(new Response('{"error":"no session"}', { status: 401 })),
     })
-    const container = await renderLobbyWithRoutes('/lobby')
+    const container = await renderLobbyWithRoutes('/idioms')
     expect(container.querySelector('[aria-labelledby="lobby-joined-heading"]')).toBeNull()
     expect(joinedCalls).toHaveLength(0)
   })

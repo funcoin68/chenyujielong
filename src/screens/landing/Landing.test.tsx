@@ -9,6 +9,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
 import Landing from './Landing'
 import { invalidateSessionCache } from '../../auth/sessionClient'
+import { SESSION_TOKEN_KEY } from '../../auth/sessionToken'
 import { memoryStorage } from '../../auth/memoryStorage'
 import { CHAR_CARDS, buildQuestion, buildRound, buildRoundFromCharacters, POINTS_CORRECT, QUESTIONS_PER_ROUND } from '../../lib/charQuest'
 import { parseResultBody } from '../../lib/charquest/parseResultBody'
@@ -78,9 +79,16 @@ async function flushMicrotasks() {
 // CYJ-38 AC #2: the signed-in CTA ("Continue playing") is inert — clicking it
 // must not change the route. This probe renders the current location so tests
 // can assert the URL is unchanged after the click (Lobby.test.tsx pattern).
+// CYJ-55: shows path+query+hash so the fragment-consumption tests can assert
+// Landing stripped the one-shot cyj_session fragment; empty search/hash render
+// as nothing, keeping the plain-path assertions intact.
 function UrlProbe() {
   const location = useLocation()
-  return <output data-testid="url-probe">{location.pathname}</output>
+  return (
+    <output data-testid="url-probe">
+      {location.pathname + location.search + location.hash}
+    </output>
+  )
 }
 
 async function renderLanding(route: string): Promise<HTMLElement> {
@@ -99,7 +107,7 @@ async function renderLanding(route: string): Promise<HTMLElement> {
       <MemoryRouter initialEntries={[route]}>
         <Routes>
           <Route path="/" element={<><Landing /><UrlProbe /></>} />
-          <Route path="/lobby" element={<p>lobby-destination</p>} />
+          <Route path="/idioms" element={<p>idioms-destination</p>} />
           <Route path="/profile" element={<><p>profile-destination</p><UrlProbe /></>} />
         </Routes>
       </MemoryRouter>,
@@ -144,7 +152,7 @@ describe('Landing auth_error banner (CYJ-14 AC #3)', () => {
 
 describe('Landing Google sign-in (CYJ-14 AC #1)', () => {
   // CYJ-16 AC #1: with no query params at all, the Google sign-in control
-  // renders and is the real OAuth control (not the mock /lobby navigate).
+  // renders and is the real OAuth control (not the mock /idioms navigate).
   it('renders the Google sign-in button on / with no query params', async () => {
     const container = await renderLanding('/')
 
@@ -272,7 +280,7 @@ describe('Landing session check (CYJ-19)', () => {
   })
 
   // AC #3 (CYJ-39, carrying CYJ-38's inert contract): clicking "Start Playing"
-  // performs NO navigation — the route stays on / (probe unchanged), /lobby
+  // performs NO navigation — the route stays on / (probe unchanged), /idioms
   // never renders, and navigateTo (full-page navigation) never fires.
   it('clicking "Start Playing" changes neither the route nor the URL', async () => {
     vi.stubGlobal('fetch', sessionFetchStub(sessionUser))
@@ -288,7 +296,7 @@ describe('Landing session check (CYJ-19)', () => {
       for (let i = 0; i < 10; i++) await Promise.resolve()
     })
 
-    expect(container.textContent).not.toContain('lobby-destination')
+    expect(container.textContent).not.toContain('idioms-destination')
     expect(container.querySelector('[data-testid="url-probe"]')?.textContent).toBe('/')
     expect(navCalls.urls).toEqual([])
   })
@@ -356,6 +364,54 @@ describe('Landing session check (CYJ-19)', () => {
   })
 })
 
+// CYJ-55: the OAuth success redirect lands on / (flow.ts), carrying the raw
+// session token in a #cyj_session URL fragment — so Landing (the route that
+// renders /) consumes it: store durably (so sessionClient can attach it as
+// x-cyj-session), strip it from the URL before it hits browser history, and
+// still run the session fetch. These tests moved here verbatim from
+// Lobby.test.tsx, where the fragment effect lived before the /lobby → /idioms
+// rename moved the success landing from /lobby to /.
+describe('Landing cyj_session fragment consumption (CYJ-15 AC #1, moved CYJ-55)', () => {
+  const USER = {
+    id: 'u-1',
+    email: 'player@example.com',
+    display_name: 'Test Player',
+    avatar_url: 'https://example.com/p.png',
+  }
+
+  it('consumes cyj_session from the URL fragment, stores it, strips it, and fetches /me with the header', async () => {
+    const spy = vi.fn(() => Promise.resolve(new Response(JSON.stringify({ user: USER }), { status: 200 })))
+    vi.stubGlobal('fetch', spy)
+    const container = await renderLanding('/?flags=flag-cyj-7#cyj_session=tok-from-callback')
+    await flushMicrotasks()
+    // stored durably — exactly what fetchCurrentUser later attaches
+    expect(localStorage.getItem(SESSION_TOKEN_KEY)).toBe('tok-from-callback')
+    // stripped from the router's current location via a replace navigation
+    expect(container.querySelector('[data-testid="url-probe"]')?.textContent).not.toContain('cyj_session')
+    // the session fetch ran, carrying the token header
+    expect(spy).toHaveBeenCalled()
+    const [, init] = spy.mock.calls[0] as unknown as [string, RequestInit]
+    expect(new Headers(init.headers).get('x-cyj-session')).toBe('tok-from-callback')
+    expect(container.textContent).toContain('Welcome back Test Player')
+  })
+
+  // CYJ-16: the flag gate is retired — this flagless URL is exactly what the
+  // OAuth callback produces (flow.ts echoes flags only when present). The
+  // fragment must still be consumed end-to-end: stored, stripped, and the
+  // session fetch must run with the token header.
+  it('with no flags, still consumes a cyj_session fragment (stores, strips, fetches)', async () => {
+    const spy = vi.fn(() => Promise.resolve(new Response(JSON.stringify({ user: USER }), { status: 200 })))
+    vi.stubGlobal('fetch', spy)
+    const container = await renderLanding('/#cyj_session=tok-from-callback')
+    await flushMicrotasks()
+    expect(localStorage.getItem(SESSION_TOKEN_KEY)).toBe('tok-from-callback')
+    expect(container.querySelector('[data-testid="url-probe"]')?.textContent).not.toContain('cyj_session')
+    const [, init] = spy.mock.calls[0] as unknown as [string, RequestInit]
+    expect(new Headers(init.headers).get('x-cyj-session')).toBe('tok-from-callback')
+    expect(container.textContent).toContain('Welcome back Test Player')
+  })
+})
+
 describe('Landing Google sign-in (CYJ-10 AC #4)', () => {
   it('clicking sign-in calls the start endpoint programmatically and navigates to the redirect it returns', async () => {
     const googleUrl = 'https://accounts.google.com/o/oauth2/v2/auth?client_id=x&state=abc'
@@ -393,14 +449,14 @@ describe('Landing Google sign-in (CYJ-10 AC #4)', () => {
 
     expect(container.querySelector('[role="alert"]')?.textContent).toContain('Sign-in failed')
     expect(navCalls.urls).toEqual([])
-    // still on the landing screen — the mock /lobby navigate must NOT fire
+    // still on the landing screen — the mock /idioms navigate must NOT fire
     expect(container.querySelector('.landing-google')).not.toBeNull()
-    expect(container.textContent).not.toContain('lobby-destination')
+    expect(container.textContent).not.toContain('idioms-destination')
   })
 
   // CYJ-16: the functions URL is the only remaining gate — unconfigured local
-  // dev keeps the mock /lobby navigate instead of fetching a bogus URL.
-  it('functions URL unconfigured: router-navigates to /lobby with zero network calls', async () => {
+  // dev keeps the mock /idioms navigate instead of fetching a bogus URL.
+  it('functions URL unconfigured: router-navigates to /idioms with zero network calls', async () => {
     configState.functionsUrl = ''
     try {
       const fetchSpy = vi.fn()
@@ -411,7 +467,7 @@ describe('Landing Google sign-in (CYJ-10 AC #4)', () => {
 
       expect(fetchSpy).not.toHaveBeenCalled()
       expect(navCalls.urls).toEqual([])
-      expect(container.textContent).toContain('lobby-destination')
+      expect(container.textContent).toContain('idioms-destination')
     } finally {
       configState.functionsUrl = 'https://fn.example'
     }
@@ -569,7 +625,7 @@ describe('Landing redesign smoke', () => {
     expect(names[names.length - 1]).toContain('Idiom Chain')
   })
 
-  it('Idiom Chain card links to /lobby (the live multiplayer game)', async () => {
+  it('Idiom Chain card links to /idioms (the live multiplayer game)', async () => {
     const container = await renderLanding('/')
     await flushMicrotasks()
 
@@ -577,7 +633,7 @@ describe('Landing redesign smoke', () => {
       c.textContent?.includes('Idiom Chain'),
     )
     expect(idiomCard).toBeDefined()
-    const link = idiomCard!.querySelector('a[href="/lobby"]')
+    const link = idiomCard!.querySelector('a[href="/idioms"]')
     expect(link).not.toBeNull()
   })
 })
