@@ -13,6 +13,15 @@ export interface AuthUser {
   avatar_url: string | null
 }
 
+/** CYJ-54: the tri-state result of a session lookup — what a session-gated
+ * screen (e.g. /profile) needs to distinguish "not signed in" (redirect)
+ * from "auth broken" (visible error) instead of re-deriving status from a
+ * null user. */
+export type SessionOutcome =
+  | { kind: 'signed-in'; user: AuthUser }
+  | { kind: 'signed-out' }
+  | { kind: 'error' }
+
 /** CYJ-26: module-level session cache, keyed on the stored token so an OAuth
  * hand-off (token change) naturally misses. `user: null` entries are the
  * definitive signed-out state (only ever written by a 401), never a cached
@@ -105,6 +114,46 @@ export async function fetchCurrentUser(): Promise<AuthUser | null> {
 }
 
 async function requestCurrentUser(token: string | null): Promise<AuthUser | null> {
+  const outcome = await requestSessionOutcome(token)
+  if (outcome.kind === 'signed-in') {
+    cached = { token, user: outcome.user }
+    return outcome.user
+  }
+  if (outcome.kind === 'signed-out') {
+    // The 401 is the definitive signed-out state, not a transient failure:
+    // cache it so re-navigating while signed out doesn't refetch. Safe even
+    // though the token was just cleared — the key mismatch on the next read
+    // simply falls through to one clean signed-out fetch.
+    cached = { token, user: null }
+    return null
+  }
+  return null
+}
+
+/**
+ * CYJ-54: tri-state session resolver for session-gated screens (Profile).
+ * Shares the exact request path with fetchCurrentUser but deliberately has
+ * NO cache and no in-flight dedupe — Profile mounts once per navigation (the
+ * CYJ-26 cache answers sequential mounts of the same session, which Profile
+ * doesn't have), and its signed-out vs error distinction must never be
+ * flattened into a cached null. Unconfigured FUNCTIONS_URL (local dev)
+ * resolves signed-out, matching fetchCurrentUser's null so the caller's
+ * signed-out path (redirect) applies there too.
+ */
+export async function fetchSessionOutcome(): Promise<SessionOutcome> {
+  if (!FUNCTIONS_URL) return { kind: 'signed-out' }
+  return requestSessionOutcome(readSessionToken())
+}
+
+/**
+ * The shared /auth/me transport. Never rejects: 401 → signed-out (the stored
+ * token is cleared, as before); 200 with a user → signed-in (avatar URL
+ * https-validated); non-ok non-401, network throw, and malformed 200 →
+ * error. The malformed-200 and network-throw cases warn (rule 12), exactly
+ * as fetchCurrentUser always has; a non-ok non-401 stays quiet, matching
+ * fetchCurrentUser's silent null. Cache writes are the caller's job.
+ */
+async function requestSessionOutcome(token: string | null): Promise<SessionOutcome> {
   try {
     const res = await fetch(`${FUNCTIONS_URL}/auth/me`, {
       credentials: 'include',
@@ -115,26 +164,19 @@ async function requestCurrentUser(token: string | null): Promise<AuthUser | null
     })
     if (res.status === 401) {
       clearSessionToken()
-      // The 401 is the definitive signed-out state, not a transient failure:
-      // cache it so re-navigating while signed out doesn't refetch. Safe even
-      // though the token was just cleared — the key mismatch on the next read
-      // simply falls through to one clean signed-out fetch.
-      cached = { token, user: null }
-      return null
+      return { kind: 'signed-out' }
     }
-    if (!res.ok) return null
+    if (!res.ok) return { kind: 'error' }
     const body = await res.json()
     const user = body?.user
     if (!user) {
       console.warn('fetchCurrentUser: 200 response without a user payload')
-      return null
+      return { kind: 'error' }
     }
-    const authUser = { ...user, avatar_url: httpsUrlOrNull(user.avatar_url) }
-    cached = { token, user: authUser }
-    return authUser
+    return { kind: 'signed-in', user: { ...user, avatar_url: httpsUrlOrNull(user.avatar_url) } }
   } catch (err) {
     console.warn('fetchCurrentUser: session fetch failed', err)
-    return null
+    return { kind: 'error' }
   }
 }
 

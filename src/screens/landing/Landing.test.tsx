@@ -474,6 +474,106 @@ describe('Landing Google sign-in (CYJ-10 AC #4)', () => {
   })
 })
 
+// ---- CYJ-53: Settings entry in the mobile menu; Google sign-in when logged out ----
+
+describe('Landing mobile menu (CYJ-53)', () => {
+  const CYJ53_USER = {
+    id: 'u1',
+    email: 'janedoe@example.com',
+    display_name: 'Jane Doe',
+    avatar_url: null,
+  }
+
+  function sessionFetchStub(user: Record<string, unknown> | null, status = 200) {
+    return vi.fn((input: RequestInfo | URL) => {
+      const url = String(input)
+      if (url.endsWith('/auth/me')) {
+        return Promise.resolve(
+          new Response(JSON.stringify(user ? { user } : { error: 'no session' }), { status }),
+        )
+      }
+      return Promise.resolve(
+        new Response(JSON.stringify({ error: 'unauthorized' }), { status: 401 }),
+      )
+    })
+  }
+
+  async function openMenu(container: HTMLElement) {
+    const menuBtn = container.querySelector<HTMLButtonElement>('.lz-menu-btn')!
+    expect(menuBtn.getAttribute('aria-expanded')).toBe('false')
+    await act(async () => {
+      menuBtn.click()
+      for (let i = 0; i < 10; i++) await Promise.resolve()
+    })
+    expect(menuBtn.getAttribute('aria-expanded')).toBe('true')
+    const menu = container.querySelector('.lz-menu')
+    expect(menu).not.toBeNull()
+    return menu!
+  }
+
+  const menuButton = (menu: Element, label: string) =>
+    Array.from(menu.querySelectorAll('button')).find((b) => b.textContent?.trim() === label)
+
+  // AC #1/#2: with an active session, the opened mobile menu shows "Settings"
+  // alongside "Start Playing"; tapping it router-navigates to /profile and
+  // closes the menu. Queries are scoped to .lz-menu so the desktop nav
+  // instance (which jsdom also renders at width 0) can't satisfy them.
+  it('signed-in menu: Settings present next to Start Playing; tap navigates to /profile and closes the menu', async () => {
+    vi.stubGlobal('fetch', sessionFetchStub(CYJ53_USER))
+    const container = await renderLanding('/')
+    await flushMicrotasks()
+
+    const menu = await openMenu(container)
+    expect(menu.querySelector('a.push-btn')?.textContent?.trim()).toBe('Start Playing')
+    const settings = menuButton(menu, 'Settings')
+    expect(settings).toBeDefined()
+
+    await act(async () => {
+      settings!.click()
+      for (let i = 0; i < 10; i++) await Promise.resolve()
+    })
+
+    expect(container.querySelector('[data-testid="url-probe"]')?.textContent).toBe('/profile')
+    expect(container.textContent).toContain('profile-destination')
+    expect(container.querySelector('.lz-menu')).toBeNull()
+  })
+
+  // AC #3: signed-out, the opened menu shows "Sign in with Google" instead of
+  // "Settings" (the control already existed; this locks the contract).
+  it('signed-out menu: Sign in with Google inside the menu, no Settings inside the menu', async () => {
+    vi.stubGlobal('fetch', sessionFetchStub(null, 401))
+    const container = await renderLanding('/')
+    await flushMicrotasks()
+
+    const menu = await openMenu(container)
+    const google = menu.querySelector('.landing-google')
+    expect(google).not.toBeNull()
+    expect(google!.textContent).toContain('Sign in with Google')
+    expect(menuButton(menu, 'Settings')).toBeUndefined()
+  })
+
+  // While the session check is in flight, the opened menu shows neither
+  // control — just the links and the Start Playing anchor.
+  it('loading-session menu: neither Settings nor Google button inside the menu', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((input: RequestInfo | URL) => {
+        if (String(input).endsWith('/auth/me')) return new Promise<Response>(() => {})
+        return Promise.resolve(
+          new Response(JSON.stringify({ error: 'unauthorized' }), { status: 401 }),
+        )
+      }),
+    )
+    const container = await renderLanding('/')
+    await flushMicrotasks()
+
+    const menu = await openMenu(container)
+    expect(menuButton(menu, 'Settings')).toBeUndefined()
+    expect(menu.querySelector('.landing-google')).toBeNull()
+    expect(menu.querySelector('a.push-btn')?.textContent?.trim()).toBe('Start Playing')
+  })
+})
+
 describe('charQuest question builder', () => {
   // Deterministic PRNG (mulberry32) so the random picks are reproducible
   // in CI — the lib takes `rand` as an injectable for exactly this.

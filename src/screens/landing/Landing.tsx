@@ -200,6 +200,20 @@ export default function Landing() {
             <a href="#play" onClick={() => setMenuOpen(false)} className="push-btn">
               Start Playing
             </a>
+            {/* CYJ-53: signed-in mobile menu gains the same Settings control the
+                desktop nav has — /profile is a client-side route, so a button. */}
+            {sessionStatus === 'signed-in' && (
+              <button
+                type="button"
+                className="push-btn"
+                onClick={() => {
+                  setMenuOpen(false)
+                  navigate('/profile')
+                }}
+              >
+                Settings
+              </button>
+            )}
           </nav>
         )}
       </header>

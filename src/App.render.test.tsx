@@ -23,8 +23,13 @@ const ROUTES = [
   '/profile',
 ]
 
+// CYJ-54: /profile is session-gated and its loading state renders nothing
+// (see the dedicated test below), so the <main> landmark expectation covers
+// the remaining routes.
+const MAIN_LANDMARK_ROUTES = ROUTES.filter((r) => r !== '/profile')
+
 describe('mock-up routes render without errors (AC #3)', () => {
-  it.each(ROUTES)('route %s renders a <main> landmark', (route) => {
+  it.each(MAIN_LANDMARK_ROUTES)('route %s renders a <main> landmark', (route) => {
     const html = renderRoute(route)
     expect(html).toContain('<main')
   })
@@ -86,9 +91,13 @@ describe('mock-up routes render without errors (AC #3)', () => {
     }
   })
 
-  it('profile shows the fixture identity and stats', () => {
+  // CYJ-54: Profile is session-gated — SSR runs no effects, so the server
+  // render is the loading state (renders nothing), never the old mock
+  // fixture identity that used to live here (AC #3).
+  it('profile SSR renders nothing while the session check is pending (CYJ-54)', () => {
     const html = renderRoute('/profile')
-    expect(html).toContain(PROFILE.name)
-    expect(html).toContain('Games played')
+    expect(html).not.toContain('<main')
+    expect(html).not.toContain(PROFILE.name)
+    expect(html).not.toContain('Games played')
   })
 })
