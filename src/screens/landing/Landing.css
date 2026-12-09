@@ -697,6 +697,12 @@
   font-size: 14px;
 }
 
+.miaoyu .cq-next {
+  margin-top: 0.5rem;
+  padding: 0.4rem 1rem;
+  font-size: 14px;
+}
+
 .miaoyu .cq-stats {
   font-size: 12px;
   color: hsl(var(--lz-ink-soft));

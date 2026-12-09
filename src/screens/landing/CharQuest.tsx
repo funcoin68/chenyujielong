@@ -82,6 +82,10 @@ export function CharQuest({ signedIn }: { signedIn: boolean }) {
   // StrictMode double-effects must not double-send. Reset per round in
   // beginRound (same discipline as inFlightRef).
   const saveFiredRef = useRef(false)
+  // CYJ-48: wrong answers hold for review and advance only via the explicit
+  // Next control. The ref dedupes same-tick double clicks — advance() uses a
+  // functional setIndex, so two calls in one tick would skip a question.
+  const nextFiredRef = useRef(false)
   // CYJ-47: the "End Game" confirmation dialog. While it is open the round is
   // frozen — the pending advance timer lives in advanceTimerRef so the dialog
   // handlers can clear/re-arm it explicitly.
@@ -114,6 +118,7 @@ export function CharQuest({ signedIn }: { signedIn: boolean }) {
       setSaveState('idle')
       setSaveError('')
       saveFiredRef.current = false
+      nextFiredRef.current = false
       setPhase('playing')
     }
     if (!signedIn) {
@@ -202,7 +207,8 @@ export function CharQuest({ signedIn }: { signedIn: boolean }) {
   }, [phase, signedIn, saveRound])
 
   // Advances past the answered question — to the result phase on the last
-  // one. Shared by pick's timer and the end-confirm dialog's cancel re-arm.
+  // one. Reached via the correct-pick timer, the Next control (CYJ-48), and
+  // the end-confirm dialog's cancel re-arm.
   const advance = useCallback(() => {
     advanceTimerRef.current = null
     if (index + 1 >= round.length) {
@@ -226,6 +232,7 @@ export function CharQuest({ signedIn }: { signedIn: boolean }) {
   const pick = (option: string) => {
     if (phase !== 'playing' || picked || eliminated.has(option)) return
     setPicked(option)
+    nextFiredRef.current = false
     setOutcomes((l) => [...l, { character: question.card.char, correct: option === question.answer }])
     if (option === question.answer) {
       const newScore = score + POINTS_CORRECT
@@ -234,12 +241,22 @@ export function CharQuest({ signedIn }: { signedIn: boolean }) {
       setCorrectCount((n) => n + 1)
       setStreak(newStreak)
       if (newStreak > 0 && newStreak % 5 === 0) popConfetti(18)
+      advanceTimerRef.current = window.setTimeout(advance, ADVANCE_MS)
     } else {
+      // CYJ-48: wrong answers hold for review — no auto-advance timer; only
+      // the explicit Next control moves the round on.
       setStreak(0)
       setShake(true)
       window.setTimeout(() => setShake(false), 400)
     }
-    advanceTimerRef.current = window.setTimeout(advance, ADVANCE_MS)
+  }
+
+  // CYJ-48: explicit advance out of the wrong-answer review state — exactly
+  // one question per activation (the ref blocks same-tick double clicks).
+  const next = () => {
+    if (phase !== 'playing' || !picked || nextFiredRef.current) return
+    nextFiredRef.current = true
+    advance()
   }
 
   // CYJ-47: opening the dialog freezes the round — a pick made inside the
@@ -255,9 +272,13 @@ export function CharQuest({ signedIn }: { signedIn: boolean }) {
 
   const cancelEnd = () => {
     setConfirmEndOpen(false)
-    // A pick was mid-advance when the dialog froze the round — re-arm so the
-    // round continues: same question, picked feedback, score all intact.
-    if (picked) advanceTimerRef.current = window.setTimeout(advance, ADVANCE_MS)
+    // A CORRECT pick was mid-advance when the dialog froze the round — re-arm
+    // so the round continues: same question, picked feedback, score intact.
+    // A wrong pick has no timer (CYJ-48 review state), so there is nothing to
+    // re-arm; Next remains the only way forward.
+    if (picked && picked === question?.answer) {
+      advanceTimerRef.current = window.setTimeout(advance, ADVANCE_MS)
+    }
   }
 
   const confirmEnd = () => {
@@ -417,6 +438,11 @@ export function CharQuest({ signedIn }: { signedIn: boolean }) {
                     ? `Correct! +${POINTS_CORRECT} points`
                     : `Answer: ${question.card.char} (${question.answer})`}
                 </p>
+              )}
+              {picked && picked !== question.answer && (
+                <button type="button" onClick={next} className="push-btn cq-next">
+                  Next
+                </button>
               )}
             </div>
           </>
