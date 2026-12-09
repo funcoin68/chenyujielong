@@ -382,7 +382,11 @@ describe('nextSetDecision (CYJ-41)', () => {
       { sessionId: 's-1', results: pool.map((row) => ({ character: row.character, correct: true })) },
     ]
     const decision = nextSetDecision({ history: fullHistory, pool, size: 3, llmOutput: null })
-    expect(decision.body.characters.map((r) => r.character)).toEqual(['一', '三', '二'])
+    // CYJ-67: the reset set is rotated by recorded-outcome depth (5 outcomes →
+    // offset 5 % 3 = 2), not the constant prefix — but it is still non-empty
+    // and still recycles excluded characters (repeats beat empty).
+    expect(decision.body.characters.map((r) => r.character)).toEqual(['二', '学', '爱'])
+    expect(decision.body.characters.length).toBeGreaterThan(0)
     expect(decision.body.fallback).toBe(true)
     expect(decision.body.based_on_sessions).toEqual(['s-1'])
   })
