@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { fetchSessionOutcome } from '../auth/sessionClient'
+import { speakChinese } from '../quest/speech'
 import {
   GRID_TILES,
   START_HEARTS,
@@ -31,8 +32,18 @@ type OverKind = 'win' | 'hearts'
  * CYJ-61: `embedded` renders the game without its own topbar (a Landing-owned
  * Modal supplies title + close) and in a <div> instead of a <main>, so the
  * page keeps a single <main> landmark. All game logic is identical.
+ *
+ * CYJ-62: `onExit` (embedded only) wires the in-game End Game control: it
+ * quits the run without entering the 'over' phase, so the result-save effect
+ * never fires — quitting persists nothing.
  */
-export default function PinyinPop({ embedded = false }: { embedded?: boolean }) {
+export default function PinyinPop({
+  embedded = false,
+  onExit,
+}: {
+  embedded?: boolean
+  onExit?: () => void
+}) {
   const [phase, setPhase] = useState<Phase>('boot')
   const [tiles, setTiles] = useState<PopTile[]>([])
   const [target, setTarget] = useState('')
@@ -230,6 +241,15 @@ export default function PinyinPop({ embedded = false }: { embedded?: boolean }) 
             ))}
           </span>
         </div>
+        {/* CYJ-62: End Game quits the run via onExit without touching phase,
+            so the phase==='over' save effect cannot fire — nothing persists.
+            Visible in all phases, including 'over' (where it simply closes,
+            consistent with the finished save). */}
+        {embedded && onExit && (
+          <button type="button" onClick={() => onExit()} className="btn btn-outline">
+            End Game
+          </button>
+        )}
       </div>
 
       {phase === 'boot' && (
@@ -257,7 +277,32 @@ export default function PinyinPop({ embedded = false }: { embedded?: boolean }) 
       {(phase === 'playing' || phase === 'over') && (
         <>
           <p className="pp-target" aria-label={`Target pinyin ${target}`}>
-            Find the tile reading <strong className="pp-target-pinyin">{target}</strong>
+            Find the tile reading{' '}
+            <span className="pp-target-row">
+              <strong className="pp-target-pinyin">{target}</strong>
+              {/* CYJ-62 (CYJ-57 pattern): hear the target pronounced; the
+                  helper's cancel-before-speak makes a re-click replay. */}
+              <button
+                type="button"
+                className="pp-speak"
+                aria-label="Hear it pronounced"
+                onClick={() => speakChinese(target)}
+              >
+                <svg
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth={2.2}
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  viewBox="0 0 24 24"
+                  aria-hidden="true"
+                >
+                  <path d="M11 5 6.5 9H3v6h3.5L11 19V5z" />
+                  <path d="M15.5 8.5a5 5 0 0 1 0 7" />
+                  <path d="M18.5 5.5a9.5 9.5 0 0 1 0 13" />
+                </svg>
+              </button>
+            </span>
           </p>
           <div className="pp-grid" role="group" aria-label="Character tiles">
             {tiles.map((tile) => (

@@ -109,7 +109,6 @@ async function renderLanding(route: string): Promise<HTMLElement> {
           <Route path="/" element={<><Landing /><UrlProbe /></>} />
           <Route path="/idioms" element={<p>idioms-destination</p>} />
           <Route path="/profile" element={<><p>profile-destination</p><UrlProbe /></>} />
-          <Route path="/games/pinyin-pop" element={<p>pinyinpop-destination</p>} />
         </Routes>
       </MemoryRouter>,
     )
@@ -2531,9 +2530,10 @@ describe('Game Plaza Char Quest (CYJ-51)', () => {
     expect(findButton(gameCard(container, 'Word Factory'), 'Notify me')).toBeDefined()
   })
 
-  // CYJ-60 AC #1: the Pinyin Pop card is live without any feature flag — Live
-  // chip, Play CTA (no Notify me), and Play navigates to the game's route.
-  it('renders the Pinyin Pop card live and Play navigates to /games/pinyin-pop', async () => {
+  // CYJ-60 AC #1 + CYJ-62 AC #2: the Pinyin Pop card is live without any
+  // feature flag — Live chip, Play CTA (no Notify me) — and Play opens the
+  // game in a modal in place, without navigating to the game's route.
+  it('renders the Pinyin Pop card live and Play opens the modal without navigating', async () => {
     const container = await renderLanding('/')
     await flushMicrotasks()
 
@@ -2547,7 +2547,14 @@ describe('Game Plaza Char Quest (CYJ-51)', () => {
       play!.click()
       for (let i = 0; i < 10; i++) await Promise.resolve()
     })
-    expect(container.textContent).toContain('pinyinpop-destination')
+    // No navigation: the URL stays on the landing page (AC #2).
+    expect(container.querySelector('[data-testid="url-probe"]')!.textContent).toBe('/')
+    // The game opens in the shared modal on the landing page.
+    const dialog = container.querySelector('[role="dialog"]')
+    expect(dialog).not.toBeNull()
+    await flushMicrotasks()
+    expect(dialog!.querySelector('.pp-target')).not.toBeNull()
+    expect(dialog!.querySelectorAll('.pp-tile').length).toBeGreaterThan(0)
   })
 
   // AC #1/#7: Play mounts the char → pinyin quiz (the hero quiz's direction)
@@ -2756,6 +2763,127 @@ describe('Pinyin Pop landing modal (CYJ-61)', () => {
     expect(urlOf(container)).toBe('/games/pinyin-pop')
     expect(dialogOf(container)).not.toBeNull()
     expect(container.querySelector('#games')).not.toBeNull()
+  })
+
+  // ---- CYJ-62: End Game + speaker icon inside the Pinyin Pop modal ----
+
+  const resultCallsOf = (spy: ReturnType<typeof vi.fn>) =>
+    spy.mock.calls.filter(([url]) => String(url).includes('/char-quest/result'))
+
+  interface UtteranceLike {
+    text: string
+    lang: string
+    voice: unknown
+  }
+
+  function installSpeechMock() {
+    const utterances: UtteranceLike[] = []
+    const speak = vi.fn((u: UtteranceLike) => {
+      utterances.push(u)
+    })
+    const cancel = vi.fn()
+    class MockUtterance {
+      text: string
+      lang = ''
+      voice: unknown = null
+      constructor(text: string) {
+        this.text = text
+      }
+    }
+    vi.stubGlobal('speechSynthesis', { speak, cancel, getVoices: () => [] })
+    vi.stubGlobal('SpeechSynthesisUtterance', MockUtterance)
+    return { speak, cancel, utterances }
+  }
+
+  // AC #3 + AC #4: End Game quits the run, closes the modal, returns to the
+  // plain landing page — and persists nothing (the save effect only fires on
+  // a natural finish, which End Game never reaches).
+  it('End Game quits the run, closes the modal, and saves nothing', async () => {
+    const fetchSpy = defaultFetchStub()
+    vi.stubGlobal('fetch', fetchSpy)
+    const container = await renderWithGameRoute('/')
+    await flushMicrotasks()
+    await clickPlay(container)
+    expect(dialogOf(container)).not.toBeNull()
+
+    await act(async () => {
+      findButton(container, 'End Game')!.click()
+      for (let i = 0; i < 10; i++) await Promise.resolve()
+    })
+
+    expect(dialogOf(container)).toBeNull()
+    expect(urlOf(container)).toBe('/')
+    expect(container.querySelector('#games')).not.toBeNull()
+    expect(resultCallsOf(fetchSpy)).toHaveLength(0)
+  })
+
+  // AC #5: after End Game, Play again remounts a fresh run — full grid, zero
+  // score, full hearts; no state leaks from the abandoned round.
+  it('reopening Pinyin Pop after End Game starts a fresh run', async () => {
+    const container = await renderWithGameRoute('/')
+    await flushMicrotasks()
+    await clickPlay(container)
+
+    // Pop one matching tile so the abandoned round is visibly in progress.
+    const target = container.querySelector('.pp-target-pinyin')!.textContent!.trim()
+    const match = Array.from(container.querySelectorAll<HTMLButtonElement>('.pp-tile')).find(
+      (t) => CHAR_CARDS.find((c) => c.char === t.textContent!.trim())!.pinyin === target,
+    )!
+    await act(async () => {
+      match.click()
+      for (let i = 0; i < 10; i++) await Promise.resolve()
+    })
+    expect(container.querySelectorAll('.pp-tile')).toHaveLength(15)
+
+    await act(async () => {
+      findButton(container, 'End Game')!.click()
+      for (let i = 0; i < 10; i++) await Promise.resolve()
+    })
+    expect(dialogOf(container)).toBeNull()
+
+    await clickPlay(container)
+    await flushMicrotasks()
+    expect(container.querySelectorAll('.pp-tile')).toHaveLength(16)
+    expect(container.querySelector('[aria-label^="Score "]')?.getAttribute('aria-label')).toBe('Score 0')
+    expect(container.querySelector('[aria-label^="Hearts "]')?.getAttribute('aria-label')).toBe('Hearts 3')
+  })
+
+  // AC #6 + AC #7 (CYJ-59 layout): the speaker icon shares the target
+  // prompt's row, immediately to its right at all viewport widths; clicking
+  // speaks the displayed target as a zh-CN utterance, and re-click replays.
+  it('speaker icon sits inline-right of the target prompt and speaks zh-CN', async () => {
+    const speech = installSpeechMock()
+    const container = await renderWithGameRoute('/')
+    await flushMicrotasks()
+    await clickPlay(container)
+
+    const prompt = container.querySelector('.pp-target-pinyin')!
+    const target = prompt.textContent!.trim()
+    const button = container.querySelector<HTMLButtonElement>(
+      'button.pp-speak[aria-label="Hear it pronounced"]',
+    )!
+    // Inline-right of the prompt: same row, immediately to its right.
+    const row = prompt.parentElement!
+    expect(row.classList.contains('pp-target-row')).toBe(true)
+    expect(button.parentElement).toBe(row)
+    expect(prompt.nextElementSibling).toBe(button)
+
+    await act(async () => {
+      button.click()
+    })
+    expect(speech.cancel).toHaveBeenCalledTimes(1)
+    expect(speech.speak).toHaveBeenCalledTimes(1)
+    expect(speech.utterances).toHaveLength(1)
+    expect(speech.utterances[0].text).toBe(target)
+    expect(speech.utterances[0].lang).toBe('zh-CN')
+
+    // Re-click cancels and re-speaks (replay).
+    await act(async () => {
+      button.click()
+    })
+    expect(speech.cancel).toHaveBeenCalledTimes(2)
+    expect(speech.speak).toHaveBeenCalledTimes(2)
+    expect(speech.utterances).toHaveLength(2)
   })
 })
 
