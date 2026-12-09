@@ -63,9 +63,9 @@ const GAMES: Game[] = [
       </svg>
     ),
   },
-  // CYJ-61: Pinyin Pop plays in an on-page modal instead of a separate
-  // screen; its Play soft-navigates to the game's route and the plaza derives
-  // the modal from that route (deep-link/refresh-safe).
+  // CYJ-62: Pinyin Pop plays in an on-page modal; Play opens it in place with
+  // no navigation. The route stays as a deep link only — a direct visit (or a
+  // refresh with the URL unchanged) initializes the modal open.
   {
     id: 'pinyin',
     name: 'Pinyin Pop',
@@ -165,11 +165,17 @@ export function GamePlaza({
   const [done, setDone] = useState(false)
   const [error, setError] = useState('')
   const navigate = useNavigate()
-  // CYJ-61: Pinyin Pop plays in the shared Modal on the landing page; the
-  // modal's open state is derived from the route, so a direct deep-link visit
-  // (or a refresh with the URL unchanged) renders the game open, and closing
-  // navigates back to the landing route.
-  const pinyinPopOpen = useLocation().pathname === '/games/pinyin-pop'
+  const location = useLocation()
+  // CYJ-62: local open state (initial state only; the route stays the deep
+  // link). Closing from a deep link returns to the landing route; on / the
+  // URL is untouched.
+  const [pinyinPopOpen, setPinyinPopOpen] = useState(
+    () => location.pathname === '/games/pinyin-pop',
+  )
+  const closePinyinPop = () => {
+    setPinyinPopOpen(false)
+    if (location.pathname === '/games/pinyin-pop') navigate('/')
+  }
   // CYJ-51: either playable quiz card (CYJ-49 Pinyin Quest, CYJ-51 Char
   // Quest) mounts and auto-starts inside this section on Play; "Take a
   // break" / a confirmed end collapse it back to its idle inline state. A
@@ -243,14 +249,13 @@ export function GamePlaza({
               <span className="lz-tag">{g.age}</span>
             </div>
             {g.id === 'pinyin' ? (
-              // CYJ-60 AC #1 / CYJ-61: flagless Play navigates to the game's
-              // route; the plaza mounts the game in a Modal whenever that
-              // route is active. Disabled until the session check resolves so
-              // a signed-in user is never mis-routed to the guest deck (same
-              // discipline as the inline quiz cards).
+              // CYJ-60 AC #1 / CYJ-62 AC #2: flagless Play opens the game in
+              // the on-page modal without any navigation. Disabled until the
+              // session check resolves so a signed-in user is never mis-routed
+              // to the guest deck (same discipline as the inline quiz cards).
               <button
                 type="button"
-                onClick={() => navigate('/games/pinyin-pop')}
+                onClick={() => setPinyinPopOpen(true)}
                 disabled={!sessionReady}
                 className="push-btn lz-game-btn"
               >
@@ -338,19 +343,20 @@ export function GamePlaza({
         )}
       </div>
 
-      {/* CYJ-61: the Pinyin Pop game plays in the shared Modal (same
-          component/backdrop/close control as everywhere else). Route-derived
-          open state: close navigates back to the landing route, so Escape,
-          backdrop click, and the close button all dismiss via Modal's own
-          handlers. The route stays live as a deep link — a direct visit (or
-          refresh) lands here with the modal already open. */}
+      {/* CYJ-61/CYJ-62: the Pinyin Pop game plays in the shared Modal (same
+          component/backdrop/close control as everywhere else). Local open
+          state: Play opens it in place (no navigation); the route stays live
+          as a deep link only — a direct visit (or refresh) initializes it
+          open, and closing from that route returns to the landing page.
+          Escape, backdrop click, and the close button all dismiss via Modal's
+          own handlers; the in-game End Game button quits via the same close. */}
       {pinyinPopOpen && (
         <Modal
           open
-          onClose={() => navigate('/')}
+          onClose={closePinyinPop}
           title="Pinyin Pop 拼音消消乐"
         >
-          <PinyinPop embedded />
+          <PinyinPop embedded onExit={closePinyinPop} />
         </Modal>
       )}
     </section>

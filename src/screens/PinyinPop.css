@@ -11,11 +11,6 @@
   gap: var(--space-3);
 }
 
-/* CYJ-61: embedded in the shared Modal, the .modal-body owns the padding. */
-.modal-body .pp {
-  padding: 0;
-}
-
 .pp-topbar {
   display: flex;
   align-items: center;
@@ -81,6 +76,40 @@
   margin: 0;
   text-align: center;
   font-size: 1.15rem;
+}
+
+/* CYJ-62 (CYJ-59 pattern): the target pinyin and its speaker button share
+   one inline row, immediately adjacent at all viewport widths. */
+.pp-target-row {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  vertical-align: middle;
+}
+
+.pp-speak {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  background: var(--bg-surface);
+  color: var(--ink-primary);
+  border: 2px solid var(--tile-outline);
+  border-radius: 50%;
+  cursor: pointer;
+  transition: transform 150ms var(--spring), border-color 150ms ease-out;
+}
+
+.pp-speak:hover {
+  transform: translateY(-2px);
+  border-color: var(--brand-red);
+}
+
+.pp-speak svg {
+  width: 22px;
+  height: 22px;
 }
 
 .pp-target-pinyin {
