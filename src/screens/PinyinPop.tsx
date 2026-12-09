@@ -318,12 +318,16 @@ export default function PinyinPop({
             <span className="pp-target-row">
               <strong className="pp-target-pinyin">{target}</strong>
               {/* CYJ-62 (CYJ-57 pattern): hear the target pronounced; the
-                  helper's cancel-before-speak makes a re-click replay. */}
+                  helper's cancel-before-speak makes a re-click replay.
+                  CYJ-68: speak the matching CHARACTER (same input Pinyin
+                  Quest uses) — zh voices read characters reliably, the
+                  tone-marked pinyin string only inconsistently. An empty
+                  grid (post-win) falls back to the pinyin string. */}
               <button
                 type="button"
                 className="pp-speak"
                 aria-label="Hear it pronounced"
-                onClick={() => speakChinese(target)}
+                onClick={() => speakChinese(tiles.find((t) => isMatch(t, target))?.char ?? target)}
               >
                 <svg
                   fill="none"
