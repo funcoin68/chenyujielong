@@ -11,6 +11,11 @@
   gap: var(--space-3);
 }
 
+/* CYJ-61: embedded in the shared Modal, the .modal-body owns the padding. */
+.modal-body .pp {
+  padding: 0;
+}
+
 .pp-topbar {
   display: flex;
   align-items: center;

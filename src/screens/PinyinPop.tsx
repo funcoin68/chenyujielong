@@ -27,8 +27,12 @@ type OverKind = 'win' | 'hearts'
  * clearing the grid wins, losing the last heart ends the game. Question data
  * comes from the existing char-quest Edge Function (game=pinyin_pop); guests
  * play a local-deck draw with zero network calls (CharQuest.tsx precedent).
+ *
+ * CYJ-61: `embedded` renders the game without its own topbar (a Landing-owned
+ * Modal supplies title + close) and in a <div> instead of a <main>, so the
+ * page keeps a single <main> landmark. All game logic is identical.
  */
-export default function PinyinPop() {
+export default function PinyinPop({ embedded = false }: { embedded?: boolean }) {
   const [phase, setPhase] = useState<Phase>('boot')
   const [tiles, setTiles] = useState<PopTile[]>([])
   const [target, setTarget] = useState('')
@@ -193,16 +197,23 @@ export default function PinyinPop() {
     saveRound()
   }, [phase, signedIn, saveRound])
 
+  // The Modal wrapper supplies title + close when embedded; the standalone
+  // screen keeps its own topbar. <main> vs <div>: a Landing page owns the
+  // <main> landmark, so embedded renders a plain container.
+  const Shell = embedded ? 'div' : 'main'
+
   return (
-    <main className="pp">
-      <header className="pp-topbar">
-        <Link to="/" className="btn btn-outline pp-back">
-          ← Plaza
-        </Link>
-        <h1 className="pp-title">
-          Pinyin Pop <span lang="zh">拼音消消乐</span>
-        </h1>
-      </header>
+    <Shell className="pp">
+      {!embedded && (
+        <header className="pp-topbar">
+          <Link to="/" className="btn btn-outline pp-back">
+            ← Plaza
+          </Link>
+          <h1 className="pp-title">
+            Pinyin Pop <span lang="zh">拼音消消乐</span>
+          </h1>
+        </header>
+      )}
 
       <div className="pp-chips">
         <div className="chip" aria-label={`Score ${score}`}>
@@ -300,6 +311,6 @@ export default function PinyinPop() {
           </div>
         </div>
       )}
-    </main>
+    </Shell>
   )
 }

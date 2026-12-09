@@ -7,7 +7,6 @@ import RoomSettingsScreen from './screens/RoomSettingsScreen'
 import Gameplay from './screens/Gameplay'
 import Results from './screens/Results'
 import Profile from './screens/Profile'
-import PinyinPop from './screens/PinyinPop'
 
 /** Spec §3 routing map. Exported so tests can mount it under MemoryRouter. */
 export function AppRoutes() {
@@ -24,8 +23,10 @@ export function AppRoutes() {
       <Route path="/room/:roomId/play" element={<Gameplay />} />
       <Route path="/room/:roomId/results" element={<Results />} />
       <Route path="/profile" element={<Profile />} />
-      {/* CYJ-60: Pinyin Pop 拼音消消乐 — flagless Game Plaza game. */}
-      <Route path="/games/pinyin-pop" element={<PinyinPop />} />
+      {/* CYJ-60/CYJ-61: Pinyin Pop 拼音消消乐 — flagless Game Plaza game,
+          played in a Modal on the landing page; the route stays as a deep
+          link so a direct visit (or refresh) opens the modal. */}
+      <Route path="/games/pinyin-pop" element={<Landing />} />
       <Route path="*" element={<Landing />} />
     </Routes>
   )
