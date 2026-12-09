@@ -1734,6 +1734,13 @@ describe('Pinyin Quest (CYJ-49)', () => {
 
   const plaza = (container: HTMLElement) => container.querySelector('#games')!
 
+  // A single plaza game card located by its name line (CYJ-51: two cards now
+  // render a Play button, so Play lookups must be scoped to one card).
+  const gameCard = (container: HTMLElement, name: string) =>
+    Array.from(plaza(container).querySelectorAll('.lz-game-card')).find((c) =>
+      c.querySelector('.lz-game-name')?.textContent?.includes(name),
+    )!
+
   const plazaQuestCard = (container: HTMLElement) => plaza(container).querySelector('.cq-card')
 
   const nextSetCallsOf = (spy: ReturnType<typeof vi.fn>) =>
@@ -1765,9 +1772,9 @@ describe('Pinyin Quest (CYJ-49)', () => {
     })
   }
 
-  // Clicks the plaza entry's Play control and waits for the quiz to mount.
+  // Clicks the Pinyin Quest card's Play control and waits for the quiz to mount.
   async function clickPlazaPlay(container: HTMLElement) {
-    const play = findButton(plaza(container), 'Play')
+    const play = findButton(gameCard(container, 'Pinyin Quest'), 'Play')
     expect(play).toBeDefined()
     await act(async () => {
       play!.click()
@@ -1814,16 +1821,16 @@ describe('Pinyin Quest (CYJ-49)', () => {
     expect(entry).toBeDefined()
     expect(entry!.textContent).toContain('拼音识字')
     expect(findButton(entry!, 'Play')).toBeDefined()
-    // The pre-existing entries are untouched: Char Quest stays "Coming soon"
-    // and Idiom Chain stays last.
+    // The pre-existing entries: Idiom Chain stays last; the Char Quest card
+    // is now playable too (CYJ-51) — Live chip, Play CTA, no Notify me.
     const names = Array.from(plaza(container).querySelectorAll('.lz-game-name')).map(
       (n) => n.textContent,
     )
     expect(names[names.length - 1]).toContain('Idiom Chain')
-    const charQuestCard = Array.from(plaza(container).querySelectorAll('.lz-game-card')).find(
-      (c) => c.querySelector('.lz-game-name')?.textContent?.includes('Char Quest'),
-    )
-    expect(charQuestCard!.textContent).toContain('Coming soon')
+    const charQuestCard = gameCard(container, 'Char Quest')
+    expect(charQuestCard.querySelector('.game-chip')?.textContent).toBe('Live')
+    expect(findButton(charQuestCard, 'Play')).toBeDefined()
+    expect(findButton(charQuestCard, 'Notify me')).toBeUndefined()
   })
 
   // Session gating: Play stays disabled until the session check resolves, so
@@ -2029,5 +2036,208 @@ describe('Pinyin Quest (CYJ-49)', () => {
     expect(container.querySelector('.cq-card--expanded')).toBeNull()
     expect(container.querySelector('.cq-result')).toBeNull()
     expect(plazaQuestCard(container)!.querySelector('.cq-idle')).not.toBeNull()
+  })
+})
+
+// ---- CYJ-51: the Game Plaza Char Quest card launches the char → pinyin quiz ----
+// The card's Play CTA mounts the same quiz the hero runs (default
+// 'char-to-pinyin' direction, same next-set source, same 'char_quest' enum).
+
+describe('Game Plaza Char Quest (CYJ-51)', () => {
+  const CYJ51_USER = {
+    id: 'u1',
+    email: 'janedoe@example.com',
+    display_name: 'Jane Doe',
+    avatar_url: null,
+  }
+  // Characters deliberately NOT in CHAR_CARDS (same discipline as CYJ-43).
+  const API_ROWS = [
+    { character: '甲', pinyin: ['jiǎ'], complexity: 1 },
+    { character: '乙', pinyin: ['yǐ'], complexity: 1 },
+    { character: '丙', pinyin: ['bǐng'], complexity: 2 },
+    { character: '丁', pinyin: ['dīng'], complexity: 2 },
+  ]
+  const allPinyin = CHAR_CARDS.map((c) => c.pinyin)
+
+  function findButton(root: ParentNode, label: string) {
+    return Array.from(root.querySelectorAll('button')).find(
+      (b) => b.textContent?.trim() === label,
+    )
+  }
+
+  const plaza = (container: HTMLElement) => container.querySelector('#games')!
+
+  const gameCard = (container: HTMLElement, name: string) =>
+    Array.from(plaza(container).querySelectorAll('.lz-game-card')).find((c) =>
+      c.querySelector('.lz-game-name')?.textContent?.includes(name),
+    )!
+
+  const plazaQuestCard = (container: HTMLElement) => plaza(container).querySelector('.cq-card')
+
+  const nextSetCallsOf = (spy: ReturnType<typeof vi.fn>) =>
+    spy.mock.calls.filter(([url]) => String(url).includes('/char-quest/next-set'))
+
+  const resultCallsOf = (spy: ReturnType<typeof vi.fn>) =>
+    spy.mock.calls.filter(([url]) => String(url).includes('/char-quest/result'))
+
+  function signedInFetchStub() {
+    return vi.fn((input: RequestInfo | URL) => {
+      const url = String(input)
+      if (url.endsWith('/auth/me')) {
+        return Promise.resolve(
+          new Response(JSON.stringify({ user: CYJ51_USER }), { status: 200 }),
+        )
+      }
+      if (url.includes('/char-quest/next-set')) {
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({ characters: API_ROWS, based_on_sessions: [], fallback: false }),
+            { status: 200 },
+          ),
+        )
+      }
+      if (url.includes('/char-quest/result')) {
+        return Promise.resolve(new Response('{"sessionId":"s1"}', { status: 201 }))
+      }
+      return Promise.resolve(new Response('{"error":"unauthorized"}', { status: 401 }))
+    })
+  }
+
+  // Clicks the Char Quest card's Play control and waits for the quiz to mount.
+  async function clickCharsPlay(container: HTMLElement) {
+    const play = findButton(gameCard(container, 'Char Quest'), 'Play')
+    expect(play).toBeDefined()
+    await act(async () => {
+      play!.click()
+      for (let i = 0; i < 10; i++) await Promise.resolve()
+    })
+  }
+
+  // Guest-deck correct pinyin for the currently shown character prompt.
+  function shownCharCard(container: HTMLElement) {
+    const char = plazaQuestCard(container)!.querySelector('.cq-char')!.textContent!
+    return CHAR_CARDS.find((c) => c.char === char)!
+  }
+
+  function correctPinyinOption(container: HTMLElement) {
+    const card = shownCharCard(container)
+    return Array.from(
+      plazaQuestCard(container)!.querySelectorAll<HTMLButtonElement>('.cq-option'),
+    ).find((b) => b.textContent === card.pinyin)!
+  }
+
+  function wrongPinyinOption(container: HTMLElement) {
+    const card = shownCharCard(container)
+    return Array.from(
+      plazaQuestCard(container)!.querySelectorAll<HTMLButtonElement>('.cq-option'),
+    ).find((b) => b.textContent !== card.pinyin)!
+  }
+
+  // AC #3/#7: the card is playable — Live chip, Play CTA, no Notify me. The
+  // other 'soon' cards keep their Notify me control.
+  it('renders the chars card with a Live chip and Play CTA — no Notify me', async () => {
+    const container = await renderLanding('/')
+    await flushMicrotasks()
+
+    const charsCard = gameCard(container, 'Char Quest')
+    expect(charsCard.querySelector('.game-chip')?.textContent).toBe('Live')
+    expect(findButton(charsCard, 'Play')).toBeDefined()
+    expect(findButton(charsCard, 'Notify me')).toBeUndefined()
+    // Untouched 'soon' cards still offer Notify me.
+    expect(findButton(gameCard(container, 'Pinyin Pop'), 'Notify me')).toBeDefined()
+    expect(findButton(gameCard(container, 'Word Factory'), 'Notify me')).toBeDefined()
+  })
+
+  // AC #1/#7: Play mounts the char → pinyin quiz (the hero quiz's direction)
+  // inside the plaza, in the CYJ-46 enlarged play area.
+  it('Play launches the char → pinyin quiz: enlarged card, character prompt, pinyin options, one correct answer', async () => {
+    const container = await renderLanding('/')
+    await flushMicrotasks()
+    await clickCharsPlay(container)
+
+    const card = plazaQuestCard(container)!
+    expect(card.classList.contains('cq-card--expanded')).toBe(true)
+    const prompt = card.querySelector('.cq-char')!.textContent!
+    // The prompt is a character, not a pinyin reading.
+    expect(CHAR_CARDS.map((c) => c.char)).toContain(prompt)
+    expect(allPinyin).not.toContain(prompt)
+    const options = Array.from(card.querySelectorAll('.cq-option')).map((b) => b.textContent!)
+    expect(options).toHaveLength(4)
+    for (const opt of options) expect(allPinyin).toContain(opt)
+    expect(options.filter((o) => o === shownCharCard(container).pinyin)).toHaveLength(1)
+    // The hero quiz stays idle and untouched.
+    expect(container.querySelector('#play .cq-card--expanded')).toBeNull()
+    expect(container.querySelector('#play .cq-idle')).not.toBeNull()
+  })
+
+  // AC #2: a signed-in round from the card fetches and saves under the
+  // existing 'char_quest' enum — no new game_enum value.
+  it('signed-in round fetches next-set with game=char_quest and saves game_type char_quest', async () => {
+    const fetchSpy = signedInFetchStub()
+    vi.stubGlobal('fetch', fetchSpy)
+    const container = await renderLanding('/')
+    await flushMicrotasks()
+    await clickCharsPlay(container)
+
+    const [requestUrl] = nextSetCallsOf(fetchSpy)[0] as unknown as [string]
+    expect(requestUrl).toBe('https://fn.example/char-quest/next-set?size=10&game=char_quest')
+
+    const card = plazaQuestCard(container)!
+    vi.useFakeTimers()
+    try {
+      for (const row of API_ROWS) {
+        expect(card.querySelector('.cq-char')?.textContent).toBe(row.character)
+        const options = Array.from(card.querySelectorAll('.cq-option')).map((b) => b.textContent)
+        expect(options).toContain(row.pinyin[0])
+        await act(async () => {
+          Array.from(card.querySelectorAll<HTMLButtonElement>('.cq-option'))
+            .find((b) => b.textContent === row.pinyin[0])!
+            .click()
+          vi.advanceTimersByTime(1000)
+        })
+      }
+    } finally {
+      vi.useRealTimers()
+    }
+    await flushMicrotasks()
+
+    expect(card.querySelector('.cq-result')?.textContent).toContain('Round complete!')
+    const saveCalls = resultCallsOf(fetchSpy)
+    expect(saveCalls).toHaveLength(1)
+    const [, init] = saveCalls[0] as unknown as [string, RequestInit]
+    const body = JSON.parse(init.body as string)
+    expect(body.game_type).toBe('char_quest')
+    expect(body.score).toBe('4/4')
+    expect(body.result).toEqual({ 甲: 'y', 乙: 'y', 丙: 'y', 丁: 'y' })
+    expect(parseResultBody(body).ok).toBe(true)
+  })
+
+  // AC #4: the card-launched quiz retains the CYJ-47 End Game control and the
+  // CYJ-48 wrong-answer hold with explicit Next.
+  it('wrong answer holds for review with Next; End Game control is present', async () => {
+    const container = await renderLanding('/')
+    await flushMicrotasks()
+    await clickCharsPlay(container)
+    const card = plazaQuestCard(container)!
+
+    vi.useFakeTimers()
+    try {
+      await act(async () => {
+        wrongPinyinOption(container).click()
+        vi.advanceTimersByTime(2000)
+      })
+      // Held: same question, review feedback, Next is the only way forward.
+      expect(card.querySelector('.cq-bad')).not.toBeNull()
+      expect(card.querySelector('.cq-chip-sun .mono')?.textContent).toBe('1/10')
+      expect(findButton(card, 'Next')).toBeDefined()
+      expect(findButton(card, 'End Game')).toBeDefined()
+
+      await act(async () => {
+        findButton(card, 'Next')!.click()
+      })
+      expect(card.querySelector('.cq-chip-sun .mono')?.textContent).toBe('2/10')
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })
