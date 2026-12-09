@@ -9,7 +9,7 @@ import './RoomSettingsScreen.css'
  *  room/:id. The host sees editable fields and a working Save (persisted via
  *  the host-only update-room path, 403 for non-hosts server-side); everyone
  *  else — and signed-out visitors — sees the same fields read-only with no
- *  save. A failed GET redirects to /lobby with a visible notice; a failed
+ *  save. A failed GET redirects to /idioms with a visible notice; a failed
  *  save shows a visible error and keeps the user's edits. No fixture fallback
  *  exists on any path. */
 export default function RoomSettingsScreen() {
@@ -43,7 +43,7 @@ export default function RoomSettingsScreen() {
   // same hand-off mechanism the settings screen itself uses for save errors.
   useEffect(() => {
     if (result && result.kind !== 'ok') {
-      navigate('/lobby', {
+      navigate('/idioms', {
         replace: true,
         state: { notice: result.kind === 'not-found' ? 'Room not found.' : result.message },
       })

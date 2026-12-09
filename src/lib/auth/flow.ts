@@ -161,7 +161,7 @@ export async function handleCallback(input: CallbackInput): Promise<CallbackDeci
   const token = generateSessionToken()
   return {
     status: 302,
-    redirect: `${appUrl('/lobby')}#cyj_session=${encodeURIComponent(token)}`,
+    redirect: `${appUrl('/')}#cyj_session=${encodeURIComponent(token)}`,
     setCookies: [serializeSessionCookie(token), clearStateCookie()],
     userUpsert: {
       email: claims.email,

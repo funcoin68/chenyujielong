@@ -15,7 +15,7 @@ export default function Profile() {
   return (
     <main className="profile">
       <header className="profile-topbar">
-        <Link to="/lobby" className="btn btn-text">
+        <Link to="/idioms" className="btn btn-text">
           ← Lobby
         </Link>
         <h1 className="profile-heading">Profile</h1>

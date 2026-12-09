@@ -12,7 +12,7 @@ export function Footer() {
             <a href="#games">Games</a>
             <a href="#how">How It Works</a>
             <a href="#parents">For Parents</a>
-            <a href="/lobby">Multiplayer</a>
+            <a href="/idioms">Multiplayer</a>
           </nav>
         </div>
       </div>

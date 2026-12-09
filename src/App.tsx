@@ -1,4 +1,4 @@
-import { Route, Routes } from 'react-router-dom'
+import { Navigate, Route, Routes } from 'react-router-dom'
 import Landing from './screens/landing/Landing'
 import AuthCallback from './screens/AuthCallback'
 import Lobby from './screens/Lobby'
@@ -14,7 +14,10 @@ export function AppRoutes() {
     <Routes>
       <Route path="/" element={<Landing />} />
       <Route path="/auth/callback" element={<AuthCallback />} />
-      <Route path="/lobby" element={<Lobby />} />
+      {/* CYJ-55: the Lobby lives at /idioms; /lobby is a client-side redirect
+          for stale links/bookmarks (AC #3). */}
+      <Route path="/idioms" element={<Lobby />} />
+      <Route path="/lobby" element={<Navigate to="/idioms" replace />} />
       <Route path="/room/:roomId" element={<WaitingRoom />} />
       <Route path="/room/:roomId/settings" element={<RoomSettingsScreen />} />
       <Route path="/room/:roomId/play" element={<Gameplay />} />

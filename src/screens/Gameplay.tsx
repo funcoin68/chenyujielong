@@ -211,7 +211,7 @@ export default function Gameplay() {
         <button
           type="button"
           className="btn btn-text game-menu-leave"
-          onClick={() => navigate('/lobby')}
+          onClick={() => navigate('/idioms')}
         >
           Leave game
         </button>
