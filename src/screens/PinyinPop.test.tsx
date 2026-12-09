@@ -132,6 +132,16 @@ function guestNonMatchingTile(c: HTMLElement) {
 const resultCallsOf = (spy: ReturnType<typeof vi.fn>) =>
   spy.mock.calls.filter(([url]) => String(url).includes('/char-quest/result'))
 
+/** The Hint button, wherever it renders in the chips row. */
+const hintButtonOf = (c: HTMLElement) =>
+  Array.from(c.querySelectorAll<HTMLButtonElement>('button')).find((b) =>
+    b.textContent?.trim().startsWith('Hint'),
+  )
+
+/** Highlighted hint tiles. */
+const hintedTilesOf = (c: HTMLElement) =>
+  Array.from(c.querySelectorAll<HTMLButtonElement>('.pp-tile--hint'))
+
 beforeEach(() => {
   vi.stubGlobal('localStorage', memoryStorage())
 })
@@ -314,6 +324,120 @@ describe('PinyinPop screen (CYJ-60)', () => {
     expect(container.querySelector('.pp-over')).not.toBeNull()
 
     // …but a guest never touches the session-gated endpoints.
+    const gameCalls = spy.mock.calls.filter(([url]) => String(url).includes('/char-quest/'))
+    expect(gameCalls).toHaveLength(0)
+  })
+})
+
+// CYJ-65: the Hint control. Each use highlights tiles that are valid moves
+// right now — every highlighted tile passes the same match validation a
+// player tap goes through (isMatch against the displayed target).
+describe('PinyinPop hints (CYJ-65)', () => {
+  it('Hint starts at ×3; one use highlights a pair of tiles that each match the displayed target (AC #1/#2)', async () => {
+    stubFetch(true)
+    const container = await renderGame()
+
+    const hint = hintButtonOf(container)!
+    expect(hint.textContent).toContain('×3')
+    expect(hint.disabled).toBe(false)
+    expect(hint.getAttribute('aria-label')).toBe('3 of 3 hints remaining')
+
+    await click(hint)
+
+    const target = targetOf(container)
+    const hinted = hintedTilesOf(container)
+    expect(hinted.length).toBeGreaterThanOrEqual(1)
+    expect(hinted.length).toBeLessThanOrEqual(2)
+    for (const tile of hinted) {
+      // Same match validation as a player move: the tile's readings include
+      // the current target.
+      const row = API_ROWS.find((r) => r.character === tile.textContent!.trim())!
+      expect(row.pinyin.includes(target)).toBe(true)
+    }
+    // The counter decremented and the label reflects it (AC #3).
+    expect(hint.textContent).toContain('×2')
+    expect(hint.getAttribute('aria-label')).toBe('2 of 3 hints remaining')
+  })
+
+  it('the label progresses ×3 → ×2 → ×1 across three uses, then the button is disabled and inert (AC #3/#4)', async () => {
+    stubFetch(true)
+    const container = await renderGame()
+    const hint = hintButtonOf(container)!
+
+    for (const expected of ['×2', '×1', '×0']) {
+      await click(hint)
+      expect(hint.textContent).toContain(expected)
+      // Clear the highlight so the next use is allowed (a re-tap while
+      // highlighted is a deliberate no-op).
+      await click(matchingTile(container))
+    }
+
+    expect(hint.disabled).toBe(true)
+    expect(hint.getAttribute('aria-label')).toBe('0 of 3 hints remaining')
+    // Tapping the disabled button changes nothing (AC #4).
+    await click(hint)
+    expect(hintedTilesOf(container)).toHaveLength(0)
+  })
+
+  it('tapping any board tile clears the highlight (AC #2: until the player acts or the board changes)', async () => {
+    stubFetch(true)
+    const container = await renderGame()
+    const hint = hintButtonOf(container)!
+
+    await click(hint)
+    expect(hintedTilesOf(container).length).toBeGreaterThan(0)
+
+    // A wrong tap keeps the tile, costs a heart, and clears the highlight.
+    await click(nonMatchingTile(container))
+    expect(hintedTilesOf(container)).toHaveLength(0)
+
+    // A right tap pops the tile and clears the highlight.
+    await click(hint)
+    expect(hintedTilesOf(container).length).toBeGreaterThan(0)
+    await click(matchingTile(container))
+    expect(hintedTilesOf(container)).toHaveLength(0)
+  })
+
+  it('starting a new run resets the counter to ×3 and clears any active highlight (AC #5)', async () => {
+    stubFetch(true)
+    const container = await renderGame()
+    const hint = hintButtonOf(container)!
+
+    await click(hint)
+    expect(hintedTilesOf(container).length).toBeGreaterThan(0)
+
+    // End the run with three wrong taps, then Play again.
+    const wrong = nonMatchingTile(container)
+    await click(wrong)
+    await click(wrong)
+    await click(wrong)
+    expect(container.querySelector('.pp-over')).not.toBeNull()
+
+    const again = Array.from(container.querySelectorAll('button')).find(
+      (b) => b.textContent?.trim() === 'Play again',
+    )!
+    await click(again)
+    await flush()
+
+    expect(hintButtonOf(container)!.textContent).toContain('×3')
+    expect(hintedTilesOf(container)).toHaveLength(0)
+  })
+
+  it('a guest run gets hints too — a valid pair highlights with zero game-server calls', async () => {
+    const spy = stubFetch(false)
+    const container = await renderGame()
+    const hint = hintButtonOf(container)!
+
+    await click(hint)
+
+    const target = targetOf(container)
+    const hinted = hintedTilesOf(container)
+    expect(hinted.length).toBeGreaterThanOrEqual(1)
+    for (const tile of hinted) {
+      const card = CHAR_CARDS.find((c) => c.char === tile.textContent!.trim())!
+      expect(card.pinyin).toBe(target)
+    }
+
     const gameCalls = spy.mock.calls.filter(([url]) => String(url).includes('/char-quest/'))
     expect(gameCalls).toHaveLength(0)
   })

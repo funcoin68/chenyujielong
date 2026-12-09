@@ -4,10 +4,12 @@ import { fetchSessionOutcome } from '../auth/sessionClient'
 import { speakChinese } from '../quest/speech'
 import {
   GRID_TILES,
+  HINTS_PER_RUN,
   START_HEARTS,
   buildGrid,
   drawGuestTiles,
   isMatch,
+  pickHintTiles,
   pickTarget,
   resolveTap,
   type BuildGridResult,
@@ -36,6 +38,13 @@ type OverKind = 'win' | 'hearts'
  * CYJ-62: `onExit` (embedded only) wires the in-game End Game control: it
  * quits the run without entering the 'over' phase, so the result-save effect
  * never fires — quitting persists nothing.
+ *
+ * CYJ-65: a 3-uses-per-run Hint control. Each use highlights up to two tiles
+ * that are valid moves right now (pickHintTiles → isMatch against the current
+ * target — the same validation a player tap goes through), decrements the
+ * counter, and disables permanently after the 3rd use. The highlight clears
+ * on any tile tap or board change and resets with every new run. Fully
+ * client-side — guests get hints too, zero network impact.
  */
 export default function PinyinPop({
   embedded = false,
@@ -51,6 +60,9 @@ export default function PinyinPop({
   const [hearts, setHearts] = useState(START_HEARTS)
   const [overKind, setOverKind] = useState<OverKind | null>(null)
   const [shaken, setShaken] = useState<string | null>(null)
+  // CYJ-65: hint state. `hinted` holds tile chars (grid-unique per buildGrid).
+  const [hintsLeft, setHintsLeft] = useState(HINTS_PER_RUN)
+  const [hinted, setHinted] = useState<string[]>([])
   const [errorMessage, setErrorMessage] = useState('')
   const [saveState, setSaveState] = useState<'idle' | 'saving' | 'saved' | 'failed'>('idle')
   const [saveError, setSaveError] = useState('')
@@ -87,6 +99,9 @@ export default function PinyinPop({
     setHearts(START_HEARTS)
     setOverKind(null)
     setShaken(null)
+    // CYJ-65: a new run restores the hint allowance and clears any highlight.
+    setHintsLeft(HINTS_PER_RUN)
+    setHinted([])
     setSaveState('idle')
     setSaveError('')
     setPhase('playing')
@@ -145,6 +160,8 @@ export default function PinyinPop({
 
   const tap = (tile: PopTile) => {
     if (phase !== 'playing') return
+    // CYJ-65: any player act or board change retires the hint highlight.
+    setHinted([])
     const resolution = resolveTap(tile, target, hearts)
     if (resolution.popped) {
       poppedRef.current.add(tile.char)
@@ -171,6 +188,15 @@ export default function PinyinPop({
       setOverKind('hearts')
       setPhase('over')
     }
+  }
+
+  // CYJ-65: spend one hint — highlight up to two tiles that are valid moves
+  // against the current target. A re-tap while a highlight is active is a
+  // deliberate no-op (no double decrement).
+  const useHint = () => {
+    if (phase !== 'playing' || hintsLeft <= 0 || hinted.length > 0) return
+    setHintsLeft((h) => h - 1)
+    setHinted(pickHintTiles(tiles, target).map((t) => t.char))
   }
 
   // CYJ-45: the persisted shape is a jsonb object mapping each grid character
@@ -241,6 +267,17 @@ export default function PinyinPop({
             ))}
           </span>
         </div>
+        {/* CYJ-65: 3 hints per run; each highlights a currently valid pair
+            and decrements the counter. Disabled for good once spent (AC #4). */}
+        <button
+          type="button"
+          onClick={useHint}
+          disabled={phase !== 'playing' || hintsLeft === 0}
+          aria-label={`${hintsLeft} of ${HINTS_PER_RUN} hints remaining`}
+          className="btn btn-outline"
+        >
+          Hint ×{hintsLeft}
+        </button>
         {/* CYJ-62: End Game quits the run via onExit without touching phase,
             so the phase==='over' save effect cannot fire — nothing persists.
             Visible in all phases, including 'over' (where it simply closes,
@@ -311,7 +348,13 @@ export default function PinyinPop({
                 type="button"
                 onClick={() => tap(tile)}
                 disabled={phase !== 'playing'}
-                className={shaken === tile.char ? 'pp-tile pp-tile--shake' : 'pp-tile'}
+                className={[
+                  'pp-tile',
+                  shaken === tile.char ? 'pp-tile--shake' : '',
+                  hinted.includes(tile.char) ? 'pp-tile--hint' : '',
+                ]
+                  .filter(Boolean)
+                  .join(' ')}
               >
                 {tile.char}
               </button>
