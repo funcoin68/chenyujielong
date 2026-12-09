@@ -848,6 +848,34 @@ describe('Landing redesign smoke', () => {
   })
 })
 
+// ---- CYJ-70: hero copy promotes sign-up with adaptive games ----
+
+describe('Landing hero copy (CYJ-70)', () => {
+  it('hero lede promotes sign-up with adaptive games and drops the old no-sign-up copy', async () => {
+    const container = await renderLanding('/')
+    await flushMicrotasks()
+
+    const hero = container.querySelector('.lz-hero')
+    expect(hero).not.toBeNull()
+    const lede = hero!.querySelector('.lz-lede')
+    expect(lede).not.toBeNull()
+    expect(lede!.textContent).toContain('Sign up — get games that adapt to your scores.')
+    expect(hero!.textContent).not.toContain('Play right here, no sign-up')
+  })
+
+  // AC #3: the hero CTA's label, href, and click behavior are unchanged from
+  // current main — the copy rework touches only the lede.
+  it('hero CTA "Explore the Games" still targets #games', async () => {
+    const container = await renderLanding('/')
+    await flushMicrotasks()
+
+    const cta = container.querySelector('.lz-hero-ctas a.push-btn--lg')
+    expect(cta).not.toBeNull()
+    expect(cta!.textContent?.trim()).toBe('Explore the Games')
+    expect(cta!.getAttribute('href')).toBe('#games')
+  })
+})
+
 describe('Char Quest next-set wiring (CYJ-43)', () => {
   const CYJ43_USER = {
     id: 'u1',
