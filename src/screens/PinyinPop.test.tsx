@@ -1,0 +1,316 @@
+// @vitest-environment jsdom
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import { act } from 'react'
+import { createRoot, type Root } from 'react-dom/client'
+import { MemoryRouter, Route, Routes } from 'react-router-dom'
+import PinyinPop from './PinyinPop'
+import { CHAR_CARDS } from '../lib/charQuest'
+import type { NextSetCharacter } from '../quest/questClient'
+import { memoryStorage } from '../auth/memoryStorage'
+
+// Same convention as WaitingRoom.test.tsx: the functions URL is baked at
+// build time, so tests provide one.
+vi.mock('../config', () => ({ FUNCTIONS_URL: 'https://fn.example', SUPABASE_ANON_KEY: 'anon-key' }))
+
+;(globalThis as unknown as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true
+
+const roots: Root[] = []
+
+const USER = { id: 'u-1', email: 'kid@example.com', display_name: 'Kid', avatar_url: null }
+
+// 16 server rows in a fixed order. 木/目 share the reading mù (two tiles must
+// both pop before the target advances, AC #5) and 好 carries two readings.
+const API_ROWS: NextSetCharacter[] = [
+  { character: '一', pinyin: ['yī'], complexity: 1 },
+  { character: '二', pinyin: ['èr'], complexity: 1 },
+  { character: '三', pinyin: ['sān'], complexity: 1 },
+  { character: '人', pinyin: ['rén'], complexity: 1 },
+  { character: '口', pinyin: ['kǒu'], complexity: 1 },
+  { character: '手', pinyin: ['shǒu'], complexity: 1 },
+  { character: '日', pinyin: ['rì'], complexity: 1 },
+  { character: '月', pinyin: ['yuè'], complexity: 1 },
+  { character: '水', pinyin: ['shuǐ'], complexity: 1 },
+  { character: '火', pinyin: ['huǒ'], complexity: 1 },
+  { character: '木', pinyin: ['mù'], complexity: 2 },
+  { character: '目', pinyin: ['mù'], complexity: 2 },
+  { character: '山', pinyin: ['shān'], complexity: 2 },
+  { character: '石', pinyin: ['shí'], complexity: 2 },
+  { character: '田', pinyin: ['tián'], complexity: 2 },
+  { character: '好', pinyin: ['hǎo', 'hào'], complexity: 2 },
+]
+
+function stubFetch(signedIn: boolean) {
+  const spy = vi.fn((input: RequestInfo | URL) => {
+    const url = String(input)
+    if (url.endsWith('/auth/me')) {
+      return Promise.resolve(
+        signedIn
+          ? new Response(JSON.stringify({ user: USER }), { status: 200 })
+          : new Response(JSON.stringify({ error: 'no session' }), { status: 401 }),
+      )
+    }
+    if (url.includes('/char-quest/next-set')) {
+      return Promise.resolve(
+        new Response(
+          JSON.stringify({ characters: API_ROWS, based_on_sessions: [], fallback: false }),
+          { status: 200 },
+        ),
+      )
+    }
+    if (url.includes('/char-quest/result')) {
+      return Promise.resolve(new Response('{"sessionId":"s1"}', { status: 201 }))
+    }
+    return Promise.resolve(new Response(JSON.stringify({ error: 'unauthorized' }), { status: 401 }))
+  })
+  vi.stubGlobal('fetch', spy)
+  return spy
+}
+
+async function flush() {
+  await act(async () => {
+    for (let i = 0; i < 10; i++) await Promise.resolve()
+  })
+}
+
+async function renderGame(): Promise<HTMLElement> {
+  const container = document.createElement('div')
+  const root = createRoot(container)
+  roots.push(root)
+  await act(async () => {
+    root.render(
+      <MemoryRouter initialEntries={['/games/pinyin-pop']}>
+        <Routes>
+          <Route path="/games/pinyin-pop" element={<PinyinPop />} />
+        </Routes>
+      </MemoryRouter>,
+    )
+  })
+  await flush()
+  return container
+}
+
+async function click(el: Element) {
+  await act(async () => {
+    ;(el as HTMLButtonElement).click()
+    for (let i = 0; i < 10; i++) await Promise.resolve()
+  })
+}
+
+const tilesOf = (c: HTMLElement) => Array.from(c.querySelectorAll<HTMLButtonElement>('.pp-tile'))
+const targetOf = (c: HTMLElement) => c.querySelector('.pp-target-pinyin')!.textContent!.trim()
+const scoreLabelOf = (c: HTMLElement) => c.querySelector('[aria-label^="Score "]')?.getAttribute('aria-label')
+const heartsLabelOf = (c: HTMLElement) => c.querySelector('[aria-label^="Hearts "]')?.getAttribute('aria-label')
+
+/** The first tile whose server row carries the current target reading. */
+function matchingTile(c: HTMLElement) {
+  const target = targetOf(c)
+  const tile = tilesOf(c).find((t) => {
+    const row = API_ROWS.find((r) => r.character === t.textContent!.trim())!
+    return row.pinyin.includes(target)
+  })
+  expect(tile, `a tile matching ${target}`).toBeDefined()
+  return tile!
+}
+
+/** The first tile whose readings do NOT include the current target. */
+function nonMatchingTile(c: HTMLElement) {
+  const target = targetOf(c)
+  const tile = tilesOf(c).find((t) => {
+    const row = API_ROWS.find((r) => r.character === t.textContent!.trim())!
+    return !row.pinyin.includes(target)
+  })
+  expect(tile, `a tile not matching ${target}`).toBeDefined()
+  return tile!
+}
+
+/** Guest-deck variant: readings come from CHAR_CARDS, not API_ROWS. */
+function guestNonMatchingTile(c: HTMLElement) {
+  const target = targetOf(c)
+  return tilesOf(c).find((t) => CHAR_CARDS.find((card) => card.char === t.textContent!.trim())!.pinyin !== target)!
+}
+
+const resultCallsOf = (spy: ReturnType<typeof vi.fn>) =>
+  spy.mock.calls.filter(([url]) => String(url).includes('/char-quest/result'))
+
+beforeEach(() => {
+  vi.stubGlobal('localStorage', memoryStorage())
+})
+
+afterEach(async () => {
+  await act(async () => {
+    for (const root of roots.splice(0)) root.unmount()
+  })
+  vi.unstubAllGlobals()
+  vi.restoreAllMocks()
+})
+
+describe('PinyinPop screen (CYJ-60)', () => {
+  it('renders 16 distinct character tiles and a target pinyin prompt above the grid (AC #2)', async () => {
+    stubFetch(true)
+    const container = await renderGame()
+
+    const tiles = tilesOf(container)
+    expect(tiles).toHaveLength(16)
+    const chars = tiles.map((t) => t.textContent!.trim())
+    expect(new Set(chars).size).toBe(16)
+    // The grid renders exactly the server's set, in server order.
+    expect(chars).toEqual(API_ROWS.map((r) => r.character))
+
+    const target = targetOf(container)
+    // The target is a real reading of at least one tile on the grid.
+    expect(API_ROWS.some((r) => r.pinyin.includes(target))).toBe(true)
+
+    // The prompt sits above the grid in DOM order (AC #2).
+    const prompt = container.querySelector('.pp-target')!
+    const grid = container.querySelector('.pp-grid')!
+    expect(
+      prompt.compareDocumentPosition(grid) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
+  })
+
+  it('fetches the signed-in set from the char-quest next-set endpoint with game=pinyin_pop (AC #6/#7)', async () => {
+    const spy = stubFetch(true)
+    await renderGame()
+    const call = spy.mock.calls.find(([url]) => String(url).includes('/char-quest/next-set'))
+    expect(call).toBeDefined()
+    expect(String(call![0])).toBe('https://fn.example/char-quest/next-set?size=16&game=pinyin_pop')
+  })
+
+  it('popping a matching tile removes it and adds 10 points (AC #3)', async () => {
+    stubFetch(true)
+    const container = await renderGame()
+    expect(scoreLabelOf(container)).toBe('Score 0')
+
+    const char = matchingTile(container).textContent!.trim()
+    await click(matchingTile(container))
+
+    const chars = tilesOf(container).map((t) => t.textContent!.trim())
+    expect(chars).toHaveLength(15)
+    expect(chars).not.toContain(char)
+    expect(scoreLabelOf(container)).toBe('Score 10')
+  })
+
+  it('a wrong tap shakes the tile, keeps it and the score, and costs one heart (AC #4)', async () => {
+    stubFetch(true)
+    const container = await renderGame()
+    const tile = nonMatchingTile(container)
+
+    await click(tile)
+
+    const chars = tilesOf(container).map((t) => t.textContent!.trim())
+    expect(chars).toHaveLength(16)
+    expect(chars).toContain(tile.textContent!.trim())
+    expect(scoreLabelOf(container)).toBe('Score 0')
+    expect(heartsLabelOf(container)).toBe('Hearts 2')
+    expect(tile.classList.contains('pp-tile--shake')).toBe(true)
+    // The grid stays playable after a wrong tap — the tile is not removed.
+    expect(tile.disabled).toBe(false)
+  })
+
+  it('popping every tile with the target swaps in a new target from the remaining grid (AC #5)', async () => {
+    stubFetch(true)
+    const container = await renderGame()
+
+    let targetChanges = 0
+    for (let pop = 0; pop < 16; pop++) {
+      const target = targetOf(container)
+      const match = matchingTile(container)
+      const before = tilesOf(container).length
+      await click(match)
+      const remaining = tilesOf(container)
+      expect(remaining).toHaveLength(before - 1)
+      if (remaining.length === 0) break // win — covered by its own test
+      const nowTarget = targetOf(container)
+      const stillHasMatch = remaining.some((t) => {
+        const row = API_ROWS.find((r) => r.character === t.textContent!.trim())!
+        return row.pinyin.includes(target)
+      })
+      if (stillHasMatch) {
+        // Tiles carrying the target remain → the prompt must not move yet.
+        expect(nowTarget).toBe(target)
+      } else {
+        // All of the target's tiles are gone → a fresh target from the tiles
+        // still on the grid, guaranteed matchable.
+        expect(nowTarget).not.toBe(target)
+        const row = API_ROWS.find((r) => remaining.some((t) => t.textContent!.trim() === r.character && r.pinyin.includes(nowTarget)))
+        expect(row).toBeDefined()
+        targetChanges++
+      }
+    }
+    expect(targetChanges).toBeGreaterThan(0)
+  })
+
+  it('clearing the whole grid wins with the final score and saves exactly one pinyin_pop result (AC #7a/AC #8)', async () => {
+    const spy = stubFetch(true)
+    const container = await renderGame()
+
+    for (let pop = 0; pop < 16; pop++) {
+      const tiles = tilesOf(container)
+      if (tiles.length === 0) break
+      await click(matchingTile(container))
+    }
+
+    expect(tilesOf(container)).toHaveLength(0)
+    expect(container.querySelector('.pp-over')).not.toBeNull()
+    expect(container.querySelector('.pp-over-kicker')!.textContent).toContain('Grid cleared')
+    expect(container.querySelector('[aria-label^="Final score "]')?.getAttribute('aria-label')).toBe('Final score 160')
+
+    const saves = resultCallsOf(spy)
+    expect(saves).toHaveLength(1)
+    const body = JSON.parse((saves[0][1] as RequestInit).body as string)
+    expect(body.game_type).toBe('pinyin_pop')
+    expect(body.score).toBe('16/16')
+    expect(Object.keys(body.result)).toHaveLength(16)
+    for (const outcome of Object.values(body.result)) expect(outcome).toBe('y')
+    // A settled save must not re-fire on later flushes (CYJ-44 discipline).
+    await flush()
+    expect(resultCallsOf(spy)).toHaveLength(1)
+  })
+
+  it('three wrong taps end the game with the final score and save "0/16" with every character un-popped (AC #4/AC #7b/AC #8)', async () => {
+    const spy = stubFetch(true)
+    const container = await renderGame()
+    const tile = nonMatchingTile(container)
+
+    await click(tile)
+    expect(heartsLabelOf(container)).toBe('Hearts 2')
+    expect(container.querySelector('.pp-over')).toBeNull()
+    await click(tile)
+    expect(heartsLabelOf(container)).toBe('Hearts 1')
+    await click(tile)
+
+    expect(container.querySelector('.pp-over')).not.toBeNull()
+    expect(container.querySelector('.pp-over-kicker')!.textContent).toContain('Out of hearts')
+    expect(container.querySelector('[aria-label^="Final score "]')?.getAttribute('aria-label')).toBe('Final score 0')
+
+    const saves = resultCallsOf(spy)
+    expect(saves).toHaveLength(1)
+    const body = JSON.parse((saves[0][1] as RequestInit).body as string)
+    expect(body.game_type).toBe('pinyin_pop')
+    expect(body.score).toBe('0/16')
+    expect(Object.keys(body.result)).toHaveLength(16)
+    for (const outcome of Object.values(body.result)) expect(outcome).toBe('n')
+  })
+
+  it('a guest run plays the local deck with zero game-server calls (no next-set, no save)', async () => {
+    const spy = stubFetch(false)
+    const container = await renderGame()
+
+    const tiles = tilesOf(container)
+    expect(tiles).toHaveLength(16)
+    const target = targetOf(container)
+    expect(CHAR_CARDS.map((c) => c.pinyin)).toContain(target)
+    expect(CHAR_CARDS.map((c) => c.char)).toContain(tiles[0].textContent!.trim())
+
+    // Three wrong taps end the guest game…
+    const wrong = guestNonMatchingTile(container)
+    await click(wrong)
+    await click(wrong)
+    await click(wrong)
+    expect(container.querySelector('.pp-over')).not.toBeNull()
+
+    // …but a guest never touches the session-gated endpoints.
+    const gameCalls = spy.mock.calls.filter(([url]) => String(url).includes('/char-quest/'))
+    expect(gameCalls).toHaveLength(0)
+  })
+})

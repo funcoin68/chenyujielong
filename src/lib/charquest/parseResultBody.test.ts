@@ -10,7 +10,7 @@ const validBody = {
 
 describe('parseResultBody (CYJ-45)', () => {
   it('mirrors the game_type PG enum (new values require a migration)', () => {
-    expect(GAME_TYPES).toEqual(['char_quest', 'pinyin_quest'])
+    expect(GAME_TYPES).toEqual(['char_quest', 'pinyin_quest', 'pinyin_pop'])
   })
 
   // CYJ-49: the pinyin → character quiz persists under its own enum value.
@@ -18,6 +18,13 @@ describe('parseResultBody (CYJ-45)', () => {
     const parsed = parseResultBody({ ...validBody, game_type: 'pinyin_quest' })
     expect(parsed.ok).toBe(true)
     if (parsed.ok) expect(parsed.result.gameType).toBe('pinyin_quest')
+  })
+
+  // CYJ-60: Pinyin Pop 拼音消消乐 persists under its own enum value.
+  it('accepts game_type pinyin_pop and carries it through to the parsed result', () => {
+    const parsed = parseResultBody({ ...validBody, game_type: 'pinyin_pop' })
+    expect(parsed.ok).toBe(true)
+    if (parsed.ok) expect(parsed.result.gameType).toBe('pinyin_pop')
   })
 
   it('accepts a well-formed body and returns the parsed values', () => {

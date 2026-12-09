@@ -21,6 +21,7 @@ const ROUTES = [
   '/room/demo/play',
   '/room/demo/results',
   '/profile',
+  '/games/pinyin-pop',
 ]
 
 // CYJ-54: /profile is session-gated and its loading state renders nothing

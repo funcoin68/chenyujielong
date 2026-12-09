@@ -109,6 +109,7 @@ async function renderLanding(route: string): Promise<HTMLElement> {
           <Route path="/" element={<><Landing /><UrlProbe /></>} />
           <Route path="/idioms" element={<p>idioms-destination</p>} />
           <Route path="/profile" element={<><p>profile-destination</p><UrlProbe /></>} />
+          <Route path="/games/pinyin-pop" element={<p>pinyinpop-destination</p>} />
         </Routes>
       </MemoryRouter>,
     )
@@ -2527,8 +2528,26 @@ describe('Game Plaza Char Quest (CYJ-51)', () => {
     expect(findButton(charsCard, 'Play')).toBeDefined()
     expect(findButton(charsCard, 'Notify me')).toBeUndefined()
     // Untouched 'soon' cards still offer Notify me.
-    expect(findButton(gameCard(container, 'Pinyin Pop'), 'Notify me')).toBeDefined()
     expect(findButton(gameCard(container, 'Word Factory'), 'Notify me')).toBeDefined()
+  })
+
+  // CYJ-60 AC #1: the Pinyin Pop card is live without any feature flag — Live
+  // chip, Play CTA (no Notify me), and Play navigates to the game's route.
+  it('renders the Pinyin Pop card live and Play navigates to /games/pinyin-pop', async () => {
+    const container = await renderLanding('/')
+    await flushMicrotasks()
+
+    const card = gameCard(container, 'Pinyin Pop')
+    expect(card.querySelector('.game-chip')?.textContent).toBe('Live')
+    const play = findButton(card, 'Play')
+    expect(play).toBeDefined()
+    expect(findButton(card, 'Notify me')).toBeUndefined()
+
+    await act(async () => {
+      play!.click()
+      for (let i = 0; i < 10; i++) await Promise.resolve()
+    })
+    expect(container.textContent).toContain('pinyinpop-destination')
   })
 
   // AC #1/#7: Play mounts the char → pinyin quiz (the hero quiz's direction)
