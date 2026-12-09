@@ -631,6 +631,33 @@
   text-align: center;
 }
 
+.miaoyu .cq-speak {
+  margin-top: 0.75rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  border: 2px solid hsl(var(--lz-ink));
+  border-radius: 50%;
+  background: #fff;
+  color: hsl(var(--lz-ink));
+  cursor: pointer;
+  transition: transform 150ms ease-out, box-shadow 150ms ease-out,
+    background-color 150ms ease-out;
+}
+
+.miaoyu .cq-speak:hover {
+  transform: translateY(-2px);
+  background: hsl(var(--lz-pink-ghost));
+  box-shadow: 4px 4px 0 0 hsl(var(--lz-ink));
+}
+
+.miaoyu .cq-speak svg {
+  width: 22px;
+  height: 22px;
+}
+
 .miaoyu .cq-char {
   margin: 0;
   font-size: clamp(4.5rem, 10vw, 6rem);

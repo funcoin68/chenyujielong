@@ -2624,3 +2624,185 @@ describe('Game Plaza Char Quest (CYJ-51)', () => {
     }
   })
 })
+
+// ---- CYJ-57: click-to-pronounce audio on the quiz question prompt ----
+// One shared button inside .cq-question for both quiz directions; answer
+// options never render it or trigger speech. speechSynthesis mocks are
+// installed per test — the file-level afterEach unstubs them.
+
+describe('Pronunciation button (CYJ-57)', () => {
+  function findButton(root: ParentNode, label: string) {
+    return Array.from(root.querySelectorAll('button')).find(
+      (b) => b.textContent?.trim() === label,
+    )
+  }
+
+  const plaza = (container: HTMLElement) => container.querySelector('#games')!
+
+  const gameCard = (container: HTMLElement, name: string) =>
+    Array.from(plaza(container).querySelectorAll('.lz-game-card')).find((c) =>
+      c.querySelector('.lz-game-name')?.textContent?.includes(name),
+    )!
+
+  const plazaQuestCard = (container: HTMLElement) => plaza(container).querySelector('.cq-card')
+
+  const pinyinOf = new Map(CHAR_CARDS.map((c) => [c.char, c.pinyin]))
+
+  const speakerButton = (root: ParentNode) =>
+    root.querySelector<HTMLButtonElement>('button.cq-speak[aria-label="Hear it pronounced"]')
+
+  interface UtteranceLike {
+    text: string
+    lang: string
+    voice: unknown
+  }
+
+  function installSpeechMock(opts: { voices?: { name: string; lang: string }[] } = {}) {
+    const utterances: UtteranceLike[] = []
+    const speak = vi.fn((u: UtteranceLike) => {
+      utterances.push(u)
+    })
+    const cancel = vi.fn()
+    class MockUtterance {
+      text: string
+      lang = ''
+      voice: unknown = null
+      constructor(text: string) {
+        this.text = text
+      }
+    }
+    vi.stubGlobal('speechSynthesis', {
+      speak,
+      cancel,
+      getVoices: () => opts.voices ?? [],
+    })
+    vi.stubGlobal('SpeechSynthesisUtterance', MockUtterance)
+    return { speak, cancel, utterances }
+  }
+
+  async function startGuestRound(container: HTMLElement) {
+    await act(async () => {
+      findButton(container, 'Start the Quest')!.click()
+      for (let i = 0; i < 10; i++) await Promise.resolve()
+    })
+  }
+
+  // Clicks a plaza card's Play control and waits for the quiz to mount.
+  async function clickPlazaPlay(container: HTMLElement, name: string) {
+    const play = findButton(gameCard(container, name), 'Play')
+    expect(play).toBeDefined()
+    await act(async () => {
+      play!.click()
+      for (let i = 0; i < 10; i++) await Promise.resolve()
+    })
+  }
+
+  // AC #1: Char Quest — the button sits in .cq-question next to the prompt,
+  // and clicking speaks the displayed character as a zh-CN utterance.
+  it('Char Quest speaks the displayed character with lang zh-CN', async () => {
+    const speech = installSpeechMock()
+    const container = await renderLanding('/')
+    await flushMicrotasks()
+    await startGuestRound(container)
+
+    const prompt = container.querySelector('.cq-question .cq-char')!
+    const shownChar = prompt.textContent!
+    const button = speakerButton(container.querySelector('.cq-question')!)
+    expect(button).not.toBeNull()
+    // Adjacent to the prompt, not nested in it.
+    expect(button!.parentElement?.classList.contains('cq-question')).toBe(true)
+
+    await act(async () => {
+      button!.click()
+    })
+    expect(speech.cancel).toHaveBeenCalledTimes(1)
+    expect(speech.speak).toHaveBeenCalledTimes(1)
+    expect(speech.utterances).toHaveLength(1)
+    expect(speech.utterances[0].text).toBe(shownChar)
+    expect(speech.utterances[0].lang).toBe('zh-CN')
+  })
+
+  // AC #2: Pinyin Quest — the button sits next to the pinyin prompt, and
+  // clicking speaks the character whose reading is the displayed pinyin.
+  it('Pinyin Quest speaks the prompt card’s character with lang zh-CN', async () => {
+    const speech = installSpeechMock()
+    const container = await renderLanding('/')
+    await flushMicrotasks()
+    await clickPlazaPlay(container, 'Pinyin Quest')
+
+    const card = plazaQuestCard(container)!
+    const prompt = card.querySelector('.cq-question .cq-char')!.textContent!
+    const matching = CHAR_CARDS.find((c) => c.pinyin === prompt)!
+    expect(matching).toBeDefined()
+
+    const button = speakerButton(card.querySelector('.cq-question')!)
+    expect(button).not.toBeNull()
+
+    await act(async () => {
+      button!.click()
+    })
+    expect(speech.speak).toHaveBeenCalledTimes(1)
+    expect(speech.utterances[0].text).toBe(matching.char)
+    expect(speech.utterances[0].lang).toBe('zh-CN')
+  })
+
+  // AC #3: re-click while "playing" cancels and starts a NEW utterance.
+  it('re-click cancels the current utterance and speaks a new one', async () => {
+    const speech = installSpeechMock()
+    const container = await renderLanding('/')
+    await flushMicrotasks()
+    await startGuestRound(container)
+
+    const button = speakerButton(container)!
+    await act(async () => {
+      button.click()
+    })
+    await act(async () => {
+      button.click()
+    })
+    expect(speech.cancel).toHaveBeenCalledTimes(2)
+    expect(speech.speak).toHaveBeenCalledTimes(2)
+    expect(speech.utterances).toHaveLength(2)
+    expect(speech.utterances[0]).not.toBe(speech.utterances[1])
+  })
+
+  // AC #5: no option renders the icon or triggers speech.
+  it('answer options carry no speaker icon and never trigger speech', async () => {
+    const speech = installSpeechMock()
+    const container = await renderLanding('/')
+    await flushMicrotasks()
+    await startGuestRound(container)
+
+    const options = container.querySelectorAll('.cq-option')
+    expect(options.length).toBeGreaterThan(0)
+    expect(speakerButton(container.querySelector('.cq-options')!)).toBeNull()
+
+    const prompt = container.querySelector('.cq-question .cq-char')!.textContent!
+    const wrong = Array.from(options).find((b) => b.textContent !== pinyinOf.get(prompt))!
+    await act(async () => {
+      ;(wrong as HTMLButtonElement).click()
+    })
+    expect(speech.speak).not.toHaveBeenCalled()
+    expect(speech.cancel).not.toHaveBeenCalled()
+    // The quiz still shows the review state — picking was unaffected.
+    expect(container.querySelector('.cq-bad')).not.toBeNull()
+  })
+
+  // AC #4 (UI level): with no speechSynthesis on the window, clicking the
+  // button throws nothing and renders no visible error state.
+  it('with speechSynthesis undefined the click is a silent no-op', async () => {
+    // Deliberately NO speech mock installed — jsdom has no speechSynthesis.
+    const container = await renderLanding('/')
+    await flushMicrotasks()
+    await startGuestRound(container)
+
+    const button = speakerButton(container)!
+    await act(async () => {
+      button.click()
+    })
+    expect(container.querySelector('[role="alert"]')).toBeNull()
+    expect(container.querySelector('.cq-status--error')).toBeNull()
+    // The quiz is still playable.
+    expect(container.querySelector('.cq-question .cq-char')).not.toBeNull()
+  })
+})

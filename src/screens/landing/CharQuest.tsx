@@ -11,6 +11,7 @@ import {
 } from '../../lib/charQuest'
 import type { GameType } from '../../lib/charquest/parseResultBody'
 import { fetchNextSet, saveResult } from '../../quest/questClient'
+import { speakChinese } from '../../quest/speech'
 import { Modal } from '../../ui/Modal'
 
 const HINTS_PER_ROUND = 3
@@ -439,6 +440,28 @@ export function CharQuest({
                   {question.card.word && <p className="cq-word">Example word: {question.card.word}</p>}
                 </>
               )}
+              {/* CYJ-57: hear the prompt pronounced. question.card.char is
+                  present in both directions, so one button covers both. */}
+              <button
+                type="button"
+                className="cq-speak"
+                aria-label="Hear it pronounced"
+                onClick={() => speakChinese(question.card.char)}
+              >
+                <svg
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth={2.2}
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  viewBox="0 0 24 24"
+                  aria-hidden="true"
+                >
+                  <path d="M11 5 6.5 9H3v6h3.5L11 19V5z" />
+                  <path d="M15.5 8.5a5 5 0 0 1 0 7" />
+                  <path d="M18.5 5.5a9.5 9.5 0 0 1 0 13" />
+                </svg>
+              </button>
             </div>
 
             <div className="cq-options">
