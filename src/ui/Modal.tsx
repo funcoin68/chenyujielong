@@ -7,6 +7,10 @@ export interface ModalProps {
   onClose: () => void
   title: string
   children: ReactNode
+  /** When false (CYJ-71 Pinyin Pop), Esc, backdrop click, and the close
+   *  button are all disabled — the consumer must provide an in-content exit.
+   *  Defaults to true (every other modal keeps all three paths). */
+  dismissable?: boolean
 }
 
 /**
@@ -14,7 +18,7 @@ export interface ModalProps {
  * breakpoint — see Modal.css). Esc + backdrop close, focus moves in on open
  * and returns on close. Rendered inline (no portal) so it stays SSR-safe.
  */
-export function Modal({ open, onClose, title, children }: ModalProps) {
+export function Modal({ open, onClose, title, children, dismissable = true }: ModalProps) {
   const titleId = useId()
   const panelRef = useRef<HTMLDivElement>(null)
   const restoreRef = useRef<Element | null>(null)
@@ -24,14 +28,14 @@ export function Modal({ open, onClose, title, children }: ModalProps) {
     restoreRef.current = document.activeElement
     panelRef.current?.focus()
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose()
+      if (dismissable && e.key === 'Escape') onClose()
     }
     document.addEventListener('keydown', onKeyDown)
     return () => {
       document.removeEventListener('keydown', onKeyDown)
       if (restoreRef.current instanceof HTMLElement) restoreRef.current.focus()
     }
-  }, [open, onClose])
+  }, [open, onClose, dismissable])
 
   if (!open) return null
 
@@ -39,7 +43,7 @@ export function Modal({ open, onClose, title, children }: ModalProps) {
     <div
       className="modal-scrim"
       onClick={(e) => {
-        if (e.target === e.currentTarget) onClose()
+        if (dismissable && e.target === e.currentTarget) onClose()
       }}
     >
       <div
@@ -54,16 +58,18 @@ export function Modal({ open, onClose, title, children }: ModalProps) {
           <h2 id={titleId} className="modal-title">
             {title}
           </h2>
-          <button type="button" className="modal-close" aria-label="Close" onClick={onClose}>
-            <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
-              <path
-                d="M6 6l12 12M18 6L6 18"
-                stroke="currentColor"
-                strokeWidth="2.5"
-                strokeLinecap="round"
-              />
-            </svg>
-          </button>
+          {dismissable && (
+            <button type="button" className="modal-close" aria-label="Close" onClick={onClose}>
+              <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+                <path
+                  d="M6 6l12 12M18 6L6 18"
+                  stroke="currentColor"
+                  strokeWidth="2.5"
+                  strokeLinecap="round"
+                />
+              </svg>
+            </button>
+          )}
         </div>
         <div className="modal-body">{children}</div>
       </div>
