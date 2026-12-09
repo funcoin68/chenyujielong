@@ -1,7 +1,8 @@
 import { describe, it, expect } from 'vitest'
 import { nextSetDecision, recentSessionsPath, gameResultRowToHistoryEntry } from './nextSetDecision.ts'
+import { gameResultInsertRow } from './recordResultDecision.ts'
 import type { CharacterPoolRow } from './deterministicSet.ts'
-import type { SessionHistoryEntry } from './nextSetDecision.ts'
+import type { GameResultRow, SessionHistoryEntry } from './nextSetDecision.ts'
 
 const pool: CharacterPoolRow[] = [
   { character: '一', pinyin: ['yī'], complexity: 1 },
@@ -14,6 +15,7 @@ const pool: CharacterPoolRow[] = [
 const history: SessionHistoryEntry[] = [
   {
     sessionId: 's-1',
+    score: '1/2',
     results: [
       { character: '一', correct: true },
       { character: '学', correct: false },
@@ -21,6 +23,7 @@ const history: SessionHistoryEntry[] = [
   },
   {
     sessionId: 's-2',
+    score: '0/1',
     results: [{ character: '二', correct: false }],
   },
 ]
@@ -63,7 +66,7 @@ describe('CYJ-64 first-pinyin-only responses', () => {
 
   it('fallback path exposes only the first pinyin entry per character (AC #1)', () => {
     const polyHistory: SessionHistoryEntry[] = [
-      { sessionId: 's-1', results: [{ character: '学', correct: true }] },
+      { sessionId: 's-1', score: '1/1', results: [{ character: '学', correct: true }] },
     ]
     const decision = nextSetDecision({ history: polyHistory, pool: polyPool, size: 3, llmOutput: null })
     expect(decision.body.fallback).toBe(true)
@@ -83,6 +86,97 @@ describe('CYJ-64 first-pinyin-only responses', () => {
     const decision = nextSetDecision({ history: [], pool: withEmpty, size: 2, llmOutput: null })
     expect(decision.body.characters.map((r) => r.character)).toEqual(['好', '长'])
     assertFirstOnly(decision.body.characters)
+  })
+})
+
+describe('CYJ-67 multi-run adaptivity (AC #1 freeze regression)', () => {
+  // 8-char pool, all complexity 1 → deterministicSet orders purely by code
+  // point. size 4: once history excludes the whole pool, the fallback reset
+  // fires — and must rotate the window so two consecutive runs with differing
+  // results never return the identical list (the pre-CYJ-67 reset returned the
+  // same complexity-ascending prefix on every call: "identical questions on
+  // every run"). LLM output is null throughout: the guarantee must hold even
+  // when the LLM route fails (AC #4 fallback path).
+  const FREEZE_CHARS = ['一', '二', '三', '四', '五', '六', '七', '八']
+  const freezePool: CharacterPoolRow[] = FREEZE_CHARS.map((c, i) => ({
+    character: c,
+    pinyin: [`p${i}`],
+    complexity: 1,
+  }))
+  const SIZE = 4
+
+  const outcomes = (chars: string[], wrongAt: number[] = []) =>
+    chars.map((character, i) => ({ character, correct: !wrongAt.includes(i) }))
+
+  const runTwoConsecutive = (game?: 'char_quest' | 'pinyin_quest' | 'pinyin_pop') => {
+    // Run 1: one completed run whose outcomes cover the whole pool → the
+    // exclusion-set path is empty and the reset path fires.
+    const history1: SessionHistoryEntry[] = [
+      { sessionId: 's-a', score: '7/8', results: outcomes(FREEZE_CHARS, [0]) },
+    ]
+    const run1 = nextSetDecision({
+      history: history1,
+      pool: freezePool,
+      size: SIZE,
+      llmOutput: null,
+      ...(game ? { game } : {}),
+    })
+    expect(run1.status).toBe(200)
+    expect(run1.body.fallback).toBe(true)
+    expect(run1.body.characters.length).toBeGreaterThan(0)
+    const run1Chars = run1.body.characters.map((r) => r.character)
+    // The player completes run 1 with DIFFERING results; it is recorded and
+    // the next decision consumes it (recordResultDecision → game_results →
+    // recentSessionsPath → history).
+    const history2: SessionHistoryEntry[] = [
+      history1[0],
+      { sessionId: 's-b', score: '3/4', results: outcomes(run1Chars, [1]) },
+    ]
+    const run2 = nextSetDecision({
+      history: history2,
+      pool: freezePool,
+      size: SIZE,
+      llmOutput: null,
+      ...(game ? { game } : {}),
+    })
+    expect(run2.status).toBe(200)
+    expect(run2.body.fallback).toBe(true)
+    expect(run2.body.characters.length).toBeGreaterThan(0)
+    return { run1Chars, run2Chars: run2.body.characters.map((r) => r.character) }
+  }
+
+  it('char_quest: two consecutive runs with differing results never return the identical set, even when the LLM route fails (AC #1)', () => {
+    const { run1Chars, run2Chars } = runTwoConsecutive()
+    expect(run2Chars).not.toEqual(run1Chars)
+  })
+
+  it('pinyin_quest: two consecutive runs with differing results never return the identical set (AC #1/#2)', () => {
+    const { run1Chars, run2Chars } = runTwoConsecutive('pinyin_quest')
+    expect(run2Chars).not.toEqual(run1Chars)
+  })
+
+  it('pinyin_pop: two consecutive runs never return the identical set and the grid stays ≥ size (AC #1/#2)', () => {
+    const { run1Chars, run2Chars } = runTwoConsecutive('pinyin_pop')
+    expect(run2Chars).not.toEqual(run1Chars)
+    expect(run2Chars.length).toBeGreaterThanOrEqual(SIZE)
+  })
+
+  it('degenerate pool (pool.length ≤ size) yields the single possible set — rotation offset is 0', () => {
+    // Only one set exists when the pool can't fill size, so consecutive runs
+    // MUST repeat it; the rotation documents that limit instead of hiding it.
+    // 3 < 4 also pins the rotationWindow ≤ 0 guard (offset forced to 0).
+    const tinyPool = freezePool.slice(0, SIZE - 1)
+    const history1: SessionHistoryEntry[] = [
+      { sessionId: 's-a', score: '3/4', results: outcomes(FREEZE_CHARS.slice(0, SIZE), [0]) },
+    ]
+    const run1 = nextSetDecision({ history: history1, pool: tinyPool, size: SIZE, llmOutput: null })
+    const run1Chars = run1.body.characters.map((r) => r.character)
+    const history2: SessionHistoryEntry[] = [
+      history1[0],
+      { sessionId: 's-b', score: '2/4', results: outcomes(run1Chars, [1]) },
+    ]
+    const run2 = nextSetDecision({ history: history2, pool: tinyPool, size: SIZE, llmOutput: null })
+    expect(run2.body.characters.map((r) => r.character)).toEqual(run1Chars)
   })
 })
 
@@ -107,6 +201,7 @@ describe('CYJ-66 pinyin_pop adaptivity', () => {
   const perfectHistory: SessionHistoryEntry[] = [
     {
       sessionId: 'pp-perfect',
+      score: '16/16',
       results: PERFECT_CHARS.map((c) => ({ character: c, correct: true })),
     },
   ]
@@ -166,6 +261,7 @@ describe('CYJ-66 pinyin_pop adaptivity', () => {
     const imperfectHistory: SessionHistoryEntry[] = [
       {
         sessionId: 'pp-imperfect',
+        score: '12/16',
         results: recentChars.map((c, i) => ({ character: c, correct: i >= 4 })),
       },
     ]
@@ -183,7 +279,7 @@ describe('CYJ-66 pinyin_pop adaptivity', () => {
 
   it('1 prior run only → no error, all available runs used, 16 rows (AC #2)', () => {
     const oneRun: SessionHistoryEntry[] = [
-      { sessionId: 'pp-1', results: [{ character: '一', correct: true }] },
+      { sessionId: 'pp-1', score: '1/1', results: [{ character: '一', correct: true }] },
     ]
     const decision = nextSetDecision({
       history: oneRun,
@@ -289,10 +385,14 @@ describe('nextSetDecision (CYJ-41)', () => {
 
   it('fallback never returns empty: exclusion covering the whole pool repeats characters (AC #7)', () => {
     const fullHistory: SessionHistoryEntry[] = [
-      { sessionId: 's-1', results: pool.map((row) => ({ character: row.character, correct: true })) },
+      { sessionId: 's-1', score: '5/5', results: pool.map((row) => ({ character: row.character, correct: true })) },
     ]
     const decision = nextSetDecision({ history: fullHistory, pool, size: 3, llmOutput: null })
-    expect(decision.body.characters.map((r) => r.character)).toEqual(['一', '三', '二'])
+    // CYJ-67: the reset set is rotated by recorded-outcome depth (5 outcomes →
+    // offset 5 % 3 = 2), not the constant prefix — but it is still non-empty
+    // and still recycles excluded characters (repeats beat empty).
+    expect(decision.body.characters.map((r) => r.character)).toEqual(['二', '学', '爱'])
+    expect(decision.body.characters.length).toBeGreaterThan(0)
     expect(decision.body.fallback).toBe(true)
     expect(decision.body.based_on_sessions).toEqual(['s-1'])
   })
@@ -312,10 +412,10 @@ describe('nextSetDecision (CYJ-41)', () => {
     // ever sees the caller's rows. This test pins the seam: given user A's
     // history, user B's session ids appear nowhere in A's response.
     const historyA: SessionHistoryEntry[] = [
-      { sessionId: 'a-1', results: [{ character: '一', correct: true }] },
+      { sessionId: 'a-1', score: '1/1', results: [{ character: '一', correct: true }] },
     ]
     const historyB: SessionHistoryEntry[] = [
-      { sessionId: 'b-1', results: [{ character: '二', correct: false }] },
+      { sessionId: 'b-1', score: '0/1', results: [{ character: '二', correct: false }] },
     ]
     const decisionA = nextSetDecision({ history: historyA, pool, size: 2, llmOutput: null })
     expect(decisionA.body.based_on_sessions).toEqual(['a-1'])
@@ -328,6 +428,7 @@ describe('nextSetDecision (CYJ-41)', () => {
   it('only the last 5 session ids appear when more history exists (transport limits; decision passes through)', () => {
     const five: SessionHistoryEntry[] = ['s-1', 's-2', 's-3', 's-4', 's-5'].map((id) => ({
       sessionId: id,
+      score: '1/2',
       results: [{ character: '一', correct: true }],
     }))
     const decision = nextSetDecision({ history: five, pool, size: 1, llmOutput: ['爱'] })
@@ -347,7 +448,7 @@ describe('recentSessionsPath (CYJ-45 read scoping + last-5 selection)', () => {
     // quoted "timestamp" is needed only in the order clause (PostgREST does
     // not require ordering columns in the select list).
     expect(recentSessionsPath(USER_A, 'char_quest')).toBe(
-      `/game_results?user_id=eq.${USER_A}&game_enum=eq.char_quest&select=id,result&order="timestamp".desc&limit=5`,
+      `/game_results?user_id=eq.${USER_A}&game_enum=eq.char_quest&select=id,result,score&order="timestamp".desc&limit=5`,
     )
   })
 
@@ -371,6 +472,7 @@ describe('recentSessionsPath (CYJ-45 read scoping + last-5 selection)', () => {
   it('scopes the history query to the requested game via game_enum=eq.<gameType>', () => {
     expect(recentSessionsPath(USER_A, 'char_quest')).toContain('game_enum=eq.char_quest')
     expect(recentSessionsPath(USER_A, 'pinyin_quest')).toContain('game_enum=eq.pinyin_quest')
+    expect(recentSessionsPath(USER_A, 'pinyin_pop')).toContain('game_enum=eq.pinyin_pop')
   })
 
   it('the two games get disjointly-scoped queries for the same caller', () => {
@@ -383,9 +485,10 @@ describe('recentSessionsPath (CYJ-45 read scoping + last-5 selection)', () => {
 
 describe('gameResultRowToHistoryEntry (CYJ-45 jsonb → history mapping)', () => {
   it("maps a stored row's y/n jsonb to the SessionHistoryEntry shape", () => {
-    const entry = gameResultRowToHistoryEntry({ id: 'r-1', result: { 一: 'y', 学: 'n' } })
+    const entry = gameResultRowToHistoryEntry({ id: 'r-1', score: '1/2', result: { 一: 'y', 学: 'n' } })
     expect(entry).toEqual({
       sessionId: 'r-1',
+      score: '1/2',
       results: [
         { character: '一', correct: true },
         { character: '学', correct: false },
@@ -395,7 +498,7 @@ describe('gameResultRowToHistoryEntry (CYJ-45 jsonb → history mapping)', () =>
 
   it('mapped rows feed nextSetDecision unchanged: exclusion sees the y/n outcomes', () => {
     const history = [
-      gameResultRowToHistoryEntry({ id: 'r-1', result: { 一: 'y', 学: 'n', 二: 'n' } }),
+      gameResultRowToHistoryEntry({ id: 'r-1', score: '1/3', result: { 一: 'y', 学: 'n', 二: 'n' } }),
     ]
     const decision = nextSetDecision({ history, pool, size: 2, llmOutput: null })
     // 一/学/二 are excluded via the mapped outcomes; 三 and 爱 remain.
@@ -410,4 +513,39 @@ describe('gameResultRowToHistoryEntry (CYJ-45 jsonb → history mapping)', () =>
     expect(decision.body.fallback).toBe(false)
     expect(decision.body.characters.every((r) => r.complexity === 1)).toBe(true)
   })
+})
+
+describe('CYJ-67 record → decision round-trip (AC #3)', () => {
+  // A completed run persists via gameResultInsertRow (the recordResultDecision
+  // path, already live since CYJ-45); the next run's decision must consume it
+  // through the same shared modules all three games reuse.
+  const USER = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa'
+  const TIMESTAMP = '2026-12-09T10:00:00.000Z'
+
+  for (const game of ['char_quest', 'pinyin_quest', 'pinyin_pop'] as const) {
+    it(`a completed ${game} run appears in the history the next decision consumes`, () => {
+      const insert = gameResultInsertRow(USER, game, TIMESTAMP, { 一: 'y', 学: 'n' }, '1/2')
+      expect(insert.game_enum).toBe(game)
+      expect(insert.score).toBe('1/2')
+      // PostgREST returns the stored row with its generated id (read back via
+      // recentSessionsPath's select list, which now includes score).
+      const stored: GameResultRow = { id: `row-${game}`, score: insert.score, result: insert.result }
+      expect(recentSessionsPath(USER, game)).toContain('select=id,result,score')
+      const entry = gameResultRowToHistoryEntry(stored)
+      expect(entry.sessionId).toBe(`row-${game}`)
+      expect(entry.score).toBe('1/2')
+      const decision = nextSetDecision({
+        history: [entry],
+        pool,
+        size: 1,
+        llmOutput: null,
+        game,
+      })
+      // The latest run is in the history the decision consumes, and its
+      // recorded outcomes shape the next set (一/学 excluded).
+      expect(decision.body.based_on_sessions).toEqual([`row-${game}`])
+      expect(decision.body.characters.map((r) => r.character)).not.toContain('一')
+      expect(decision.body.characters.map((r) => r.character)).not.toContain('学')
+    })
+  }
 })

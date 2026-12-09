@@ -11,6 +11,7 @@ const pool: CharacterPoolRow[] = [
 const history: SessionHistoryEntry[] = [
   {
     sessionId: 's-1',
+    score: '1/2',
     results: [
       { character: '一', correct: true },
       { character: '学', correct: false },
@@ -36,6 +37,7 @@ describe('buildNextSetPrompt (CYJ-41)', () => {
   it('a 5-session history produces exactly 5 session lines in the prompt (CYJ-45 AC #4)', () => {
     const five: SessionHistoryEntry[] = ['s-1', 's-2', 's-3', 's-4', 's-5'].map((id, i) => ({
       sessionId: id,
+      score: `${i}/2`,
       results: [
         { character: '一', correct: i % 2 === 0 },
         { character: '学', correct: i % 2 === 1 },
@@ -50,6 +52,21 @@ describe('buildNextSetPrompt (CYJ-41)', () => {
       expect(line).toContain('一')
       expect(line).toContain('学')
     }
+  })
+
+  it('each session line carries the run’s score alongside the correct/wrong outcomes (CYJ-67 AC #1)', () => {
+    const prompt = buildNextSetPrompt(history, 10, pool)
+    const line = prompt.split('\n').find((l) => l.startsWith('Session 1: '))
+    expect(line).toBeDefined()
+    // Score + per-character outcomes all reach the LLM decision.
+    expect(line).toContain('score 1/2')
+    expect(line).toContain('一 (correct')
+    expect(line).toContain('学 (incorrect')
+  })
+
+  it('a session with no recorded outcomes still shows its score line', () => {
+    const prompt = buildNextSetPrompt([{ sessionId: 's-0', score: '0/0', results: [] }], 10, pool)
+    expect(prompt).toContain('Session 1: (no recorded outcomes) — score 0/0')
   })
 })
 

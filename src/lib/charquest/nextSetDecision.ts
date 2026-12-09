@@ -24,6 +24,7 @@ import type { GameType } from './parseResultBody.ts'
 
 export interface SessionHistoryEntry {
   sessionId: string
+  score: string
   results: { character: string; correct: boolean }[]
 }
 
@@ -45,8 +46,8 @@ export type NextSetDecision = {
  * → PostgREST returns all of them; 0 rows → the no-history branch below).
  * "timestamp" is a quoted reserved word; only the order clause needs it —
  * PostgREST does NOT require ordering columns in the select list, and the
- * row consumer (gameResultRowToHistoryEntry) reads only id + result, so the
- * select list stays minimal. The quoting is Vitest-locked so a regression
+ * row consumer (gameResultRowToHistoryEntry) reads only id + result + score,
+ * so the select list stays minimal. The quoting is Vitest-locked so a regression
  * fails here, not in production. Verified live against PostgREST 16.7
  * (docker postgrest/postgrest): this exact order clause returns 200 with
  * rows in descending timestamp order. The Edge Function uses this builder
@@ -61,7 +62,7 @@ export function recentSessionsPath(userId: string, gameType: GameType): string {
   return (
     `/game_results?user_id=eq.${userId}` +
     `&game_enum=eq.${gameType}` +
-    '&select=id,result' +
+    '&select=id,result,score' +
     '&order="timestamp".desc&limit=5'
   )
 }
@@ -69,6 +70,7 @@ export function recentSessionsPath(userId: string, gameType: GameType): string {
 /** One game_results row as PostgREST returns it for the history query. */
 export interface GameResultRow {
   id: string
+  score: string
   result: Record<string, string>
 }
 
@@ -81,6 +83,7 @@ export interface GameResultRow {
 export function gameResultRowToHistoryEntry(row: GameResultRow): SessionHistoryEntry {
   return {
     sessionId: row.id,
+    score: row.score,
     results: Object.entries(row.result).map(([character, outcome]) => ({
       character,
       correct: outcome === 'y',
@@ -112,8 +115,9 @@ function responseRow(row: CharacterPoolRow): CharacterPoolRow {
  * - History + missing/invalid/short LLM output: deterministic set excluding
  *   the characters from the based-on sessions, fallback true (AC #7) — never
  *   an empty or short-and-silent response. If the exclusion covers the whole
- *   pool, the unexcluded deterministic set is returned instead (repeats beat
- *   empty).
+ *   pool, an unexcluded deterministic set is returned instead (repeats beat
+ *   empty), rotated by the caller's recorded-outcome depth so consecutive
+ *   runs never repeat the identical list (CYJ-67).
  *
  * CYJ-64: every returned row carries pinyin sliced to its first entry, and
  * pool rows with an empty pinyin list are dropped up front — the client
@@ -183,6 +187,17 @@ export function nextSetDecision(args: {
 
   const exclude = new Set(history.flatMap((h) => h.results.map((r) => r.character)))
   const excludedSet = deterministicSet(pool, exclude, size)
+  // CYJ-67 rotation: the pool-exhaustion reset used to return the same
+  // complexity-ascending prefix on every call — the freeze behind "identical
+  // questions on every run" once a caller's accumulated last-5 history covers
+  // the eligible pool (and the LLM fallback path is the designed behavior
+  // there, AC #4). Offset the deterministic window by the caller's recorded-
+  // outcome depth: RNG-free, never empty, and consecutive runs always advance
+  // the window whenever more than one set exists. Degenerate case
+  // (pool.length ≤ size): the window collapses to the single possible set.
+  const rotationWindow = pool.length - size + 1
+  const recordedOutcomes = history.reduce((n, h) => n + h.results.length, 0)
+  const rotationOffset = rotationWindow > 0 ? recordedOutcomes % rotationWindow : 0
   // CYJ-66 pool-exhaustion guard (pinyin_pop only): a sub-size grid hard-errors
   // the client's buildGrid, so repeats beat a short set. Degenerate-data
   // exception only — the realistic pool is far larger than 2× size. Char Quest
@@ -191,10 +206,10 @@ export function nextSetDecision(args: {
     game === 'pinyin_pop'
       ? excludedSet.length >= size
         ? excludedSet
-        : deterministicSet(pool, new Set(), size)
+        : deterministicSet(pool, new Set(), size, rotationOffset)
       : excludedSet.length > 0
         ? excludedSet
-        : deterministicSet(pool, new Set(), size)
+        : deterministicSet(pool, new Set(), size, rotationOffset)
   return {
     status: 200,
     body: {
