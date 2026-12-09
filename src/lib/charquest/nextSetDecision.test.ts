@@ -86,6 +86,154 @@ describe('CYJ-64 first-pinyin-only responses', () => {
   })
 })
 
+describe('CYJ-66 pinyin_pop adaptivity', () => {
+  // 32-char pool: the first 16 form a completable perfect run (every outcome
+  // correct); the last 16 are the fresh material the next set should draw
+  // from. All complexity 1 so deterministicSet orders purely by code point.
+  const POP_CHARS = [
+    '一', '二', '三', '四', '五', '六', '七', '八',
+    '九', '十', '人', '口', '手', '足', '目', '耳',
+    '山', '水', '火', '木', '金', '土', '日', '月',
+    '田', '石', '禾', '竹', '米', '刀', '弓', '车',
+  ]
+  const popPool: CharacterPoolRow[] = POP_CHARS.map((c, i) => ({
+    character: c,
+    pinyin: [`p${i}`],
+    complexity: 1,
+  }))
+  const PERFECT_CHARS = POP_CHARS.slice(0, 16)
+  const FRESH_CHARS = POP_CHARS.slice(16)
+
+  const perfectHistory: SessionHistoryEntry[] = [
+    {
+      sessionId: 'pp-perfect',
+      results: PERFECT_CHARS.map((c) => ({ character: c, correct: true })),
+    },
+  ]
+
+  const zeroIntersection = (rows: CharacterPoolRow[], chars: string[]) => {
+    const excluded = new Set(chars)
+    expect(rows.some((r) => excluded.has(r.character))).toBe(false)
+  }
+
+  it('perfect 16/16 most-recent run + LLM returns the same 16 chars → zero intersection, fallback: true, exactly size rows (AC #1)', () => {
+    // temperature-0 Kimi can deterministically echo the completed set; the
+    // decision layer — not the prompt — must guarantee a disjoint next set.
+    const decision = nextSetDecision({
+      history: perfectHistory,
+      pool: popPool,
+      size: 16,
+      llmOutput: [...PERFECT_CHARS],
+      game: 'pinyin_pop',
+    })
+    expect(decision.status).toBe(200)
+    expect(decision.body.characters).toHaveLength(16)
+    expect(decision.body.fallback).toBe(true)
+    zeroIntersection(decision.body.characters, PERFECT_CHARS)
+  })
+
+  it('perfect run + LLM returns 16 fresh chars → LLM set passes through in order, fallback: false, zero intersection (AC #1)', () => {
+    const decision = nextSetDecision({
+      history: perfectHistory,
+      pool: popPool,
+      size: 16,
+      llmOutput: [...FRESH_CHARS],
+      game: 'pinyin_pop',
+    })
+    expect(decision.body.characters.map((r) => r.character)).toEqual(FRESH_CHARS)
+    expect(decision.body.fallback).toBe(false)
+    zeroIntersection(decision.body.characters, PERFECT_CHARS)
+  })
+
+  it('perfect run + llmOutput: null → deterministic fallback excluding the popped chars, 16 rows (AC #3)', () => {
+    const decision = nextSetDecision({
+      history: perfectHistory,
+      pool: popPool,
+      size: 16,
+      llmOutput: null,
+      game: 'pinyin_pop',
+    })
+    expect(decision.body.characters).toHaveLength(16)
+    expect(decision.body.fallback).toBe(true)
+    zeroIntersection(decision.body.characters, PERFECT_CHARS)
+  })
+
+  it('most-recent run NOT perfect (12/16) + LLM repeats some chars → LLM output passes through, fallback: false', () => {
+    // Pins the "differs when the LLM returns a new decision" reading: the hard
+    // exclusion applies only to a fully-correct most-recent run; a partial
+    // run stays purely LLM-driven and may repeat characters.
+    const recentChars = POP_CHARS.slice(0, 16)
+    const imperfectHistory: SessionHistoryEntry[] = [
+      {
+        sessionId: 'pp-imperfect',
+        results: recentChars.map((c, i) => ({ character: c, correct: i >= 4 })),
+      },
+    ]
+    const llmPicks = [...recentChars.slice(0, 8), ...FRESH_CHARS.slice(0, 8)]
+    const decision = nextSetDecision({
+      history: imperfectHistory,
+      pool: popPool,
+      size: 16,
+      llmOutput: llmPicks,
+      game: 'pinyin_pop',
+    })
+    expect(decision.body.characters.map((r) => r.character)).toEqual(llmPicks)
+    expect(decision.body.fallback).toBe(false)
+  })
+
+  it('1 prior run only → no error, all available runs used, 16 rows (AC #2)', () => {
+    const oneRun: SessionHistoryEntry[] = [
+      { sessionId: 'pp-1', results: [{ character: '一', correct: true }] },
+    ]
+    const decision = nextSetDecision({
+      history: oneRun,
+      pool: popPool,
+      size: 16,
+      llmOutput: null,
+      game: 'pinyin_pop',
+    })
+    expect(decision.status).toBe(200)
+    expect(decision.body.based_on_sessions).toEqual(['pp-1'])
+    expect(decision.body.characters).toHaveLength(16)
+    expect(decision.body.fallback).toBe(true)
+    zeroIntersection(decision.body.characters, ['一'])
+  })
+
+  it('pool exhaustion: exclusion leaves fewer than size → full-pool deterministic set of exactly size (AC #6)', () => {
+    // 16 popped + 2 fresh: a correctness-preserving 2-tile grid is worse than
+    // a repeated 16-tile one — the client's buildGrid hard-errors below size.
+    const smallPool = popPool.slice(0, 18)
+    const decision = nextSetDecision({
+      history: perfectHistory,
+      pool: smallPool,
+      size: 16,
+      llmOutput: null,
+      game: 'pinyin_pop',
+    })
+    expect(decision.body.characters).toHaveLength(16)
+    expect(decision.body.fallback).toBe(true)
+    const returned = new Set(decision.body.characters.map((r) => r.character))
+    expect(returned.size).toBe(16)
+    // Repeats are the documented exception: only 2 fresh chars exist, so the
+    // full-pool set must recycle some popped characters to fill the grid.
+    expect([...returned].some((c) => PERFECT_CHARS.includes(c))).toBe(true)
+  })
+
+  it('char_quest regression lock: perfect run + LLM returns the same chars → set equals LLM output, fallback: false (AC #7)', () => {
+    // No game arg (the pre-CYJ-66 call shape): Char Quest must be byte-for-
+    // byte unchanged — even a fully-correct most-recent run does NOT trigger
+    // the pinyin_pop exclusion.
+    const decision = nextSetDecision({
+      history: perfectHistory,
+      pool: popPool,
+      size: 16,
+      llmOutput: [...PERFECT_CHARS],
+    })
+    expect(decision.body.characters.map((r) => r.character)).toEqual(PERFECT_CHARS)
+    expect(decision.body.fallback).toBe(false)
+  })
+})
+
 describe('nextSetDecision (CYJ-41)', () => {
   it('no history → deterministic complexity-1 set, empty based_on_sessions, no fallback (AC #4)', () => {
     const decision = nextSetDecision({ history: [], pool, size: 2, llmOutput: null })
