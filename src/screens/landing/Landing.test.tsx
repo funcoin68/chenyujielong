@@ -2644,6 +2644,121 @@ describe('Game Plaza Char Quest (CYJ-51)', () => {
   })
 })
 
+// ---- CYJ-61: Pinyin Pop opens in a landing-page modal; the route stays as a
+// deep link. Mirroring AppRoutes, BOTH / and /games/pinyin-pop render Landing
+// here (unlike the renderLanding harness above, which stubs the game route
+// for the CYJ-60 navigation test).
+
+describe('Pinyin Pop landing modal (CYJ-61)', () => {
+  function findButton(root: ParentNode, label: string) {
+    return Array.from(root.querySelectorAll('button')).find(
+      (b) => b.textContent?.trim() === label,
+    )
+  }
+
+  const gameCard = (container: HTMLElement, name: string) =>
+    Array.from(container.querySelectorAll('.lz-game-card')).find((c) =>
+      c.querySelector('.lz-game-name')?.textContent?.includes(name),
+    )!
+
+  const dialogOf = (container: HTMLElement) => container.querySelector('[role="dialog"]')
+
+  const urlOf = (container: HTMLElement) =>
+    container.querySelector('[data-testid="url-probe"]')!.textContent!
+
+  async function renderWithGameRoute(route: string): Promise<HTMLElement> {
+    vi.stubGlobal('localStorage', memoryStorage())
+    invalidateSessionCache()
+    if (!(globalThis.fetch as unknown as { mock?: unknown }).mock) {
+      vi.stubGlobal('fetch', defaultFetchStub())
+    }
+    const container = document.createElement('div')
+    const root = createRoot(container)
+    roots.push(root)
+    await act(async () => {
+      root.render(
+        <MemoryRouter initialEntries={[route]}>
+          <Routes>
+            <Route path="/" element={<><Landing /><UrlProbe /></>} />
+            <Route path="/games/pinyin-pop" element={<><Landing /><UrlProbe /></>} />
+          </Routes>
+        </MemoryRouter>,
+      )
+    })
+    return container
+  }
+
+  async function clickPlay(container: HTMLElement) {
+    const play = findButton(gameCard(container, 'Pinyin Pop'), 'Play')!
+    await act(async () => {
+      play.click()
+      for (let i = 0; i < 10; i++) await Promise.resolve()
+    })
+  }
+
+  // AC #1: Play opens the game in a modal on the landing page — the rendered
+  // page is Landing either way (route-derived state), with the game inside
+  // the shared Modal.
+  it('Pinyin Pop Play opens the game in a modal on the landing page', async () => {
+    const container = await renderWithGameRoute('/')
+    await flushMicrotasks()
+    await clickPlay(container)
+
+    const dialog = dialogOf(container)
+    expect(dialog).not.toBeNull()
+    // The game itself: target prompt + tile grid (guest deck, zero network).
+    await flushMicrotasks()
+    expect(dialog!.querySelector('.pp-target')).not.toBeNull()
+    expect(dialog!.querySelectorAll('.pp-tile').length).toBeGreaterThan(0)
+    // The landing page is still rendered underneath the modal.
+    expect(container.querySelector('#games')).not.toBeNull()
+    expect(container.querySelector('.lz-plaza-head')).not.toBeNull()
+  })
+
+  // AC #3: the close control dismisses the modal and returns to the landing
+  // route.
+  it('close control dismisses the modal and returns to the landing route', async () => {
+    const container = await renderWithGameRoute('/')
+    await flushMicrotasks()
+    await clickPlay(container)
+    expect(dialogOf(container)).not.toBeNull()
+
+    await act(async () => {
+      container.querySelector<HTMLButtonElement>('.modal-close')!.click()
+      for (let i = 0; i < 10; i++) await Promise.resolve()
+    })
+    expect(dialogOf(container)).toBeNull()
+    expect(urlOf(container)).toBe('/')
+    expect(container.querySelector('#games')).not.toBeNull()
+  })
+
+  // AC #3: Escape closes via the Modal's own keydown handler.
+  it('Escape dismisses the modal', async () => {
+    const container = await renderWithGameRoute('/')
+    await flushMicrotasks()
+    await clickPlay(container)
+    expect(dialogOf(container)).not.toBeNull()
+
+    await act(async () => {
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
+      for (let i = 0; i < 10; i++) await Promise.resolve()
+    })
+    expect(dialogOf(container)).toBeNull()
+    expect(urlOf(container)).toBe('/')
+  })
+
+  // AC #4 + AC #5: a direct deep-link visit renders Landing with the modal
+  // already open — the URL is the state, so a refresh restores it.
+  it('deep link renders the landing page with the Pinyin Pop modal already open', async () => {
+    const container = await renderWithGameRoute('/games/pinyin-pop')
+    await flushMicrotasks()
+
+    expect(urlOf(container)).toBe('/games/pinyin-pop')
+    expect(dialogOf(container)).not.toBeNull()
+    expect(container.querySelector('#games')).not.toBeNull()
+  })
+})
+
 // ---- CYJ-57: click-to-pronounce audio on the quiz question prompt ----
 // One shared button inside .cq-question for both quiz directions; answer
 // options never render it or trigger speech. speechSynthesis mocks are

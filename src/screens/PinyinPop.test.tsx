@@ -314,3 +314,30 @@ describe('PinyinPop screen (CYJ-60)', () => {
     expect(gameCalls).toHaveLength(0)
   })
 })
+
+// CYJ-61: when a Landing-owned Modal embeds the game, PinyinPop drops its own
+// topbar (the Modal supplies title + close) and renders a <div> instead of a
+// <main> so the page keeps a single <main> landmark.
+describe('PinyinPop embedded mode (CYJ-61)', () => {
+  it('embedded omits the topbar and does not render a <main>', async () => {
+    stubFetch(false)
+    const container = document.createElement('div')
+    const root = createRoot(container)
+    roots.push(root)
+    await act(async () => {
+      root.render(
+        <MemoryRouter initialEntries={['/']}>
+          <PinyinPop embedded />
+        </MemoryRouter>,
+      )
+    })
+    await flush()
+
+    expect(container.querySelector('.pp')).not.toBeNull()
+    expect(container.querySelector('.pp-topbar')).toBeNull()
+    expect(container.querySelector('main')).toBeNull()
+    // The game still boots and plays identically to the routed version.
+    expect(tilesOf(container)).toHaveLength(16)
+    expect(container.querySelector('.pp-target')).not.toBeNull()
+  })
+})

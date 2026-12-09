@@ -1,6 +1,8 @@
 import { useState, type ReactNode } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useLocation, useNavigate } from 'react-router-dom'
 import { CharQuest, type QuizDirection } from './CharQuest'
+import { Modal } from '../../ui/Modal'
+import PinyinPop from '../PinyinPop'
 
 interface Game {
   id: string
@@ -61,8 +63,9 @@ const GAMES: Game[] = [
       </svg>
     ),
   },
-  // CYJ-60: Pinyin Pop is a routed game screen (unlike the inline plaza
-  // quizzes), so its Play navigates instead of mounting a quiz here.
+  // CYJ-61: Pinyin Pop plays in an on-page modal instead of a separate
+  // screen; its Play soft-navigates to the game's route and the plaza derives
+  // the modal from that route (deep-link/refresh-safe).
   {
     id: 'pinyin',
     name: 'Pinyin Pop',
@@ -162,6 +165,11 @@ export function GamePlaza({
   const [done, setDone] = useState(false)
   const [error, setError] = useState('')
   const navigate = useNavigate()
+  // CYJ-61: Pinyin Pop plays in the shared Modal on the landing page; the
+  // modal's open state is derived from the route, so a direct deep-link visit
+  // (or a refresh with the URL unchanged) renders the game open, and closing
+  // navigates back to the landing route.
+  const pinyinPopOpen = useLocation().pathname === '/games/pinyin-pop'
   // CYJ-51: either playable quiz card (CYJ-49 Pinyin Quest, CYJ-51 Char
   // Quest) mounts and auto-starts inside this section on Play; "Take a
   // break" / a confirmed end collapse it back to its idle inline state. A
@@ -235,9 +243,10 @@ export function GamePlaza({
               <span className="lz-tag">{g.age}</span>
             </div>
             {g.id === 'pinyin' ? (
-              // CYJ-60 AC #1: flagless Play navigates to the routed game
-              // screen. Disabled until the session check resolves so a
-              // signed-in user is never mis-routed to the guest deck (same
+              // CYJ-60 AC #1 / CYJ-61: flagless Play navigates to the game's
+              // route; the plaza mounts the game in a Modal whenever that
+              // route is active. Disabled until the session check resolves so
+              // a signed-in user is never mis-routed to the guest deck (same
               // discipline as the inline quiz cards).
               <button
                 type="button"
@@ -328,6 +337,22 @@ export function GamePlaza({
           </p>
         )}
       </div>
+
+      {/* CYJ-61: the Pinyin Pop game plays in the shared Modal (same
+          component/backdrop/close control as everywhere else). Route-derived
+          open state: close navigates back to the landing route, so Escape,
+          backdrop click, and the close button all dismiss via Modal's own
+          handlers. The route stays live as a deep link — a direct visit (or
+          refresh) lands here with the modal already open. */}
+      {pinyinPopOpen && (
+        <Modal
+          open
+          onClose={() => navigate('/')}
+          title="Pinyin Pop 拼音消消乐"
+        >
+          <PinyinPop embedded />
+        </Modal>
+      )}
     </section>
   )
 }
