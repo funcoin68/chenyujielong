@@ -396,9 +396,11 @@ export function CharQuest({
       <div className={shake ? 'cq-play cq-shake' : 'cq-play'}>
         {phase === 'idle' && (
           <div className="cq-idle">
-            <span className="cq-seal" aria-hidden="true">
-              妙
-            </span>
+            <img
+              src="/assets/mascot.png"
+              alt="Miaomiao the dragon, site mascot"
+              className="cq-mascot"
+            />
             <p className="cq-idle-copy">
               {direction === 'pinyin-to-char'
                 ? 'Read the pinyin, pick the right character.'
