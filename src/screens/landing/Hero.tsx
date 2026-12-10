@@ -17,8 +17,10 @@ export function Hero({ signedIn }: { signedIn: boolean }) {
           </h1>
           <p className="lz-lede">
             Characters, pinyin, dictation, idioms — daily Chinese practice you’ll
-            actually look forward to. Sign up — get games that adapt to your
-            scores.
+            actually look forward to.{' '}
+            <strong className="lz-hero-signup">
+              Sign up — get games that adapt to your scores.
+            </strong>
           </p>
           <div className="lz-hero-ctas">
             <a href="#games" className="push-btn push-btn--lg">
