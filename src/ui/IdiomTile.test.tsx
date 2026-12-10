@@ -1,6 +1,8 @@
 // CYJ-72: the idiom tile's Chinese characters resolve to the 楷书 stack.
+// CYJ-76 supersedes it: the stack is now system Song (宋体) — this file's
+// face list locks the Song stack instead.
 // jsdom applies no stylesheets, so font resolution is asserted the
-// CSS-source way (src/tokens.test.ts:120 idiom, also used by
+// CSS-source way (src/tokens.test.ts --font-idiom test, also used by
 // Lobby.theme.test.ts): the rendered element carries the class chain, and
 // each class's font-family is verified against the component CSS and the
 // :root token it consumes.
@@ -30,18 +32,23 @@ const rootBlock = rootCss.match(/:root\s*\{([^}]*)\}/)?.[1] ?? ''
 const IDIOM_STACK = tokenDef(rootBlock, '--font-idiom')!
 const NUMERALS_STACK = tokenDef(rootBlock, '--font-numerals')!
 
-describe('IdiomTile font resolution (CYJ-72)', () => {
-  it('the Chinese-character tile resolves to the --font-idiom 楷书 stack (KaiTi/STKaiti + CJK fallback)', () => {
+describe('IdiomTile font resolution (CYJ-72, stack updated CYJ-76)', () => {
+  it('the Chinese-character tile resolves to the --font-idiom Song stack (CYJ-76)', () => {
     const html = renderToString(<IdiomTile text="画蛇添足" />)
     expect(html).toContain('idiom-tile')
     expect(html).toContain('idiom-tile-text')
 
     // The element carrying the Chinese characters consumes the idiom token…
     expect(decl(tileCss, '\\.idiom-tile', 'font-family')).toBe('var(--font-idiom)')
-    // …and that token leads with KaiTi/STKaiti, keeping a generic CJK
-    // fallback so hosts without either face still render the glyphs.
-    for (const face of ['KaiTi', 'STKaiti', "'Noto Sans SC'", 'sans-serif']) {
+    // …and that token leads with the system Song faces ('Songti SC'/STSong
+    // macOS, SimSun Windows), keeping the sans CJK tail so hosts without
+    // any Song face still render the glyphs. 楷书 faces are gone (CYJ-72/75
+    // superseded).
+    for (const face of ["'Songti SC'", 'STSong', 'SimSun', "'Noto Sans SC'", 'sans-serif']) {
       expect(IDIOM_STACK, `--font-idiom must contain ${face}`).toContain(face)
+    }
+    for (const kai of ['KaiTi', 'STKaiti', "'Ma Shan Zheng'"]) {
+      expect(IDIOM_STACK, `--font-idiom must not contain ${kai}`).not.toContain(kai)
     }
   })
 

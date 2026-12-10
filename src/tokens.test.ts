@@ -107,35 +107,61 @@ describe('design tokens (spec §2.2–2.4)', () => {
     }
   })
 
-  // CYJ-72: every in-game Chinese character renders in 楷书 where the host
-  // has KaiTi (Windows) / STKaiti (macOS); per-glyph fallback keeps the
-  // ZCOOL face and the generic CJK families picking up any glyph those two
-  // lack, so the text stays visible on hosts with neither installed.
-  it('leads --font-idiom with KaiTi/STKaiti and keeps a generic CJK fallback (CYJ-72)', () => {
+  // CYJ-76: every in-game Chinese character renders in 宋体 (Song) where the
+  // host has a system Song face — 'Songti SC'/STSong (macOS), SimSun/NSimSun
+  // (Windows), 'Noto Serif CJK SC'/'Noto Serif SC' (Linux/ChromeOS system
+  // serif CJK). The pre-existing sans CJK tail keeps glyphs visible on hosts
+  // with no Song face. Supersedes CYJ-72/75 (KaiTi/STKaiti + Ma Shan Zheng
+  // 楷书 stack).
+  it('leads --font-idiom with the system Song stack and keeps a CJK fallback (CYJ-76)', () => {
     const rootBlock = css.match(/:root\s*\{([^}]*)\}/)?.[1] ?? ''
     const raw = rootBlock.match(/--font-idiom\s*:\s*([^;]+);/)?.[1]
     expect(raw, '--font-idiom must be defined in :root').toBeTruthy()
     const stack = raw!.trim()
-    expect(stack.startsWith('KaiTi'), '--font-idiom must lead with KaiTi').toBe(true)
-    expect(stack).toContain('STKaiti')
-    // CYJ-75: hosts without KaiTi/STKaiti (iOS/Android/Linux/ChromeOS) fall
-    // back to the loaded Ma Shan Zheng 楷书 webfont instead of the casual
-    // ZCOOL KuaiLe display face — and it must sit before ZCOOL so it wins.
-    expect(stack).toContain("'Ma Shan Zheng'")
-    expect(stack.indexOf("'Ma Shan Zheng'")).toBeGreaterThan(stack.indexOf('STKaiti'))
-    expect(stack.indexOf("'Ma Shan Zheng'")).toBeLessThan(stack.indexOf("'ZCOOL KuaiLe'"))
+    for (const face of ["'Songti SC'", 'STSong', 'SimSun']) {
+      expect(stack, `--font-idiom must contain ${face}`).toContain(face)
+    }
+    // Every Song/serif face must precede the sans CJK tail — otherwise a host
+    // with a Song face still renders sans. First installed match wins per glyph.
+    const pingFang = stack.indexOf("'PingFang SC'")
+    for (const face of [
+      "'Songti SC'",
+      'STSong',
+      'SimSun',
+      'NSimSun',
+      "'Noto Serif CJK SC'",
+      "'Noto Serif SC'",
+    ]) {
+      expect(stack, `--font-idiom must contain ${face}`).toContain(face)
+      expect(stack.indexOf(face), `${face} must precede 'PingFang SC'`).toBeLessThan(pingFang)
+    }
     expect(stack).toContain("'Noto Sans SC'")
     expect(stack).toContain('sans-serif')
+    // 楷书 faces are gone entirely — KaiTi, STKaiti, and the Ma Shan Zheng
+    // webfont must not re-enter the stack.
+    for (const kai of ['KaiTi', 'STKaiti', "'Ma Shan Zheng'"]) {
+      expect(stack, `--font-idiom must not contain ${kai}`).not.toContain(kai)
+    }
   })
 
-  it('keeps KaiTi/STKaiti out of the romanized-text stacks (CYJ-72 AC #3)', () => {
+  it('keeps KaiTi/STKaiti and the Song faces out of the romanized-text stacks (CYJ-72 AC #3, extended CYJ-76)', () => {
     const rootBlock = css.match(/:root\s*\{([^}]*)\}/)?.[1] ?? ''
     for (const token of ['--font-numerals', '--font-body', '--font-heading', '--font-display']) {
       const raw = rootBlock.match(new RegExp(`${token}\\s*:\\s*([^;]+);`))?.[1]
       expect(raw, `${token} must be defined in :root`).toBeTruthy()
       const stack = raw!.trim()
-      expect(stack, `${token} must not contain KaiTi`).not.toContain('KaiTi')
-      expect(stack, `${token} must not contain STKaiti`).not.toContain('STKaiti')
+      for (const face of [
+        'KaiTi',
+        'STKaiti',
+        'Songti SC',
+        'STSong',
+        'SimSun',
+        'NSimSun',
+        'Noto Serif CJK SC',
+        'Noto Serif SC',
+      ]) {
+        expect(stack, `${token} must not contain ${face}`).not.toContain(face)
+      }
     }
   })
 
