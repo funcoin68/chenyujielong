@@ -6,9 +6,11 @@
  * 500 (AC #3).
  */
 
+import type { XpAward } from './awardXpDecision.ts'
+
 export type RecordResultDecision = {
   status: 201 | 400 | 500
-  body: { sessionId: string } | { error: string }
+  body: { sessionId: string; xpAwarded?: number; totalXp?: number } | { error: string }
 }
 
 export interface GameResultInsertRow {
@@ -17,6 +19,9 @@ export interface GameResultInsertRow {
   timestamp: string
   result: Record<string, 'y' | 'n'>
   score: string
+  set_key: string | null
+  set_difficulty: XpAward['setDifficulty']
+  xp_awarded: number
 }
 
 // Max age/skew tolerated on a client-supplied result timestamp (review round
@@ -51,19 +56,29 @@ export function gameResultInsertRow(
   timestamp: string,
   result: Record<string, 'y' | 'n'>,
   score: string,
+  award: XpAward = { setKey: null, setDifficulty: null, xpAwarded: 0 },
 ): GameResultInsertRow {
-  return { user_id: userId, game_enum: gameEnum, timestamp, result, score }
+  return {
+    user_id: userId,
+    game_enum: gameEnum,
+    timestamp,
+    result,
+    score,
+    set_key: award.setKey,
+    set_difficulty: award.setDifficulty,
+    xp_awarded: award.xpAwarded,
+  }
 }
 
 /**
  * Maps the record-result outcome to the HTTP response. `unknownCharacters`
  * are the submitted characters with no chinese_characters row; `inserted`
- * carries the stored row id on success, or null when the PostgREST insert
- * failed (loud 500, rule 12).
+ * carries the stored row id (plus the additive CYJ-84 xpAwarded / totalXp)
+ * on success, or null when the PostgREST insert failed (loud 500, rule 12).
  */
 export function recordResultDecision(args: {
   unknownCharacters: string[]
-  inserted: { sessionId: string } | null
+  inserted: { sessionId: string; xpAwarded?: number; totalXp?: number } | null
 }): RecordResultDecision {
   if (args.unknownCharacters.length > 0) {
     return { status: 400, body: { error: `unknown characters: ${args.unknownCharacters.join(', ')}` } }
@@ -71,5 +86,13 @@ export function recordResultDecision(args: {
   if (!args.inserted) {
     return { status: 500, body: { error: 'result recording failed' } }
   }
-  return { status: 201, body: { sessionId: args.inserted.sessionId } }
+  const { sessionId, xpAwarded, totalXp } = args.inserted
+  return {
+    status: 201,
+    body: {
+      sessionId,
+      ...(xpAwarded !== undefined ? { xpAwarded } : {}),
+      ...(totalXp !== undefined ? { totalXp } : {}),
+    },
+  }
 }

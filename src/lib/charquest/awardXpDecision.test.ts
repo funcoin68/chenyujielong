@@ -34,9 +34,9 @@ describe('awardXpDecision (CYJ-84 AC #5 — server-derived CharQuest set difficu
 
   it('buckets mean complexity >6 as hard (40 XP)', () => {
     expect(difficultyForComplexities([7, 7, 7])).toBe('hard')
-    expect(difficultyForComplexities([1, 6, 7])).toBe('hard') // sum 14 > 12
+    expect(difficultyForComplexities([4, 8, 8])).toBe('hard') // sum 20 > 18
     expect(
-      awardXpDecision({ gameType: 'char_quest', characters: ['一', '二', '龘'], complexities: [1, 6, 8] })
+      awardXpDecision({ gameType: 'char_quest', characters: ['一', '二', '龘'], complexities: [4, 7, 8] })
         .xpAwarded,
     ).toBe(40)
   })

@@ -42,6 +42,9 @@ describe('gameResultInsertRow (AC #2/#9 write scoping)', () => {
       timestamp: '2026-12-08T10:00:00.000Z',
       result: { 一: 'y', 二: 'n' },
       score: '1/2',
+      set_key: null,
+      set_difficulty: null,
+      xp_awarded: 0,
     })
   })
 
