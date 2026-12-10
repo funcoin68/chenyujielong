@@ -6,6 +6,8 @@ import { saveOauthState } from '../../auth/oauthState'
 import { fetchCurrentUser, type AuthUser } from '../../auth/sessionClient'
 import { saveSessionToken } from '../../auth/sessionToken'
 import { capitalizeName } from '../../lib/capitalizeName'
+import { Modal } from '../../ui/Modal'
+import Profile from '../Profile'
 import { GoogleMark } from './GoogleMark'
 import { Hero } from './Hero'
 import { Marquee } from './Marquee'
@@ -42,6 +44,14 @@ export default function Landing() {
   const [searchParams] = useSearchParams()
   const [menuOpen, setMenuOpen] = useState(false)
   const [signInFailed, setSignInFailed] = useState(false)
+  // CYJ-77: the profile is a modal now (CYJ-60/61 Pinyin Pop pattern). The
+  // /profile route is gone from App.tsx — the catch-all renders Landing, so a
+  // direct visit (or refresh) initializes the modal open and the URL replaces
+  // back to / (end state: Landing with the modal open).
+  const [profileOpen, setProfileOpen] = useState(() => location.pathname === '/profile')
+  useEffect(() => {
+    if (location.pathname === '/profile') navigate('/', { replace: true })
+  }, [location.pathname, navigate])
   // CYJ-14 AC #4: the OAuth callback bounces failures back here as ?auth_error=…
   const authError = searchParams.get('auth_error')
 
@@ -150,7 +160,7 @@ export default function Landing() {
                 <button
                   type="button"
                   className="push-btn"
-                  onClick={() => navigate('/profile')}
+                  onClick={() => setProfileOpen(true)}
                 >
                   Settings
                 </button>
@@ -212,14 +222,15 @@ export default function Landing() {
               Start Playing
             </a>
             {/* CYJ-53: signed-in mobile menu gains the same Settings control the
-                desktop nav has — /profile is a client-side route, so a button. */}
+                desktop nav has — CYJ-77: it opens the profile modal (the URL
+                stays put), no /profile route involved. */}
             {sessionStatus === 'signed-in' && (
               <button
                 type="button"
                 className="push-btn"
                 onClick={() => {
                   setMenuOpen(false)
-                  navigate('/profile')
+                  setProfileOpen(true)
                 }}
               >
                 Settings
@@ -255,6 +266,15 @@ export default function Landing() {
         <ForParents />
       </main>
       <Footer />
+
+      {/* CYJ-77 — the profile opens as a modal overlay (CYJ-60/61 Pinyin Pop
+          pattern); dismissal via ✕, Esc, or backdrop returns to this screen
+          with no route change. */}
+      {profileOpen && (
+        <Modal open onClose={() => setProfileOpen(false)} title="Profile">
+          <Profile onClose={() => setProfileOpen(false)} />
+        </Modal>
+      )}
     </div>
   )
 }

@@ -1,5 +1,4 @@
 import { useEffect, useState } from 'react'
-import { Link, Navigate, useNavigate } from 'react-router-dom'
 import { fetchSessionOutcome, signOutClient, type AuthUser } from '../auth/sessionClient'
 import { capitalizeName } from '../lib/capitalizeName'
 import { PlayerAvatar } from '../ui/PlayerAvatar'
@@ -11,13 +10,13 @@ type ProfilePhase =
   | { phase: 'error' }
   | { phase: 'signed-in'; user: AuthUser }
 
-/** CYJ-54 — session-backed Profile. The page resolves the session on mount:
- * unauthenticated visitors are redirected to / before any content renders,
- * signed-in users see identity fields from GET /auth/me, and lookup failures
- * surface a visible error state instead of stale or blank data. Theme
- * reuses Landing's lz tokens; the exit control goes Home. */
-export default function Profile() {
-  const navigate = useNavigate()
+/** CYJ-77 — Profile is modal content now (CYJ-60/61 Pinyin Pop pattern):
+ * Landing and Lobby host it in the shared Modal, opened from the Settings
+ * button / lobby avatar. Session resolution on mount is unchanged (CYJ-54);
+ * the signed-out phase closes the modal (the host screen is already
+ * underneath), sign-out returns there via onClose, and the page chrome is
+ * gone — the Modal supplies the title and close affordance. */
+export default function Profile({ onClose }: { onClose: () => void }) {
   const [state, setState] = useState<ProfilePhase>({ phase: 'loading' })
   // Bumping retryCount re-runs the mount lookup (the AC #4 retry control).
   const [retryCount, setRetryCount] = useState(0)
@@ -35,22 +34,28 @@ export default function Profile() {
     }
   }, [retryCount])
 
+  // No standalone page exists to redirect to — a signed-out visitor just
+  // closes the modal (CYJ-77).
+  useEffect(() => {
+    if (state.phase === 'signed-out') onClose()
+  }, [state.phase, onClose])
+
   // AC #1: nothing — not fixture-shaped skeletons — renders before the
   // session resolves.
   if (state.phase === 'loading') return null
-  if (state.phase === 'signed-out') return <Navigate to="/" replace />
+  if (state.phase === 'signed-out') return null
 
   // AC #4: a visible error with a retry — never stale/blank profile data.
   if (state.phase === 'error') {
     return (
-      <main className="profile">
+      <div className="profile">
         <p className="profile-error" role="alert">
           Couldn&apos;t load your profile. Try again.
         </p>
         <button type="button" className="push-btn" onClick={() => setRetryCount((c) => c + 1)}>
           Try again
         </button>
-      </main>
+      </div>
     )
   }
 
@@ -60,15 +65,7 @@ export default function Profile() {
   const displayName = user.display_name ? capitalizeName(user.display_name) : user.email
 
   return (
-    <main className="profile">
-      <header className="profile-topbar">
-        <Link to="/" className="push-btn push-btn--ghost">
-          ← Home
-        </Link>
-        <h1 className="profile-heading">Profile</h1>
-        <span className="profile-topbar-spacer" aria-hidden="true" />
-      </header>
-
+    <div className="profile">
       <section className="profile-identity" aria-label="Identity">
         {user.avatar_url ? (
           <img
@@ -113,17 +110,17 @@ export default function Profile() {
 
       {/* Mock tier: no server-side revoke endpoint exists — sign-out clears
           the client session (stored token + cached /me lookup, CYJ-26) so the
-          next navigation re-resolves from scratch, then returns to Landing. */}
+          next open re-resolves from scratch, then closes the modal. */}
       <button
         type="button"
         className="push-btn push-btn--ghost profile-signout"
         onClick={() => {
           signOutClient()
-          navigate('/')
+          onClose()
         }}
       >
         Sign out
       </button>
-    </main>
+    </div>
   )
 }
