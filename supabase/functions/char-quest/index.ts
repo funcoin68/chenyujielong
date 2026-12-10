@@ -7,6 +7,8 @@
 import { parseResultBody, GAME_TYPES } from '../../../src/lib/charquest/parseResultBody.ts'
 import type { GameType } from '../../../src/lib/charquest/parseResultBody.ts'
 import { recordResultDecision, gameResultInsertRow, clampResultTimestamp } from '../../../src/lib/charquest/recordResultDecision.ts'
+import { awardXpDecision, sumXpAwarded } from '../../../src/lib/charquest/awardXpDecision.ts'
+import type { XpAward } from '../../../src/lib/charquest/awardXpDecision.ts'
 import { nextSetDecision, recentSessionsPath, gameResultRowToHistoryEntry } from '../../../src/lib/charquest/nextSetDecision.ts'
 import type { GameResultRow, SessionHistoryEntry } from '../../../src/lib/charquest/nextSetDecision.ts'
 import type { CharacterPoolRow } from '../../../src/lib/charquest/deterministicSet.ts'
@@ -122,42 +124,54 @@ function json(body: unknown, status: number, headers: Headers): Response {
   return new Response(JSON.stringify(body), { status, headers })
 }
 
-// Which of the submitted characters exist in chinese_characters. The whole
-// in-list filter value is percent-encoded before interpolation (CYJ-23
-// discipline: client-supplied values never reach the query string raw). A
-// failed lookup is a loud 500 (CYJ-23), never a fake "unknown character" 400.
+// Which of the submitted characters exist in chinese_characters, mapped to
+// their server-authoritative complexity (CYJ-84 AC #5 — never client input).
+// The whole in-list filter value is percent-encoded before interpolation
+// (CYJ-23 discipline: client-supplied values never reach the query string
+// raw). A failed lookup is a loud 500 (CYJ-23), never a fake "unknown
+// character" 400.
 async function selectKnownCharacters(
   characters: string[],
-): Promise<{ ok: true; known: Set<string> } | { ok: false }> {
+): Promise<{ ok: true; complexities: Map<string, number> } | { ok: false }> {
   const inList = `(${characters.map((c) => `"${c}"`).join(',')})`
   const res = await rest(
-    `/chinese_characters?select=character&character=in.${encodeURIComponent(inList)}`,
+    `/chinese_characters?select=character,complexity&character=in.${encodeURIComponent(inList)}`,
   )
   if (!res.ok) {
     console.error(`char-quest: character lookup failed: HTTP ${res.status}`)
     return { ok: false }
   }
-  const rows = (await res.json()) as { character: string }[]
-  return { ok: true, known: new Set(rows.map((r) => r.character)) }
+  const rows = (await res.json()) as { character: string; complexity: number }[]
+  return {
+    ok: true,
+    complexities: new Map(rows.map((r) => [r.character, r.complexity])),
+  }
 }
 
 // ONE insert per finished round (CYJ-45 AC #2) — the CYJ-41 cross-PostgREST
 // partial-write hazard (session row without outcome rows) is gone with the
 // two-table schema. A failed insert is a loud 500 (rule 12), never a silent
-// partial write.
+// partial write. CYJ-84: a unique-violation (23505) on the partial
+// first-award index is reported as duplicate: true so the caller can record
+// the completed round with 0 XP instead of double-awarding.
 async function insertGameResult(
   userId: string,
   gameEnum: string,
   timestamp: string,
   result: Record<string, 'y' | 'n'>,
   score: string,
-): Promise<{ ok: true; resultId: string } | { ok: false }> {
+  award: XpAward,
+): Promise<{ ok: true; resultId: string } | { ok: false; duplicate?: boolean }> {
   const res = await rest('/game_results', {
     method: 'POST',
     headers: { Prefer: 'return=representation' },
-    body: JSON.stringify(gameResultInsertRow(userId, gameEnum, timestamp, result, score)),
+    body: JSON.stringify(gameResultInsertRow(userId, gameEnum, timestamp, result, score, award)),
   })
   if (!res.ok) {
+    if (res.status === 409) {
+      const err = (await res.json().catch(() => null)) as { code?: unknown } | null
+      if (err?.code === '23505') return { ok: false, duplicate: true }
+    }
     // Status only — PostgREST error bodies can echo constraint names/SQL
     // detail into edge-function logs (CYJ-24 review discipline).
     console.error(`char-quest: result insert failed: HTTP ${res.status}`)
@@ -169,6 +183,27 @@ async function insertGameResult(
     return { ok: false }
   }
   return { ok: true, resultId: rows[0].id }
+}
+
+// Sum the caller's xp_awarded across game_results (CYJ-84). userId is always
+// the session-derived id, so one learner can never read another's XP.
+async function selectTotalXp(
+  userId: string,
+): Promise<{ ok: true; totalXp: number } | { ok: false }> {
+  const res = await rest(
+    `/game_results?user_id=eq.${encodeURIComponent(userId)}&select=xp_awarded`,
+  )
+  if (!res.ok) {
+    console.error(`char-quest: XP sum lookup failed: HTTP ${res.status}`)
+    return { ok: false }
+  }
+  const rows = (await res.json()) as { xp_awarded: unknown }[]
+  const totalXp = Array.isArray(rows) ? sumXpAwarded(rows) : null
+  if (totalXp === null) {
+    console.error('char-quest: XP sum lookup returned an invalid xp_awarded total')
+    return { ok: false }
+  }
+  return { ok: true, totalXp }
 }
 
 // The caller's last 5 game_results rows for ONE game — one round trip. The
@@ -284,31 +319,79 @@ async function handlePostResult(req: Request): Promise<Response> {
   if (!known.ok) {
     return json({ error: 'character lookup failed' }, 500, headers)
   }
-  const unknownCharacters = characters.filter((c) => !known.known.has(c))
+  const unknownCharacters = characters.filter((c) => !known.complexities.has(c))
   if (unknownCharacters.length > 0) {
     const decision = recordResultDecision({ unknownCharacters, inserted: null })
     return json(decision.body, decision.status, headers)
   }
 
-  const inserted = await insertGameResult(
+  // CYJ-84 AC #5: set difficulty and XP are derived server-side from the
+  // looked-up character complexities — never from client input.
+  const award = awardXpDecision({
+    gameType: parsed.result.gameType,
+    characters,
+    complexities: characters.map((c) => known.complexities.get(c)!),
+  })
+  const timestamp = clampResultTimestamp(parsed.result.timestamp)
+
+  let inserted = await insertGameResult(
     userId,
     parsed.result.gameType,
-    // Clamped to now ± skew: the stored timestamp orders the caller's last-5
-    // history window, so client values are never trusted verbatim.
-    clampResultTimestamp(parsed.result.timestamp),
+    timestamp,
     parsed.result.result,
     parsed.result.score,
+    award,
   )
+  let effectiveAward = award
+  if (!inserted.ok && inserted.duplicate) {
+    // Concurrent duplicate submit (double-click / retry race): the first
+    // insert already earned XP; record this completed round with 0 XP.
+    effectiveAward = { setKey: award.setKey, setDifficulty: award.setDifficulty, xpAwarded: 0 }
+    inserted = await insertGameResult(
+      userId,
+      parsed.result.gameType,
+      timestamp,
+      parsed.result.result,
+      parsed.result.score,
+      effectiveAward,
+    )
+  }
   if (!inserted.ok) {
     // Loud 500 (rule 12) — never a silent partial write.
     const decision = recordResultDecision({ unknownCharacters: [], inserted: null })
     return json(decision.body, decision.status, headers)
   }
+  const total = await selectTotalXp(userId)
   const decision = recordResultDecision({
     unknownCharacters: [],
-    inserted: { sessionId: inserted.resultId },
+    // The round IS saved; if the follow-up sum read failed, omit totalXp
+    // rather than falsely reporting the saved round as a 500.
+    inserted: {
+      sessionId: inserted.resultId,
+      xpAwarded: effectiveAward.xpAwarded,
+      ...(total.ok ? { totalXp: total.totalXp } : {}),
+    },
   })
   return json(decision.body, decision.status, headers)
+}
+
+// GET /progress (CYJ-84 AC #6/#7): the session caller's summed XP.
+async function handleGetProgress(req: Request): Promise<Response> {
+  const headers = withCors(new Headers())
+
+  const session = await resolveUserId(
+    req.headers.get('cookie'),
+    req.headers.get('x-cyj-session'),
+    lookupSession,
+  )
+  if (session.kind !== 'ok') {
+    return json({ error: 'no session' }, 401, headers)
+  }
+  const total = await selectTotalXp(session.row.user_id)
+  if (!total.ok) {
+    return json({ error: 'progress lookup failed' }, 500, headers)
+  }
+  return json({ totalXp: total.totalXp }, 200, headers)
 }
 
 const DEFAULT_SET_SIZE = 10
@@ -414,6 +497,12 @@ Deno.serve(async (req: Request): Promise<Response> => {
       return json({ error: 'method not allowed' }, 405, withCors(new Headers()))
     }
     return handleNextSet(req)
+  }
+  if (path.endsWith('/progress')) {
+    if (req.method !== 'GET') {
+      return json({ error: 'method not allowed' }, 405, withCors(new Headers()))
+    }
+    return handleGetProgress(req)
   }
   return json({ error: 'not found' }, 404, withCors(new Headers()))
 })

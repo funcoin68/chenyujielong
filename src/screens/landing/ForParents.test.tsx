@@ -68,8 +68,8 @@ describe('ForParents live learner level (CYJ-84 AC #1–#4)', () => {
     expect(progress.textContent).toContain(remaining)
     const bar = getBar(container)!
     expect(bar).not.toBeNull()
-    expect(bar.min).toBe('0')
-    expect(bar.max).toBe('100')
+    expect(bar.getAttribute('min')).toBe('0')
+    expect(bar.getAttribute('max')).toBe('100')
     expect(bar.value).toBe(value)
     expect(bar.getAttribute('value')).toBe(String(value))
   })

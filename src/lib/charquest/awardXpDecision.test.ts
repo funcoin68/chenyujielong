@@ -4,6 +4,7 @@ import {
   awardXpDecision,
   canonicalSetKey,
   difficultyForComplexities,
+  sumXpAwarded,
 } from './awardXpDecision.ts'
 
 describe('awardXpDecision (CYJ-84 AC #5 — server-derived CharQuest set difficulty)', () => {
@@ -58,5 +59,12 @@ describe('awardXpDecision (CYJ-84 AC #5 — server-derived CharQuest set difficu
         awardXpDecision({ gameType, characters: ['龘', '曦'], complexities: [10, 10] }),
       ).toEqual({ setKey: null, setDifficulty: null, xpAwarded: 0 })
     }
+  })
+
+  it('sumXpAwarded sums xp_awarded rows and rejects malformed or negative rows (never silent undercount)', () => {
+    expect(sumXpAwarded([])).toBe(0)
+    expect(sumXpAwarded([{ xp_awarded: 15 }, { xp_awarded: 0 }, { xp_awarded: 40 }])).toBe(55)
+    expect(sumXpAwarded([{ xp_awarded: 15 }, { xp_awarded: -1 }])).toBeNull()
+    expect(sumXpAwarded([{ xp_awarded: '15' }])).toBeNull()
   })
 })

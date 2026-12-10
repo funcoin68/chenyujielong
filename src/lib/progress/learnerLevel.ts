@@ -35,7 +35,7 @@ export function learnerLevelForXp(totalXp: number): LearnerLevelState {
   // up to '1.0' and (5.99).toFixed(1) would show '6.0' a level early.
   const levelLabel = `${level}.${Math.floor((clamped % XP_PER_LEVEL) / 10)}`
   const nextLevel = isMax ? null : level + 1
-  const remainingXp = isMax ? 0 : nextLevel * XP_PER_LEVEL - clamped
+  const remainingXp = isMax ? 0 : (level + 1) * XP_PER_LEVEL - clamped
 
   let helperText: string
   if (isMax) {

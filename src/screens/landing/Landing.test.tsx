@@ -3652,8 +3652,8 @@ describe('CYJ-84 Your Progress learner level', () => {
     expect(section.textContent).toContain('Level 0.6')
     expect(section.textContent).toContain('40 XP to Level 1')
     const bar = section.querySelector('progress')!
-    expect(bar.min).toBe('0')
-    expect(bar.max).toBe('100')
+    expect(bar.getAttribute('min')).toBe('0')
+    expect(bar.getAttribute('max')).toBe('100')
     expect(bar.value).toBe(60)
     // No level UI outside the learner's own Your Progress section.
     expect(container.querySelectorAll('progress')).toHaveLength(1)

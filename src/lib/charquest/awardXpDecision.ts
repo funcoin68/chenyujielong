@@ -55,3 +55,23 @@ export function awardXpDecision(args: {
     xpAwarded: XP_BY_DIFFICULTY[setDifficulty],
   }
 }
+
+/**
+ * Sums game_results.xp_awarded rows for GET /progress and the post-save
+ * totalXp field. Any malformed/negative row returns null so the transport
+ * surfaces a loud 500 instead of reporting a silently undercounted total.
+ */
+export function sumXpAwarded(rows: readonly { xp_awarded: unknown }[]): number | null {
+  let total = 0
+  for (const row of rows) {
+    if (
+      typeof row?.xp_awarded !== 'number' ||
+      !Number.isFinite(row.xp_awarded) ||
+      row.xp_awarded < 0
+    ) {
+      return null
+    }
+    total += row.xp_awarded
+  }
+  return total
+}
