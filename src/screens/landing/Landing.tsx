@@ -6,6 +6,7 @@ import { saveOauthState } from '../../auth/oauthState'
 import { fetchCurrentUser, type AuthUser } from '../../auth/sessionClient'
 import { saveSessionToken } from '../../auth/sessionToken'
 import { capitalizeName } from '../../lib/capitalizeName'
+import { hasFlag } from '../../flags'
 import { Modal } from '../../ui/Modal'
 import Profile from '../Profile'
 import { GoogleMark } from './GoogleMark'
@@ -267,7 +268,11 @@ export default function Landing() {
           sessionReady={sessionStatus !== 'loading'}
         />
         <HowItWorks />
-        <ForParents />
+        <ForParents
+          signedIn={sessionStatus === 'signed-in'}
+          userId={authUser?.id ?? null}
+          levelEnabled={hasFlag('flag-cyj-84', searchParams)}
+        />
       </main>
       <Footer />
 

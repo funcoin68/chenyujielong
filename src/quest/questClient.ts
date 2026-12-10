@@ -32,6 +32,55 @@ export type SaveResultResult =
   | { kind: 'unauthorized' }
   | { kind: 'error'; message: string }
 
+/** CYJ-84: dispatched on window after saveResult persists a new round so
+ *  mounted progress panels refetch without a manual browser refresh. */
+export const PROGRESS_CHANGED_EVENT = 'cyj:progress-changed'
+
+export type FetchLearnerProgressResult =
+  | { kind: 'ok'; totalXp: number }
+  | { kind: 'unauthorized' }
+  | { kind: 'error'; message: string }
+
+/**
+ * CYJ-84: fetch the signed-in learner's summed XP from GET /char-quest/progress.
+ * A malformed or negative totalXp is an error result, never silent 0 XP.
+ */
+export async function fetchLearnerProgress(): Promise<FetchLearnerProgressResult> {
+  if (!FUNCTIONS_URL) return { kind: 'error', message: 'game server is not configured' }
+  const token = readSessionToken()
+  let res: Response
+  try {
+    res = await fetch(`${FUNCTIONS_URL}/char-quest/progress`, {
+      credentials: 'include',
+      headers: token ? { 'x-cyj-session': token } : {},
+    })
+  } catch (err) {
+    return { kind: 'error', message: `network error: ${String(err)}` }
+  }
+  if (res.status === 401) {
+    await res.body?.cancel()
+    return { kind: 'unauthorized' }
+  }
+  let body: { totalXp?: unknown; error?: unknown } = {}
+  try {
+    body = await res.json()
+  } catch {
+    /* non-JSON body — fall through to status / shape checks */
+  }
+  if (!res.ok) {
+    const detail = typeof body.error === 'string' ? `: ${body.error}` : ` (HTTP ${res.status})`
+    return { kind: 'error', message: `could not load your progress${detail}` }
+  }
+  if (
+    typeof body.totalXp !== 'number' ||
+    !Number.isFinite(body.totalXp) ||
+    body.totalXp < 0
+  ) {
+    return { kind: 'error', message: 'game server returned an invalid response' }
+  }
+  return { kind: 'ok', totalXp: body.totalXp }
+}
+
 /**
  * CYJ-43: fetch the signed-in user's adaptive character set for the Landing
  * Char Quest. Same transport pattern as fetchJoinedRooms (cookie +
@@ -129,6 +178,9 @@ export async function saveResult(payload: SaveResultPayload): Promise<SaveResult
   }
   if (res.ok) {
     await res.body?.cancel()
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new Event(PROGRESS_CHANGED_EVENT))
+    }
     return { kind: 'ok' }
   }
   let body: { error?: unknown } = {}

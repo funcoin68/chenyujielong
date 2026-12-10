@@ -1247,12 +1247,15 @@
 
 .miaoyu .lz-panel {
   padding: 1.5rem;
+  min-width: 0;
 }
 
 .miaoyu .lz-panel-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.5rem 0.75rem;
 }
 
 .miaoyu .lz-week {
@@ -1325,6 +1328,88 @@
   font-size: 12px;
   line-height: 1.5;
   color: hsl(var(--lz-ink-soft));
+}
+
+/* CYJ-84: live learner level card — fluid widths so 320px viewports never
+   scroll horizontally. */
+.miaoyu .lz-level-badge {
+  background: hsl(var(--lz-pink));
+  color: hsl(var(--lz-ink));
+}
+
+.miaoyu .lz-level-badge--max {
+  background: hsl(var(--lz-sun));
+  color: hsl(var(--lz-ink));
+}
+
+.miaoyu .lz-level-status,
+.miaoyu .lz-level-error {
+  margin: 1.25rem 0 0;
+  font-size: 14px;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.miaoyu .lz-level-error p {
+  margin: 0;
+}
+
+.miaoyu .lz-level-retry {
+  margin-top: 0.75rem;
+  padding: 0.4rem 1.1rem;
+  font-size: 0.9rem;
+}
+
+.miaoyu .lz-level-body {
+  margin-top: 1.25rem;
+  display: grid;
+  gap: 0.75rem;
+  min-width: 0;
+}
+
+.miaoyu .lz-level-bar {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  height: 1.25rem;
+  appearance: none;
+  border: 2px solid hsl(var(--lz-ink));
+  border-radius: 999px;
+  background: #fff;
+  overflow: hidden;
+}
+
+.miaoyu .lz-level-bar::-webkit-progress-bar {
+  background: #fff;
+  border-radius: 999px;
+}
+
+.miaoyu .lz-level-bar::-webkit-progress-value {
+  background: hsl(var(--lz-pink));
+  border-radius: 999px;
+}
+
+.miaoyu .lz-level-bar::-moz-progress-bar {
+  background: hsl(var(--lz-pink));
+  border-radius: 999px;
+}
+
+.miaoyu .lz-level-meta {
+  display: grid;
+  gap: 0.25rem;
+  min-width: 0;
+  font-size: 14px;
+  font-weight: 900;
+  overflow-wrap: anywhere;
+}
+
+.miaoyu .lz-level-helper {
+  color: hsl(var(--lz-ink-soft));
+}
+
+.miaoyu .lz-level-helper--max {
+  color: hsl(var(--lz-ink));
 }
 
 /* ---- footer ---- */
