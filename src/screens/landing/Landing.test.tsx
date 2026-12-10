@@ -896,6 +896,46 @@ describe('Landing hero copy (CYJ-70)', () => {
   })
 })
 
+// ---- CYJ-82: sign-up value proposition emphasized in the hero ----
+
+describe('Landing hero sign-up emphasis (CYJ-82)', () => {
+  const landingCss = readFileSync(
+    resolve(dirname(fileURLToPath(import.meta.url)), 'Landing.css'),
+    'utf8',
+  )
+
+  /** Value of `prop: <value>;` inside a CSS rule block, or undefined. */
+  function decl(selector: string, prop: string): string | undefined {
+    const block = landingCss.match(new RegExp(`${selector}[\\s,][^\\{]*\\{([^}]*)\\}`))?.[1] ?? ''
+    return block.match(new RegExp(`${prop}\\s*:\\s*([^;]+);`))?.[1].trim()
+  }
+
+  it('renders the exact sign-up value proposition as bold supporting-copy emphasis in the hero', async () => {
+    const container = await renderLanding('/')
+    await flushMicrotasks()
+
+    const emphasis = container.querySelector('.lz-hero .lz-lede .lz-hero-signup')
+    expect(emphasis).not.toBeNull()
+    expect(emphasis!.tagName).toBe('STRONG')
+    expect(emphasis!.textContent).toBe('Sign up — get games that adapt to your scores.')
+    expect(emphasis!.textContent).not.toMatch(/age|rank|leaderboard|compare/i)
+  })
+
+  it('emphasizes the line above the other hero supporting copy and allows natural wrapping', () => {
+    expect(decl('\\.miaoyu \\.lz-hero-signup', 'display')).toBe('block')
+    expect(decl('\\.miaoyu \\.lz-hero-signup', 'font-weight')).toBe('800')
+    expect(decl('\\.miaoyu \\.lz-hero-signup', 'font-size')).toBe('1.25rem')
+    expect(decl('\\.miaoyu \\.lz-lede', 'font-size')).toBe('1.125rem')
+    expect(decl('\\.miaoyu \\.lz-lede', 'font-weight')).not.toBe('800')
+
+    const signupBlock =
+      landingCss.match(/\.miaoyu \.lz-hero-signup\s*\{([^}]*)\}/)?.[1] ?? ''
+    expect(signupBlock).not.toBe('')
+    expect(signupBlock).not.toMatch(/white-space\s*:\s*nowrap/)
+    expect(signupBlock).not.toMatch(/(?:min-)?width\s*:\s*\d+px/)
+  })
+})
+
 describe('Char Quest next-set wiring (CYJ-43)', () => {
   const CYJ43_USER = {
     id: 'u1',
