@@ -3675,6 +3675,7 @@ describe('CYJ-84 Your Progress learner level (flagless, CYJ-85)', () => {
   it.each(['/', '/?flags=flag-cyj-84', '/?flags=flag-cyj-84,flag-other', '/?flags=unrelated'])(
     'CYJ-85 AC #2: signed-in learner at %s renders the identical learner-level panel',
     async (route) => {
+      vi.stubGlobal('fetch', stubProgressFetch(learner, 60))
       const baseline = await renderLanding('/')
       await flushMicrotasks()
       const baselineHtml = levelMarkup(baseline)

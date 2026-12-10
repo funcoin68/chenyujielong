@@ -6,7 +6,6 @@ import { saveOauthState } from '../../auth/oauthState'
 import { fetchCurrentUser, type AuthUser } from '../../auth/sessionClient'
 import { saveSessionToken } from '../../auth/sessionToken'
 import { capitalizeName } from '../../lib/capitalizeName'
-import { hasFlag } from '../../flags'
 import { Modal } from '../../ui/Modal'
 import Profile from '../Profile'
 import { GoogleMark } from './GoogleMark'
@@ -111,7 +110,7 @@ export default function Landing() {
     if (FUNCTIONS_URL) {
       setSignInFailed(false)
       try {
-        const redirect = await startGoogleSignIn(FUNCTIONS_URL, searchParams.get('flags'))
+        const redirect = await startGoogleSignIn(FUNCTIONS_URL)
         const state = new URL(redirect).searchParams.get('state')
         if (state) {
           try {
@@ -271,7 +270,6 @@ export default function Landing() {
         <ForParents
           signedIn={sessionStatus === 'signed-in'}
           userId={authUser?.id ?? null}
-          levelEnabled={hasFlag('flag-cyj-84', searchParams)}
         />
       </main>
       <Footer />

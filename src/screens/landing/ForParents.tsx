@@ -24,7 +24,6 @@ const SKILLS = [
 export interface ForParentsProps {
   signedIn?: boolean
   userId?: string | null
-  levelEnabled?: boolean
 }
 
 type LevelLoadState =
@@ -126,9 +125,9 @@ function LearnerLevelPanel() {
   )
 }
 
-export function ForParents({ signedIn = false, userId = null, levelEnabled = false }: ForParentsProps) {
+export function ForParents({ signedIn = false, userId = null }: ForParentsProps) {
   const [reportOpen, setReportOpen] = useState(false)
-  const showLevel = signedIn && levelEnabled
+  const showLevel = signedIn
 
   useEffect(() => {
     if (!reportOpen) return

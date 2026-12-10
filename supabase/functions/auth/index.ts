@@ -3,7 +3,7 @@
 // supabase/functions/README.md): this file owns env checks, Google/PostgREST
 // fetches, and HTTP responses; src/lib/auth/ owns every branch decision.
 import { verifyGoogleIdToken } from '../../../src/lib/auth/googleIdToken.ts'
-import { buildAuthorizeUrl, encodeStateWithFlags, generateState, handleCallback } from '../../../src/lib/auth/flow.ts'
+import { buildAuthorizeUrl, generateState, handleCallback } from '../../../src/lib/auth/flow.ts'
 import type { UserUpsert } from '../../../src/lib/auth/flow.ts'
 import {
   STATE_COOKIE,
@@ -117,10 +117,7 @@ function json(body: unknown, status: number, headers: Headers): Response {
 }
 
 async function handleStart(req: Request): Promise<Response> {
-  // Preview flags ride inside the state so they survive the Google round-trip
-  // and land back on the app via the callback redirect (CYJ-8 AC #4 fix).
-  const flags = new URL(req.url).searchParams.get('flags')
-  const state = encodeStateWithFlags(generateState(), flags)
+  const state = generateState()
   const headers = withCors(new Headers())
   headers.append('Set-Cookie', serializeStateCookie(state))
   // CYJ-10: the client fetches this endpoint (a top-level navigation cannot
