@@ -29,21 +29,21 @@ export function ForParents() {
   }, [reportOpen])
 
   return (
-    <section id="parents" className="lz-section lz-parents">
+    <section id="progress" className="lz-section lz-parents">
       <div className="lz-parents-grid">
         <div className="rise">
-          <p className="lz-eyebrow mono">FOR PARENTS</p>
+          <p className="lz-eyebrow mono">YOUR PROGRESS</p>
           <h2 className="lz-h2">
-            Kids play. Reports give you <span className="lz-pink">peace of mind</span>
+            Your practice, your <span className="lz-pink">weekly report</span>
           </h2>
           <p className="lz-lede">
-            A weekly report in your inbox: sessions played, best streaks, which
-            characters still wobble, and what to practice next week. Stay in the
-            loop without hovering over their shoulder.
+            A private weekly summary of your practice: sessions played, best
+            streaks, which characters still need work, and what to practice next
+            week — all in one place.
           </p>
           <ul className="lz-parents-list">
             {[
-              'Auto-generated every Sunday, straight to your inbox',
+              'Generated every Sunday from your saved rounds',
               'Export the mistake list anytime for offline practice',
               'No ads, no in-app purchases, no DMs',
             ].map((t) => (
@@ -99,7 +99,7 @@ export function ForParents() {
             ))}
           </div>
           <p className="lz-panel-note mono">
-            * Sample data. After sign-in, this shows your child's real progress.
+            * Sample data. After sign-in, this shows your own real progress.
           </p>
         </div>
       </div>
@@ -135,16 +135,16 @@ export function ForParents() {
                 — up 3 from last week!
               </p>
               <p>
-                12 new idioms mastered: 守株待兔、亡羊补牢、画蛇添足… — she clearly loves
-                fable idioms.
+                12 new idioms mastered: 守株待兔、亡羊补牢、画蛇添足… — a strong
+                week for fable idioms.
               </p>
               <p>
                 Still shaky: <strong>拔苗助长、刻舟求剑</strong> haven't been chained yet.
                 Added to the review book — they'll be back Wednesday.
               </p>
               <p className="lz-report-tip">
-                Tip: play one multiplayer round this weekend and start with 拔 —
-                help her nail that character.
+                Next step: play one multiplayer round this weekend and start with
+                拔 to practice that character.
               </p>
             </div>
             <button type="button" onClick={() => setReportOpen(false)} className="push-btn lz-report-got">

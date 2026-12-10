@@ -200,6 +200,20 @@
   object-fit: cover;
 }
 
+.miaoyu .lz-brand-seal,
+.miaoyu .cq-seal {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 900;
+  color: hsl(var(--lz-ink));
+  background: hsl(var(--lz-pink-ghost));
+}
+
+.miaoyu .lz-brand-seal {
+  font-size: 1.2rem;
+}
+
 .miaoyu .lz-brand-name {
   font-size: 1.25rem;
   font-weight: 900;
@@ -520,16 +534,12 @@
   text-align: center;
 }
 
-.miaoyu .cq-mascot {
-  height: 9rem;
-  width: 9rem;
-  object-fit: contain;
-  animation: lz-bob 3.2s ease-in-out infinite;
-}
-
-@keyframes lz-bob {
-  0%, 100% { transform: translateY(0); }
-  50% { transform: translateY(-10px); }
+.miaoyu .cq-seal {
+  width: 6rem;
+  height: 6rem;
+  border-radius: 999px;
+  border: 2px solid hsl(var(--lz-ink));
+  font-size: 3rem;
 }
 
 .miaoyu .cq-idle-copy {
@@ -1460,7 +1470,6 @@
 
 @media (prefers-reduced-motion: reduce) {
   .miaoyu .marquee-track,
-  .miaoyu .cq-mascot,
   .miaoyu .confetti-bit {
     animation: none !important;
   }

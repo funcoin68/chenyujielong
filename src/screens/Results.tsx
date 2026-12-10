@@ -8,10 +8,30 @@ import './Results.css'
 export default function Results() {
   const navigate = useNavigate()
   const [winner, ...rest] = STANDINGS
+  const you = STANDINGS.find((s) => s.isYou)
+  const yourChain = you ? (RESULT_CHAINS[you.name] ?? []) : []
+  const nextChar = yourChain.at(-1)?.at(-1)
 
   return (
     <main className="results">
       <h1 className="results-title">🏆 GAME OVER</h1>
+
+      {you && (
+        <section className="results-your-round card" aria-labelledby="results-your-round-heading">
+          <h2 id="results-your-round-heading" className="results-section-title">
+            Your round
+          </h2>
+          <p className="results-mastery">
+            You linked <strong>{you.idioms} idioms</strong> for <strong>{you.score} points</strong>.
+          </p>
+          {yourChain.length > 0 && <p>Chain: {yourChain.join(' → ')}</p>}
+          {nextChar && (
+            <p className="results-next-step">
+              Next step: keep the chain going from 「{nextChar}」 in your next round.
+            </p>
+          )}
+        </section>
+      )}
 
       <section className="results-podium" aria-label="Winner">
         <div className="results-winner card">

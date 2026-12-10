@@ -347,6 +347,14 @@ export function CharQuest({
     setHintsLeft((n) => n - 1)
   }
 
+  const missed = outcomes.filter((o) => !o.correct).map((o) => o.character)
+  const nextStep =
+    missed.length > 0
+      ? `Next step: review ${missed.join(' ')} before your next round.`
+      : direction === 'char-to-pinyin'
+        ? 'Next step: try Pinyin Quest in the Game Plaza to read the pinyin yourself.'
+        : 'Next step: step up to Idiom Chain in the Game Plaza.'
+
   return (
     <div className={expanded ? 'game-card cq-card cq-card--expanded' : 'game-card cq-card'}>
       <div className="confetti-layer" aria-hidden="true">
@@ -388,11 +396,9 @@ export function CharQuest({
       <div className={shake ? 'cq-play cq-shake' : 'cq-play'}>
         {phase === 'idle' && (
           <div className="cq-idle">
-            <img
-              src="/assets/mascot.png"
-              alt="Miaomiao the dragon, site mascot"
-              className="cq-mascot"
-            />
+            <span className="cq-seal" aria-hidden="true">
+              妙
+            </span>
             <p className="cq-idle-copy">
               {direction === 'pinyin-to-char'
                 ? 'Read the pinyin, pick the right character.'
@@ -555,8 +561,15 @@ export function CharQuest({
                 <p className="lz-practiced-chars">
                   {outcomes.map((o) => o.character).join(' ')}
                 </p>
+                {missed.length > 0 && (
+                  <>
+                    <p className="lz-practiced-label">To review</p>
+                    <p className="lz-practiced-chars">{missed.join(' ')}</p>
+                  </>
+                )}
               </div>
             )}
+            <p className="lz-modal-line">{nextStep}</p>
             {saveState === 'saving' && (
               <p className="cq-status mono" role="status">
                 Saving your results…

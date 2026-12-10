@@ -108,3 +108,20 @@
 .results-best {
   margin: 0;
 }
+
+.results-your-round {
+  border: 2px solid var(--ink-primary);
+  box-shadow: 4px 4px 0 var(--ink-primary);
+}
+
+.results-your-round p {
+  margin: var(--space-2) 0 0;
+}
+
+.results-mastery {
+  font-size: 18px;
+}
+
+.results-next-step {
+  font-weight: 600;
+}

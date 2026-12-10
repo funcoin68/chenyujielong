@@ -3410,11 +3410,6 @@ describe('CYJ-79 age-neutral framing and private mastery', () => {
               container.querySelectorAll<HTMLButtonElement>('.cq-option'),
             ).find((b) => b.textContent !== card.pinyin)!
             wrong.click()
-            await Promise.resolve()
-            const next = Array.from(container.querySelectorAll('button')).find(
-              (b) => b.textContent?.trim() === 'Next',
-            )!
-            next.click()
           } else {
             const correct = Array.from(
               container.querySelectorAll<HTMLButtonElement>('.cq-option'),
@@ -3424,6 +3419,13 @@ describe('CYJ-79 age-neutral framing and private mastery', () => {
           }
           for (let j = 0; j < 5; j++) await Promise.resolve()
         })
+        if (i === 0) {
+          await act(async () => {
+            Array.from(container.querySelectorAll('button'))
+              .find((b) => b.textContent?.trim() === 'Next')!
+              .click()
+          })
+        }
       }
     } finally {
       vi.useRealTimers()

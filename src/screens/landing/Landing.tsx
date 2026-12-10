@@ -22,7 +22,7 @@ const NAV = [
   { href: '#play', label: 'Play' },
   { href: '#games', label: 'Games' },
   { href: '#how', label: 'How It Works' },
-  { href: '#parents', label: 'For Parents' },
+  { href: '#progress', label: 'Progress' },
 ]
 
 /**
@@ -136,7 +136,9 @@ export default function Landing() {
       <header className="lz-header">
         <div className="lz-header-inner">
           <a href="#top" className="lz-brand" aria-label="Miaoyu home">
-            <img src="/assets/mascot.png" alt="" className="lz-brand-mark" />
+            <span className="lz-brand-mark lz-brand-seal" aria-hidden="true">
+              妙
+            </span>
             <span className="lz-brand-name">
               妙语
               <span className="lz-brand-tag">PLAY &amp; LEARN</span>

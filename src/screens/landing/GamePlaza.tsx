@@ -10,7 +10,6 @@ interface Game {
   cn: string
   desc: string
   skill: string
-  age: string
   status: 'live' | 'soon'
   accent: 'pink' | 'sun'
   icon: ReactNode
@@ -35,7 +34,6 @@ const GAMES: Game[] = [
     cn: '识字大冒险',
     desc: 'Pick the right character from pinyin, guess from pictures, and follow the level map from 100 characters all the way to 1,000. Try it right on this page!',
     skill: 'Characters · Pinyin',
-    age: 'Ages 5–8',
     status: 'live',
     accent: 'sun',
     icon: (
@@ -53,7 +51,6 @@ const GAMES: Game[] = [
     cn: '拼音识字',
     desc: 'The mirror of Char Quest: read the pinyin, pick the right character from four. Signed-in rounds adapt to your last five games. Try it right on this page!',
     skill: 'Pinyin · Characters',
-    age: 'Ages 5–8',
     status: 'live',
     accent: 'pink',
     icon: (
@@ -72,7 +69,6 @@ const GAMES: Game[] = [
     cn: '拼音消消乐',
     desc: 'Pop every tile whose reading matches the target pinyin — tones matter! Clear the whole grid before your three hearts run out.',
     skill: 'Pinyin · Tones',
-    age: 'Ages 5–8',
     status: 'live',
     accent: 'pink',
     icon: (
@@ -90,7 +86,6 @@ const GAMES: Game[] = [
     cn: '听写小达人',
     desc: 'Hear the word, write the character — like a tiny spelling bee. Missed characters auto-enter the review book and come back in 3 days.',
     skill: 'Dictation · Memory',
-    age: 'Ages 6–10',
     status: 'soon',
     accent: 'sun',
     icon: (
@@ -107,7 +102,6 @@ const GAMES: Game[] = [
     cn: '阅读小书屋',
     desc: 'Three-line stories with three questions each. The feeling of getting them all right is how reading confidence starts.',
     skill: 'Reading comprehension',
-    age: 'Ages 6–10',
     status: 'soon',
     accent: 'pink',
     icon: (
@@ -123,7 +117,6 @@ const GAMES: Game[] = [
     cn: '组词工厂',
     desc: 'How many words can one character make? Fire up the word assembly line: turn 学 into 学生, 学习, 学校, 好学…',
     skill: 'Vocabulary · Word building',
-    age: 'Ages 6–9',
     status: 'soon',
     accent: 'sun',
     icon: (
@@ -136,9 +129,8 @@ const GAMES: Game[] = [
     id: 'chain',
     name: 'Idiom Chain',
     cn: '成语接龙',
-    desc: 'The final boss! Chain idioms by their last character — how many can you link in 60 seconds? Duo mode lets kids race mom or dad.',
+    desc: 'The final boss! Chain idioms by their last character — how many can you link in 60 seconds? Duo mode lets you race a partner.',
     skill: 'Idioms · Reflexes',
-    age: 'Ages 8–12',
     status: 'live',
     accent: 'pink',
     icon: (
@@ -246,7 +238,6 @@ export function GamePlaza({
             <p className="lz-game-desc">{g.desc}</p>
             <div className="lz-game-tags mono">
               <span className="lz-tag">{g.skill}</span>
-              <span className="lz-tag">{g.age}</span>
             </div>
             {g.id === 'pinyin' ? (
               // CYJ-60 AC #1 / CYJ-62 AC #2: flagless Play opens the game in

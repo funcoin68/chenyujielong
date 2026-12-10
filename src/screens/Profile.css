@@ -189,6 +189,37 @@
   color: hsl(var(--lz-destructive));
 }
 
+.profile-choice-group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-top: 4px;
+}
+
+.profile-choice-label {
+  flex-basis: 100%;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.profile-chip {
+  min-height: 32px;
+  padding: 0 12px;
+  border-radius: var(--radius-chip);
+  border: 1px solid hsl(var(--lz-ink));
+  background: hsl(var(--lz-bg));
+  color: hsl(var(--lz-ink-soft));
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.profile-chip--selected {
+  background: hsl(var(--lz-ink));
+  color: hsl(var(--lz-bg));
+}
+
 .profile-error {
   margin: 0;
   color: hsl(var(--lz-destructive));
