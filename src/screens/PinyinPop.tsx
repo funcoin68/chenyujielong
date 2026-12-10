@@ -17,6 +17,7 @@ import {
   type PopTile,
 } from '../lib/pinyinPop'
 import { fetchNextSet, saveResult } from '../quest/questClient'
+import { Modal } from '../ui/Modal'
 import './PinyinPop.css'
 
 type Phase = 'boot' | 'loading' | 'playing' | 'error' | 'over'
@@ -74,6 +75,8 @@ export default function PinyinPop({
   const [saveState, setSaveState] = useState<'idle' | 'saving' | 'saved' | 'failed'>('idle')
   const [saveError, setSaveError] = useState('')
   const [signedIn, setSignedIn] = useState(false)
+  // CYJ-74: the CYJ-47 two-step end-game confirmation (embedded only).
+  const [confirmEndOpen, setConfirmEndOpen] = useState(false)
   // Bumping retryCount re-runs the mount lookup (the error state's retry).
   const [retryCount, setRetryCount] = useState(0)
 
@@ -166,7 +169,11 @@ export default function PinyinPop({
   }, [retryCount, begin])
 
   const tap = (tile: PopTile) => {
-    if (phase !== 'playing') return
+    // CYJ-74: while the end-game confirmation is up, no board/score/heart
+    // mutation can occur — even a keyboard activation of a behind-scrim tile
+    // (the render `disabled` only covers pointer input; this is belt-and-braces
+    // on the same pattern as the CYJ-69 matched guard below).
+    if (phase !== 'playing' || confirmEndOpen) return
     // CYJ-69: a green matched tile is inert — no match attempt, score change,
     // or state mutation (the render also disables it; this is belt-and-braces).
     if (tile.matched) return
@@ -208,10 +215,25 @@ export default function PinyinPop({
   // against the current target. A re-tap while a highlight is active is a
   // deliberate no-op (no double decrement).
   const useHint = () => {
-    if (phase !== 'playing' || hintsLeft <= 0 || hinted.length > 0) return
+    // CYJ-74: the freeze guard also covers hints (no decrement or highlight
+    // behind the confirmation scrim).
+    if (phase !== 'playing' || confirmEndOpen || hintsLeft <= 0 || hinted.length > 0) return
     setHintsLeft((h) => h - 1)
     // CYJ-69: only live tiles are eligible — a green tile can never highlight.
     setHinted(pickHintTiles(unmatchedTiles(tiles), target).map((t) => t.char))
+  }
+
+  // CYJ-74: cancel is a pure dismiss — no timer exists to clear/re-arm (unlike
+  // CharQuest's advanceTimerRef), so board, score, hearts, and hints are
+  // inherently untouched and gameplay resumes from the pre-tap state.
+  const cancelEnd = () => setConfirmEndOpen(false)
+
+  // Confirm quits exactly as the CYJ-62 button did — onExit without ever
+  // entering phase 'over', so the save effect cannot fire (nothing persists).
+  // Round state is left as-is; the next mount/beginRound resets it.
+  const confirmEnd = () => {
+    setConfirmEndOpen(false)
+    onExit?.()
   }
 
   // CYJ-45: the persisted shape is a jsonb object mapping each grid character
@@ -296,9 +318,11 @@ export default function PinyinPop({
         {/* CYJ-62: End Game quits the run via onExit without touching phase,
             so the phase==='over' save effect cannot fire — nothing persists.
             Visible in all phases, including 'over' (where it simply closes,
-            consistent with the finished save). */}
+            consistent with the finished save). CYJ-74: the tap routes through
+            the confirmation dialog below; only its 确认 ("End game") actually
+            quits. */}
         {embedded && onExit && (
-          <button type="button" onClick={() => onExit()} className="btn btn-outline">
+          <button type="button" onClick={() => setConfirmEndOpen(true)} className="btn btn-outline">
             End Game
           </button>
         )}
@@ -423,6 +447,26 @@ export default function PinyinPop({
             </Link>
           </div>
         </div>
+      )}
+
+      {/* CYJ-74: the CYJ-47 confirmation, verbatim — same copy and
+          确认/取消 buttons as Pinyin Quest. Default dismissable keeps the ✕,
+          Escape, and backdrop-click paths as dismiss-and-resume (AC #4); this
+          inner dialog sits inside the outer CYJ-71 game Modal, whose locked
+          dismissal stays untouched (AC #6). Rendered only where the End Game
+          button itself renders, so the standalone route is unchanged. */}
+      {embedded && onExit && (
+        <Modal open={confirmEndOpen} onClose={cancelEnd} title="End this quest?">
+          <p>Ending now discards this round — your answers and score so far won't be saved.</p>
+          <div className="lz-modal-actions">
+            <button type="button" onClick={cancelEnd} className="push-btn">
+              Keep playing
+            </button>
+            <button type="button" onClick={confirmEnd} className="push-btn push-btn--ghost">
+              End game
+            </button>
+          </div>
+        </Modal>
       )}
     </Shell>
   )

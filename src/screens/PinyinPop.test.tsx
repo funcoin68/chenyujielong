@@ -628,10 +628,19 @@ describe('PinyinPop embedded mode (CYJ-61)', () => {
     )!
     expect(end).toBeDefined()
 
-    // Get the round visibly in progress, then quit.
+    // Get the round visibly in progress, then quit — CYJ-74: the tap opens
+    // the confirmation dialog (onExit is NOT called yet)…
     await click(matchingTile(container))
     expect(scoreLabelOf(container)).toBe('Score 10')
     await click(end)
+    expect(onExit).not.toHaveBeenCalled()
+    expect(container.querySelector('[role="dialog"]')).not.toBeNull()
+
+    // …and confirming ("End game") invokes onExit once, still saving nothing.
+    const confirm = Array.from(container.querySelectorAll('button')).find(
+      (b) => b.textContent?.trim() === 'End game',
+    )!
+    await click(confirm)
 
     expect(onExit).toHaveBeenCalledTimes(1)
     expect(resultCallsOf(spy)).toHaveLength(0)
@@ -751,5 +760,164 @@ describe('PinyinPop embedded mode (CYJ-61)', () => {
     // Empty grid → the displayed pinyin string is spoken, not silence.
     expect(utterances[0].text).toBe(targetOf(container))
     expect(utterances[0].lang).toBe('zh-CN')
+  })
+})
+
+// CYJ-74: the CYJ-47 two-step end-game confirmation, mirrored into Pinyin
+// Pop. Tapping End Game opens the same dialog (same copy, same 确认/取消
+// buttons as Pinyin Quest); confirming quits via onExit, canceling (or any
+// dismissal path) resumes with the pre-tap board, score, and hearts intact.
+describe('PinyinPop end-game confirmation (CYJ-74)', () => {
+  async function renderEmbedded(onExit?: () => void): Promise<HTMLElement> {
+    const container = document.createElement('div')
+    const root = createRoot(container)
+    roots.push(root)
+    await act(async () => {
+      root.render(
+        <MemoryRouter initialEntries={['/']}>
+          <PinyinPop embedded onExit={onExit} />
+        </MemoryRouter>,
+      )
+    })
+    await flush()
+    return container
+  }
+
+  const endGameButtonOf = (c: HTMLElement) =>
+    Array.from(c.querySelectorAll('button')).find((b) => b.textContent?.trim() === 'End Game')!
+  const dialogOf = (c: HTMLElement) => c.querySelector('[role="dialog"]')
+
+  // AC #1: the tap opens the dialog and does NOT end the run.
+  it('tapping End Game opens the confirmation dialog and does NOT end the run (AC #1)', async () => {
+    stubFetch(true)
+    const onExit = vi.fn()
+    const container = await renderEmbedded(onExit)
+
+    const heartsBefore = heartsLabelOf(container)
+    await click(endGameButtonOf(container))
+
+    const dialog = dialogOf(container)
+    expect(dialog).not.toBeNull()
+    // Same copy and buttons as Pinyin Quest's end-game confirmation (CYJ-47).
+    expect(dialog!.querySelector('.modal-title')!.textContent).toBe('End this quest?')
+    expect(dialog!.textContent).toContain(
+      "Ending now discards this round — your answers and score so far won't be saved.",
+    )
+    expect(onExit).not.toHaveBeenCalled()
+    // Board, score, and hearts are untouched by merely opening the dialog.
+    expect(scoreLabelOf(container)).toBe('Score 0')
+    expect(heartsLabelOf(container)).toBe(heartsBefore)
+    expect(tilesOf(container)).toHaveLength(16)
+
+    // The freeze guard holds even for a keyboard/pointer activation of a
+    // behind-scrim tile: no pop, no heart, no score while the dialog is up.
+    await click(matchingTile(container))
+    expect(scoreLabelOf(container)).toBe('Score 0')
+    expect(heartsLabelOf(container)).toBe(heartsBefore)
+    expect(matchedTilesOf(container)).toHaveLength(0)
+  })
+
+  // AC #4: cancel dismisses the dialog and gameplay genuinely resumes — same
+  // board, score, and hearts, and a further matching tap still pops.
+  it('cancel closes the dialog and resumes with the pre-tap board, score, and hearts intact (AC #4)', async () => {
+    const onExit = vi.fn()
+    stubFetch(true)
+    const container = await renderEmbedded(onExit)
+
+    await click(matchingTile(container))
+    const char = matchedTilesOf(container)[0].textContent!.trim()
+    expect(scoreLabelOf(container)).toBe('Score 10')
+
+    await click(endGameButtonOf(container))
+    expect(dialogOf(container)).not.toBeNull()
+
+    const keep = Array.from(dialogOf(container)!.querySelectorAll('button')).find(
+      (b) => b.textContent?.trim() === 'Keep playing',
+    )!
+    await click(keep)
+
+    expect(dialogOf(container)).toBeNull()
+    expect(onExit).not.toHaveBeenCalled()
+    expect(scoreLabelOf(container)).toBe('Score 10')
+    expect(heartsLabelOf(container)).toBe('Hearts 3')
+    // The popped tile is still green and inert on the same board.
+    const popped = tilesOf(container).find((t) => t.textContent!.trim() === char)!
+    expect(popped.classList.contains('pp-tile--matched')).toBe(true)
+    expect(popped.disabled).toBe(true)
+
+    // The freeze guard lifted: a further matching tap works (score 20).
+    await click(matchingTile(container))
+    expect(scoreLabelOf(container)).toBe('Score 20')
+  })
+
+  // AC #4: the ✕ path (also Esc/backdrop on the default dismissable Modal)
+  // dismisses and resumes with pre-tap state intact.
+  it('closing the dialog via its ✕ dismisses and resumes (AC #4)', async () => {
+    stubFetch(true)
+    const container = await renderEmbedded(vi.fn())
+
+    await click(matchingTile(container))
+    expect(scoreLabelOf(container)).toBe('Score 10')
+    await click(endGameButtonOf(container))
+    expect(dialogOf(container)).not.toBeNull()
+
+    const close = dialogOf(container)!.querySelector<HTMLButtonElement>('button[aria-label="Close"]')!
+    await click(close)
+
+    expect(dialogOf(container)).toBeNull()
+    expect(scoreLabelOf(container)).toBe('Score 10')
+    expect(heartsLabelOf(container)).toBe('Hearts 3')
+    expect(matchedTilesOf(container)).toHaveLength(1)
+  })
+
+  // AC #3: confirm ends the run via onExit and persists nothing — the save
+  // effect is gated on phase 'over', which the quit path never enters.
+  it('confirm ends the run via onExit and persists nothing (AC #3)', async () => {
+    const spy = stubFetch(true)
+    const onExit = vi.fn()
+    const container = await renderEmbedded(onExit)
+
+    await click(matchingTile(container))
+    expect(scoreLabelOf(container)).toBe('Score 10')
+    await click(endGameButtonOf(container))
+
+    const confirm = Array.from(dialogOf(container)!.querySelectorAll('button')).find(
+      (b) => b.textContent?.trim() === 'End game',
+    )!
+    await click(confirm)
+
+    expect(onExit).toHaveBeenCalledTimes(1)
+    expect(dialogOf(container)).toBeNull()
+    expect(resultCallsOf(spy)).toHaveLength(0)
+    // No late save even after further flushes (CYJ-44 save-once discipline).
+    await flush()
+    expect(resultCallsOf(spy)).toHaveLength(0)
+  })
+
+  // AC #5: the End Game control and the dialog actions are real, enabled
+  // <button type="button"> elements — keyboard/touch reachable by native
+  // semantics (no anchors or disabled stubs).
+  it('the End Game control and dialog buttons are reachable real buttons (AC #5)', async () => {
+    stubFetch(true)
+    const container = await renderEmbedded(vi.fn())
+
+    const end = endGameButtonOf(container)
+    expect(end.tagName).toBe('BUTTON')
+    expect(end.getAttribute('type')).toBe('button')
+    expect(end.disabled).toBe(false)
+
+    await click(end)
+    const dialog = dialogOf(container)!
+    const actions = ['Keep playing', 'End game'].map(
+      (label) =>
+        Array.from(dialog.querySelectorAll<HTMLButtonElement>('button')).find(
+          (b) => b.textContent?.trim() === label,
+        )!,
+    )
+    for (const action of actions) {
+      expect(action.tagName).toBe('BUTTON')
+      expect(action.getAttribute('type')).toBe('button')
+      expect(action.disabled).toBe(false)
+    }
   })
 })

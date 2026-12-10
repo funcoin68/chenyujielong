@@ -2838,7 +2838,8 @@ describe('Pinyin Pop landing modal (CYJ-61)', () => {
 
   // AC #3 + AC #4: End Game quits the run, closes the modal, returns to the
   // plain landing page — and persists nothing (the save effect only fires on
-  // a natural finish, which End Game never reaches).
+  // a natural finish, which End Game never reaches). CYJ-74: the tap opens
+  // the two-step confirmation; its "End game" confirm actually quits.
   it('End Game quits the run, closes the modal, and saves nothing', async () => {
     const fetchSpy = defaultFetchStub()
     vi.stubGlobal('fetch', fetchSpy)
@@ -2849,6 +2850,15 @@ describe('Pinyin Pop landing modal (CYJ-61)', () => {
 
     await act(async () => {
       findButton(container, 'End Game')!.click()
+      for (let i = 0; i < 10; i++) await Promise.resolve()
+    })
+    // CYJ-74: the run is NOT over yet — the confirmation dialog is up and the
+    // plaza modal is still open behind it.
+    expect(findButton(container, 'End game')).toBeDefined()
+    expect(dialogOf(container)).not.toBeNull()
+
+    await act(async () => {
+      findButton(container, 'End game')!.click()
       for (let i = 0; i < 10; i++) await Promise.resolve()
     })
 
@@ -2880,6 +2890,11 @@ describe('Pinyin Pop landing modal (CYJ-61)', () => {
 
     await act(async () => {
       findButton(container, 'End Game')!.click()
+      for (let i = 0; i < 10; i++) await Promise.resolve()
+    })
+    // CYJ-74: confirm the quit through the dialog ("End game").
+    await act(async () => {
+      findButton(container, 'End game')!.click()
       for (let i = 0; i < 10; i++) await Promise.resolve()
     })
     expect(dialogOf(container)).toBeNull()
