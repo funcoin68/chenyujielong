@@ -34,18 +34,21 @@ export function difficultyForComplexities(complexities: number[]): SetDifficulty
 }
 
 /**
- * Prices a finished round. Only char_quest awards XP (pinyin_quest /
- * pinyin_pop persist with 0 XP and NULL set metadata). Duplicate detection is
- * enforced atomically by the partial unique index on (user_id, game_enum,
- * set_key) WHERE xp_awarded > 0 — the Edge Function re-inserts with 0 XP on
- * 23505.
+ * Prices a finished round. char_quest and completed pinyin_pop rounds award
+ * XP; pinyin_quest and incomplete pinyin_pop persist with 0 XP and NULL set
+ * metadata. Duplicate detection is enforced atomically by the partial unique
+ * index on (user_id, game_enum, set_key) WHERE xp_awarded > 0 — the Edge
+ * Function re-inserts with 0 XP on 23505.
  */
 export function awardXpDecision(args: {
   gameType: GameType
+  completed: boolean
   characters: string[]
   complexities: number[]
 }): XpAward {
-  if (args.gameType !== 'char_quest' || args.characters.length === 0) {
+  const awardsXp =
+    args.gameType === 'char_quest' || (args.gameType === 'pinyin_pop' && args.completed)
+  if (!awardsXp || args.characters.length === 0) {
     return { setKey: null, setDifficulty: null, xpAwarded: 0 }
   }
   const setDifficulty = difficultyForComplexities(args.complexities)

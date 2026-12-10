@@ -120,8 +120,8 @@ function LearnerLevelPanel() {
         </div>
       )}
       <p className="lz-panel-note mono">
-        * Earned from your saved Char Quest sets. First-time sets award 15, 25,
-        or 40 XP by difficulty; repeats award 0 XP.
+        * Earned from your saved Char Quest sets and cleared Pinyin Pop grids.
+        First-time sets award 15, 25, or 40 XP by difficulty; repeats award 0 XP.
       </p>
     </div>
   )

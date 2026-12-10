@@ -15,6 +15,7 @@ describe('awardXpDecision (CYJ-84 AC #5 — server-derived CharQuest set difficu
   it('buckets an all-complexity-1 beginner set as easy (15 XP)', () => {
     const award = awardXpDecision({
       gameType: 'char_quest',
+      completed: true,
       characters: ['一', '二', '三'],
       complexities: [1, 1, 1],
     })
@@ -28,8 +29,12 @@ describe('awardXpDecision (CYJ-84 AC #5 — server-derived CharQuest set difficu
     expect(difficultyForComplexities([1, 1, 10])).toBe('medium') // mean 4
     expect(difficultyForComplexities([1, 10, 10])).toBe('hard') // mean 7 > 6
     expect(
-      awardXpDecision({ gameType: 'char_quest', characters: ['一', '二', '龘'], complexities: [1, 1, 10] })
-        .xpAwarded,
+      awardXpDecision({
+        gameType: 'char_quest',
+        completed: true,
+        characters: ['一', '二', '龘'],
+        complexities: [1, 1, 10],
+      }).xpAwarded,
     ).toBe(25)
   })
 
@@ -37,8 +42,12 @@ describe('awardXpDecision (CYJ-84 AC #5 — server-derived CharQuest set difficu
     expect(difficultyForComplexities([7, 7, 7])).toBe('hard')
     expect(difficultyForComplexities([4, 8, 8])).toBe('hard') // sum 20 > 18
     expect(
-      awardXpDecision({ gameType: 'char_quest', characters: ['一', '二', '龘'], complexities: [4, 7, 8] })
-        .xpAwarded,
+      awardXpDecision({
+        gameType: 'char_quest',
+        completed: true,
+        characters: ['一', '二', '龘'],
+        complexities: [4, 7, 8],
+      }).xpAwarded,
     ).toBe(40)
   })
 
@@ -53,10 +62,61 @@ describe('awardXpDecision (CYJ-84 AC #5 — server-derived CharQuest set difficu
     expect(canonicalSetKey(['三', '二', '一'])).toBe(canonicalSetKey(['一', '二', '三']))
   })
 
-  it('awards 0 XP and no set metadata for non-char_quest games (pinyin_quest / pinyin_pop)', () => {
-    for (const gameType of ['pinyin_quest', 'pinyin_pop'] as const) {
+  it('keeps pinyin_quest at 0 XP and NULL set metadata regardless of completion (CYJ-88 AC #5)', () => {
+    for (const completed of [false, true]) {
       expect(
-        awardXpDecision({ gameType, characters: ['龘', '曦'], complexities: [10, 10] }),
+        awardXpDecision({
+          gameType: 'pinyin_quest',
+          completed,
+          characters: ['龘', '曦'],
+          complexities: [10, 10],
+        }),
+      ).toEqual({ setKey: null, setDifficulty: null, xpAwarded: 0 })
+    }
+  })
+
+  it('awards 0 XP and NULL set metadata for an incomplete pinyin_pop round (CYJ-88 AC #3)', () => {
+    expect(
+      awardXpDecision({
+        gameType: 'pinyin_pop',
+        completed: false,
+        characters: ['龘', '曦'],
+        complexities: [10, 10],
+      }),
+    ).toEqual({ setKey: null, setDifficulty: null, xpAwarded: 0 })
+  })
+
+  it('prices a completed pinyin_pop round at 15 / 25 / 40 XP by difficulty with canonical set metadata (CYJ-88 AC #1)', () => {
+    expect(
+      awardXpDecision({
+        gameType: 'pinyin_pop',
+        completed: true,
+        characters: ['三', '一', '二'],
+        complexities: [1, 1, 1],
+      }),
+    ).toEqual({ setKey: '一,三,二', setDifficulty: 'easy', xpAwarded: 15 })
+    expect(
+      awardXpDecision({
+        gameType: 'pinyin_pop',
+        completed: true,
+        characters: ['一', '二', '龘'],
+        complexities: [1, 1, 10],
+      }),
+    ).toEqual({ setKey: '一,二,龘', setDifficulty: 'medium', xpAwarded: 25 })
+    expect(
+      awardXpDecision({
+        gameType: 'pinyin_pop',
+        completed: true,
+        characters: ['一', '二', '龘'],
+        complexities: [4, 7, 8],
+      }),
+    ).toEqual({ setKey: '一,二,龘', setDifficulty: 'hard', xpAwarded: 40 })
+  })
+
+  it('awards 0 XP and NULL set metadata when the character list is empty', () => {
+    for (const gameType of ['char_quest', 'pinyin_pop'] as const) {
+      expect(
+        awardXpDecision({ gameType, completed: true, characters: [], complexities: [] }),
       ).toEqual({ setKey: null, setDifficulty: null, xpAwarded: 0 })
     }
   })
