@@ -725,6 +725,15 @@
   color: #fff;
 }
 
+/* CYJ-76: Han content in the Quest screens renders in the system Song stack.
+   Same specificity as the base rules above and later in the file, so the
+   modifier wins. The pinyin branches (.cq-char without --han, .cq-option
+   without --han) keep --font-display / the Space Mono stack untouched (AC #3). */
+.miaoyu .cq-char--han,
+.miaoyu .cq-option--han {
+  font-family: var(--font-idiom);
+}
+
 .miaoyu .cq-controls {
   margin-top: 1rem;
   display: flex;

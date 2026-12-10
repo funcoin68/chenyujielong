@@ -434,7 +434,13 @@ export function CharQuest({
                     {question.card.pinyin}
                   </p>
                 ) : (
-                  <p className="cq-char" aria-label={`Character ${question.card.char}`}>
+                  // CYJ-76: Han prompt content renders in the Song stack via
+                  // the modifier class; the pinyin branch above stays on
+                  // --font-display.
+                  <p
+                    className="cq-char cq-char--han"
+                    aria-label={`Character ${question.card.char}`}
+                  >
                     {question.card.char}
                   </p>
                 )}
@@ -475,6 +481,10 @@ export function CharQuest({
                 if (isEliminated) cls += ' cq-option--eliminated'
                 else if (showCorrect) cls += ' cq-option--correct'
                 else if (isPicked) cls += ' cq-option--wrong'
+                // CYJ-76: Han option content (pinyin-to-char) renders in the
+                // Song stack; romanized options (char-to-pinyin) keep the
+                // Space Mono stack declared on .cq-option.
+                if (direction === 'pinyin-to-char') cls += ' cq-option--han'
                 return (
                   <button
                     key={opt}

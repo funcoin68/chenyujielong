@@ -2021,7 +2021,10 @@ describe('Quest Han characters use the Song stack (CYJ-76)', () => {
 
   /** Value of `prop: <value>;` inside a CSS rule block, or undefined. */
   function decl(selector: string, prop: string): string | undefined {
-    const block = landingCss.match(new RegExp(`${selector}\\s*\\{([^}]*)\\}`))?.[1] ?? ''
+    // [^\{]* tolerates a combined selector list (e.g. ".a,\n.b {") — it
+    // stops at the rule's opening brace. The leading [\s,] guards against
+    // prefix matches on longer class names (.cq-options, .cq-option--han).
+    const block = landingCss.match(new RegExp(`${selector}[\\s,][^\\{]*\\{([^}]*)\\}`))?.[1] ?? ''
     return block.match(new RegExp(`${prop}\\s*:\\s*([^;]+);`))?.[1].trim()
   }
 
