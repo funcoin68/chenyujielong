@@ -53,6 +53,20 @@ describe('CYJ-79 mastery-first Results screen', () => {
     expect(container.textContent).not.toMatch(/\bages?\s*\d+/i)
   })
 
+  it('falls back to a neutral next step when the player chain is empty', async () => {
+    const savedChain = RESULT_CHAINS.You
+    RESULT_CHAINS.You = []
+    try {
+      const container = await renderResults()
+      const yourRound = container.querySelector('.results-your-round')!
+      expect(yourRound.querySelector('.results-next-step')?.textContent).toContain(
+        'Next step: start a fresh chain in your next round.',
+      )
+    } finally {
+      RESULT_CHAINS.You = savedChain
+    }
+  })
+
   it('keeps full standings and per-player chains available as secondary detail', async () => {
     const container = await renderResults()
     const standings = container.querySelector('.results-standings')!

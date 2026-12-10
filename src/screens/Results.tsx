@@ -25,11 +25,11 @@ export default function Results() {
             You linked <strong>{you.idioms} idioms</strong> for <strong>{you.score} points</strong>.
           </p>
           {yourChain.length > 0 && <p>Chain: {yourChain.join(' → ')}</p>}
-          {nextChar && (
-            <p className="results-next-step">
-              Next step: keep the chain going from 「{nextChar}」 in your next round.
-            </p>
-          )}
+          <p className="results-next-step">
+            {nextChar
+              ? `Next step: keep the chain going from 「${nextChar}」 in your next round.`
+              : 'Next step: start a fresh chain in your next round.'}
+          </p>
         </section>
       )}
 

@@ -1000,8 +1000,8 @@ describe('PinyinPop over screen (CYJ-78)', () => {
 
     const over = container.querySelector('.pp-over')!
     expect(over).not.toBeNull()
-    expect(over.textContent).toContain('0 of 16')
-    expect(over.textContent).toContain('Next step:')
+    expect(over.textContent).toContain('Mastery: 0 of 16 characters matched.')
+    expect(over.textContent).toContain('Next step: practice 一 二 三 on your next run.')
     expect(over.textContent).not.toMatch(/\bages?\s*\d+/i)
     expect(takeABreakButtonOf(container)).toBeDefined()
   })
