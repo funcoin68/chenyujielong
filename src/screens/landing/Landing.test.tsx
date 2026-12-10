@@ -3527,8 +3527,9 @@ describe('CYJ-81 Miaomiao mascot in Landing header brand', () => {
     expect(brand.getAttribute('aria-label')).toBe('Miaoyu home')
 
     const name = brand.querySelector('.lz-brand-name')
-    expect(name?.textContent?.trim()).toBe('妙语')
+    expect(name?.firstChild?.textContent?.trim()).toBe('妙语')
     expect(name?.querySelector('.lz-brand-tag')?.textContent).toBe('PLAY & LEARN')
+    expect(name?.textContent?.trim()).toBe('妙语PLAY & LEARN')
   })
 
   it('restores the pre-CYJ-79 .lz-brand-mark styling and keeps header controls alongside the brand', async () => {

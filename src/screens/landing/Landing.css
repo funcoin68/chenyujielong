@@ -200,16 +200,6 @@
   object-fit: cover;
 }
 
-.miaoyu .lz-brand-seal {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 1.2rem;
-  font-weight: 900;
-  color: hsl(var(--lz-ink));
-  background: hsl(var(--lz-pink-ghost));
-}
-
 .miaoyu .lz-brand-name {
   font-size: 1.25rem;
   font-weight: 900;
