@@ -136,9 +136,11 @@ export default function Landing() {
       <header className="lz-header">
         <div className="lz-header-inner">
           <a href="#top" className="lz-brand" aria-label="Miaoyu home">
-            <span className="lz-brand-mark lz-brand-seal" aria-hidden="true">
-              妙
-            </span>
+            <img
+              src="/assets/mascot.png"
+              alt="Miaomiao the dragon, site mascot"
+              className="lz-brand-mark"
+            />
             <span className="lz-brand-name">
               妙语
               <span className="lz-brand-tag">PLAY &amp; LEARN</span>

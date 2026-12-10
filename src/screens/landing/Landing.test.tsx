@@ -3359,14 +3359,6 @@ describe('CYJ-79 age-neutral framing and private mastery', () => {
     expect(idiomLink).not.toBeNull()
   })
 
-  it('uses a neutral typographic seal in the Landing header brand mark (CYJ-80 keeps this)', async () => {
-    const container = await renderLanding('/')
-    await flushMicrotasks()
-
-    expect(container.querySelector('.lz-brand img[src*="mascot"]')).toBeNull()
-    expect(container.querySelector('.lz-brand .lz-brand-seal')?.textContent).toBe('妙')
-  })
-
   it('opens the sample weekly report with learner-first wording and a next step', async () => {
     const container = await renderLanding('/')
     await flushMicrotasks()
@@ -3472,8 +3464,6 @@ describe('CYJ-80 Miaomiao mascot on CharQuest', () => {
     expect(idle.firstElementChild).toBe(mascot)
     expect(mascot!.nextElementSibling?.classList.contains('cq-idle-copy')).toBe(true)
     expect(idle.querySelector('.cq-seal')).toBeNull()
-    // No stray mascot image was re-added to the header brand mark.
-    expect(container.querySelector('.lz-brand img[src*="mascot"]')).toBeNull()
   })
 
   it('restores the pre-CYJ-79 .cq-mascot styling and drops the obsolete .cq-seal rules', () => {
@@ -3487,6 +3477,77 @@ describe('CYJ-80 Miaomiao mascot on CharQuest', () => {
     )?.[1] ?? ''
     expect(reducedMotion).toContain('.miaoyu .cq-mascot')
     expect(decl('\\.miaoyu \\.cq-seal', 'width')).toBeUndefined()
-    expect(decl('\\.miaoyu \\.lz-brand-seal', 'font-size')).toBe('1.2rem')
+  })
+})
+
+// ---- CYJ-81: restore Miaomiao mascot to the Landing header brand ----
+
+describe('CYJ-81 Miaomiao mascot in Landing header brand', () => {
+  const landingCss = readFileSync(
+    resolve(dirname(fileURLToPath(import.meta.url)), 'Landing.css'),
+    'utf8',
+  )
+
+  /** Value of `prop: <value>;` inside a CSS rule block, or undefined. */
+  function decl(selector: string, prop: string): string | undefined {
+    const block = landingCss.match(new RegExp(`${selector}[\\s,][^\\{]*\\{([^}]*)\\}`))?.[1] ?? ''
+    return block.match(new RegExp(`${prop}\\s*:\\s*([^;]+);`))?.[1].trim()
+  }
+
+  it.each(['/#top', '/'])(
+    'renders Miaomiao in the header brand on %s with the exact src and accessible name',
+    async (route) => {
+      const container = await renderLanding(route)
+      await flushMicrotasks()
+
+      const brand = container.querySelector('.lz-brand')!
+      expect(brand).not.toBeNull()
+      const mascot = brand.querySelector<HTMLImageElement>('img.lz-brand-mark')
+      expect(mascot).not.toBeNull()
+      expect(mascot!.getAttribute('src')).toBe('/assets/mascot.png')
+      // <img alt="..."> has implicit role="img" and its alt text as accessible name.
+      expect(mascot!.getAttribute('alt')).toBe('Miaomiao the dragon, site mascot')
+      expect(mascot!.getAttribute('role')).toBeNull()
+      expect(mascot!.getAttribute('aria-hidden')).toBeNull()
+      // Pre-CYJ-79 slot: first child of .lz-brand, directly before .lz-brand-name.
+      expect(brand.firstElementChild).toBe(mascot)
+      expect(mascot!.nextElementSibling?.classList.contains('lz-brand-name')).toBe(true)
+    },
+  )
+
+  it('drops the typographic seal while keeping the #top brand link and name unchanged', async () => {
+    const container = await renderLanding('/#top')
+    await flushMicrotasks()
+
+    const brand = container.querySelector<HTMLAnchorElement>('a.lz-brand')!
+    expect(brand).not.toBeNull()
+    expect(brand.querySelector('.lz-brand-seal')).toBeNull()
+    expect(Array.from(brand.querySelectorAll('span')).some((s) => s.textContent?.trim() === '妙')).toBe(false)
+    expect(brand.getAttribute('href')).toBe('#top')
+    expect(brand.getAttribute('aria-label')).toBe('Miaoyu home')
+
+    const name = brand.querySelector('.lz-brand-name')
+    expect(name?.firstChild?.textContent?.trim()).toBe('妙语')
+    expect(name?.querySelector('.lz-brand-tag')?.textContent).toBe('PLAY & LEARN')
+    expect(name?.textContent?.trim()).toBe('妙语PLAY & LEARN')
+  })
+
+  it('restores the pre-CYJ-79 .lz-brand-mark styling and keeps header controls alongside the brand', async () => {
+    const container = await renderLanding('/#top')
+    await flushMicrotasks()
+
+    expect(decl('\\.miaoyu \\.lz-brand-mark', 'height')).toBe('2.5rem')
+    expect(decl('\\.miaoyu \\.lz-brand-mark', 'width')).toBe('2.5rem')
+    expect(decl('\\.miaoyu \\.lz-brand-mark', 'border-radius')).toBe('999px')
+    expect(decl('\\.miaoyu \\.lz-brand-mark', 'border')).toBe('2px solid hsl(var(--lz-ink))')
+    expect(decl('\\.miaoyu \\.lz-brand-mark', 'object-fit')).toBe('cover')
+    expect(decl('\\.miaoyu \\.lz-brand', 'display')).toBe('flex')
+    expect(decl('\\.miaoyu \\.lz-brand', 'align-items')).toBe('center')
+    expect(decl('\\.miaoyu \\.lz-brand-seal', 'font-size')).toBeUndefined()
+
+    const headerInner = container.querySelector('.lz-header-inner')!
+    expect(headerInner.querySelector('.lz-brand')).not.toBeNull()
+    expect(headerInner.querySelector('.lz-menu-btn')).not.toBeNull()
+    expect(headerInner.querySelector('.lz-cta')).not.toBeNull()
   })
 })
