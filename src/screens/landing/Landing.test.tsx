@@ -208,22 +208,30 @@ describe('Landing Google sign-in (CYJ-14 AC #1)', () => {
   })
 })
 
-// CYJ-16 AC #3: stale preview/bookmarked URLs carrying the removed flag must
-// still render cleanly — flag parsing never throws on unknown flags.
-describe('Landing with removed flag-cyj-7 (CYJ-16 AC #3)', () => {
-  it('?flags=flag-cyj-7 renders without errors and sign-in still initiates OAuth', async () => {
+// CYJ-16 AC #3 / CYJ-85: stale preview/bookmarked URLs carrying ?flags=...
+// must still render cleanly, and sign-in must never forward the retired
+// query param to /auth/google/start.
+describe('Landing with legacy ?flags= URLs (CYJ-16 AC #3, CYJ-85)', () => {
+  it('?flags=anything renders without errors and sign-in calls /auth/google/start without flags', async () => {
     const googleUrl = 'https://accounts.google.com/o/oauth2/v2/auth?client_id=x&state=abc'
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(() =>
-        Promise.resolve(new Response(JSON.stringify({ redirect: googleUrl }), { status: 200 })),
-      ),
-    )
-    const container = await renderLanding('/?flags=flag-cyj-7')
+    const fetchSpy = vi.fn((input: RequestInfo | URL) => {
+      const url = String(input)
+      if (url.includes('/auth/google/start')) {
+        return Promise.resolve(new Response(JSON.stringify({ redirect: googleUrl }), { status: 200 }))
+      }
+      return Promise.resolve(new Response(JSON.stringify({ error: 'no session' }), { status: 401 }))
+    })
+    vi.stubGlobal('fetch', fetchSpy)
+    const container = await renderLanding('/?flags=anything')
 
     await clickSignIn(container)
 
     expect(navCalls.urls).toEqual([googleUrl])
+    const startCalls = fetchSpy.mock.calls.filter(([url]) =>
+      String(url).includes('/auth/google/start'),
+    )
+    expect(startCalls).toHaveLength(1)
+    expect(startCalls[0]?.[0]).toBe('https://fn.example/auth/google/start')
     expect(container.querySelector('[role="alert"]')).toBeNull()
   })
 })
@@ -400,7 +408,7 @@ describe('Landing cyj_session fragment consumption (CYJ-15 AC #1, moved CYJ-55)'
   it('consumes cyj_session from the URL fragment, stores it, strips it, and fetches /me with the header', async () => {
     const spy = vi.fn(() => Promise.resolve(new Response(JSON.stringify({ user: USER }), { status: 200 })))
     vi.stubGlobal('fetch', spy)
-    const container = await renderLanding('/?flags=flag-cyj-7#cyj_session=tok-from-callback')
+    const container = await renderLanding('/?flags=anything#cyj_session=tok-from-callback')
     await flushMicrotasks()
     // stored durably — exactly what fetchCurrentUser later attaches
     expect(localStorage.getItem(SESSION_TOKEN_KEY)).toBe('tok-from-callback')
@@ -413,10 +421,10 @@ describe('Landing cyj_session fragment consumption (CYJ-15 AC #1, moved CYJ-55)'
     expect(container.textContent).toContain('Welcome back Test Player')
   })
 
-  // CYJ-16: the flag gate is retired — this flagless URL is exactly what the
-  // OAuth callback produces (flow.ts echoes flags only when present). The
-  // fragment must still be consumed end-to-end: stored, stripped, and the
-  // session fetch must run with the token header.
+  // CYJ-16 / CYJ-85: the flag gate is retired — this flagless URL is what
+  // the OAuth callback produces. The fragment must still be consumed
+  // end-to-end: stored, stripped, and the session fetch must run with the
+  // token header.
   it('with no flags, still consumes a cyj_session fragment (stores, strips, fetches)', async () => {
     const spy = vi.fn(() => Promise.resolve(new Response(JSON.stringify({ user: USER }), { status: 200 })))
     vi.stubGlobal('fetch', spy)
@@ -448,7 +456,7 @@ describe('Landing Google sign-in (CYJ-10 AC #4)', () => {
     )
     expect(startCalls).toHaveLength(1)
     const [url, init] = startCalls[0] as unknown as [string, RequestInit]
-    // CYJ-16: no flags in the URL → none appended to the start request
+    // CYJ-16 / CYJ-85: the start request never carries a flags query param
     expect(url).toBe('https://fn.example/auth/google/start')
     expect((init.headers as Record<string, string>).apikey).toBe('anon-key-123')
     // ...and the browser follows the returned Google URL, never the endpoint itself
@@ -3621,9 +3629,9 @@ describe('CYJ-81 Miaomiao mascot in Landing header brand', () => {
   })
 })
 
-// ---- CYJ-84: live learner level in Your Progress (flag-cyj-84 + signed-in) ----
+// ---- CYJ-84 / CYJ-85: live learner level in Your Progress (signed-in, flagless) ----
 
-describe('CYJ-84 Your Progress learner level', () => {
+describe('CYJ-84 Your Progress learner level (flagless, CYJ-85)', () => {
   const learner = { id: 'learner-1', email: 'a@b.co', display_name: 'A B', avatar_url: null }
 
   function stubProgressFetch(user: Record<string, unknown> | null, totalXp = 60) {
@@ -3643,9 +3651,13 @@ describe('CYJ-84 Your Progress learner level', () => {
     })
   }
 
-  it('signed-in learner with ?flags=flag-cyj-84 sees Level 0.6 and a min=0 max=100 bar at 60 inside #progress only', async () => {
+  function levelMarkup(container: HTMLElement): string {
+    return container.querySelector('#progress')!.innerHTML
+  }
+
+  it('signed-in learner at / (no query params) sees Level 0.6 and a min=0 max=100 bar at 60 inside #progress only', async () => {
     vi.stubGlobal('fetch', stubProgressFetch(learner, 60))
-    const container = await renderLanding('/?flags=flag-cyj-84')
+    const container = await renderLanding('/')
     await flushMicrotasks()
 
     const section = container.querySelector('#progress')!
@@ -3660,23 +3672,49 @@ describe('CYJ-84 Your Progress learner level', () => {
     expect(container.textContent?.match(/Level 0\.6/g)).toHaveLength(1)
   })
 
-  it('signed-out visitors with ?flags=flag-cyj-84 keep the sample report and render no level UI', async () => {
-    vi.stubGlobal('fetch', stubProgressFetch(null, 60))
-    const container = await renderLanding('/?flags=flag-cyj-84')
-    await flushMicrotasks()
+  it.each(['/', '/?flags=flag-cyj-84', '/?flags=flag-cyj-84,flag-other', '/?flags=unrelated'])(
+    'CYJ-85 AC #2: signed-in learner at %s renders the identical learner-level panel',
+    async (route) => {
+      const baseline = await renderLanding('/')
+      await flushMicrotasks()
+      const baselineHtml = levelMarkup(baseline)
 
-    expect(container.querySelector('#progress')!.textContent).toContain('This week · sample')
-    expect(container.querySelector('progress')).toBeNull()
-    expect(container.textContent).not.toMatch(/Level \d\.\d/)
-  })
+      const container = await renderLanding(route)
+      await flushMicrotasks()
 
-  it('signed-in visitors without flag-cyj-84 keep the sample report and render no level UI', async () => {
-    vi.stubGlobal('fetch', stubProgressFetch(learner, 60))
-    const container = await renderLanding('/')
-    await flushMicrotasks()
+      expect(levelMarkup(container)).toBe(baselineHtml)
+      expect(container.querySelector('#progress')!.textContent).toContain('Level 0.6')
+    },
+  )
 
-    expect(container.querySelector('#progress')!.textContent).toContain('This week · sample')
-    expect(container.querySelector('progress')).toBeNull()
-    expect(container.textContent).not.toMatch(/Level \d\.\d/)
-  })
+  it.each(['/', '/?flags=flag-cyj-84', '/?flags=flag-cyj-84,flag-other', '/?flags=unrelated'])(
+    'CYJ-85 AC #2: signed-out visitor at %s keeps the sample report, renders no level UI, and starts OAuth without flags',
+    async (route) => {
+      const googleUrl = 'https://accounts.google.com/o/oauth2/v2/auth?client_id=x&state=abc'
+      const fetchSpy = vi.fn((input: RequestInfo | URL) => {
+        const url = String(input)
+        if (url.endsWith('/auth/me')) {
+          return Promise.resolve(new Response(JSON.stringify({ error: 'no session' }), { status: 401 }))
+        }
+        if (url.includes('/auth/google/start')) {
+          return Promise.resolve(new Response(JSON.stringify({ redirect: googleUrl }), { status: 200 }))
+        }
+        return Promise.resolve(new Response(JSON.stringify({ error: 'unauthorized' }), { status: 401 }))
+      })
+      vi.stubGlobal('fetch', fetchSpy)
+      const container = await renderLanding(route)
+      await flushMicrotasks()
+
+      expect(container.querySelector('#progress')!.textContent).toContain('This week · sample')
+      expect(container.querySelector('progress')).toBeNull()
+      expect(container.textContent).not.toMatch(/Level \d\.\d/)
+
+      await clickSignIn(container)
+      const startCalls = fetchSpy.mock.calls.filter(([url]) =>
+        String(url).includes('/auth/google/start'),
+      )
+      expect(startCalls).toHaveLength(1)
+      expect(startCalls[0]?.[0]).toBe('https://fn.example/auth/google/start')
+    },
+  )
 })

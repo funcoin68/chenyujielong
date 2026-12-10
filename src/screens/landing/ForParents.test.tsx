@@ -20,7 +20,7 @@ const mockedFetch = vi.mocked(fetchLearnerProgress)
 
 const roots: Root[] = []
 
-async function renderPanel(props: { signedIn?: boolean; userId?: string | null; levelEnabled?: boolean }) {
+async function renderPanel(props: { signedIn?: boolean; userId?: string | null }) {
   const container = document.createElement('div')
   document.body.appendChild(container)
   const root = createRoot(container)
@@ -62,7 +62,7 @@ describe('ForParents live learner level (CYJ-84 AC #1–#4)', () => {
     { xp: 599, level: 'Level 5.9', value: 99, remaining: '1 XP to Level 6' },
   ])('renders $xp XP as $level with a min=0 max=100 bar at value=$value', async ({ xp, level, value, remaining }) => {
     mockedFetch.mockResolvedValue({ kind: 'ok', totalXp: xp })
-    const { container } = await renderPanel({ signedIn: true, userId: 'u1', levelEnabled: true })
+    const { container } = await renderPanel({ signedIn: true, userId: 'u1' })
     await flush()
 
     const progress = container.querySelector('#progress')!
@@ -78,7 +78,7 @@ describe('ForParents live learner level (CYJ-84 AC #1–#4)', () => {
 
   it('AC #1: 0 XP renders Level 0.0, an empty bar, and copy explaining completing games or quests earns XP', async () => {
     mockedFetch.mockResolvedValue({ kind: 'ok', totalXp: 0 })
-    const { container } = await renderPanel({ signedIn: true, userId: 'u1', levelEnabled: true })
+    const { container } = await renderPanel({ signedIn: true, userId: 'u1' })
     await flush()
 
     expect(container.textContent).toContain('Level 0.0')
@@ -89,7 +89,7 @@ describe('ForParents live learner level (CYJ-84 AC #1–#4)', () => {
   it('AC #4: 600+ XP renders the capped Level 6.0, a 100% bar, and a max-level state — never 6.1 or 7.0', async () => {
     for (const xp of [600, 640]) {
       mockedFetch.mockResolvedValue({ kind: 'ok', totalXp: xp })
-      const { container, root } = await renderPanel({ signedIn: true, userId: 'u1', levelEnabled: true })
+      const { container, root } = await renderPanel({ signedIn: true, userId: 'u1' })
       await flush()
       expect(container.textContent).toContain('Level 6.0')
       expect(container.textContent).toContain('Max level reached!')
@@ -103,7 +103,7 @@ describe('ForParents live learner level (CYJ-84 AC #1–#4)', () => {
 describe('ForParents error, retry, and live refresh (CYJ-84 AC #6/#7)', () => {
   it('AC #7: a failed load shows a visible error + Retry instead of silently rendering Level 0.0', async () => {
     mockedFetch.mockResolvedValueOnce({ kind: 'error', message: 'HTTP 500' })
-    const { container } = await renderPanel({ signedIn: true, userId: 'u1', levelEnabled: true })
+    const { container } = await renderPanel({ signedIn: true, userId: 'u1' })
     await flush()
 
     expect(container.querySelector('[role="alert"]')).not.toBeNull()
@@ -125,7 +125,7 @@ describe('ForParents error, retry, and live refresh (CYJ-84 AC #6/#7)', () => {
 
   it('AC #7: a failed refresh after a saved round also surfaces the error + Retry', async () => {
     mockedFetch.mockResolvedValueOnce({ kind: 'ok', totalXp: 60 })
-    const { container } = await renderPanel({ signedIn: true, userId: 'u1', levelEnabled: true })
+    const { container } = await renderPanel({ signedIn: true, userId: 'u1' })
     await flush()
 
     mockedFetch.mockResolvedValueOnce({ kind: 'error', message: 'offline' })
@@ -139,7 +139,7 @@ describe('ForParents error, retry, and live refresh (CYJ-84 AC #6/#7)', () => {
 
   it('AC #6: updates XP, level, and bar after a saved result (cyj:progress-changed), window focus, and visibilitychange', async () => {
     mockedFetch.mockResolvedValue({ kind: 'ok', totalXp: 60 })
-    const { container } = await renderPanel({ signedIn: true, userId: 'u1', levelEnabled: true })
+    const { container } = await renderPanel({ signedIn: true, userId: 'u1' })
     await flush()
     expect(container.textContent).toContain('Level 0.6')
 
@@ -169,14 +169,14 @@ describe('ForParents error, retry, and live refresh (CYJ-84 AC #6/#7)', () => {
 
   it('resets to a loading state (never leaking the previous learner XP) when userId changes', async () => {
     mockedFetch.mockResolvedValueOnce({ kind: 'ok', totalXp: 60 })
-    const { container, root } = await renderPanel({ signedIn: true, userId: 'u1', levelEnabled: true })
+    const { container, root } = await renderPanel({ signedIn: true, userId: 'u1' })
     await flush()
     expect(container.textContent).toContain('Level 0.6')
 
     let resolveSecond!: (v: { kind: 'ok'; totalXp: number }) => void
     mockedFetch.mockImplementationOnce(() => new Promise((res) => { resolveSecond = res }))
     await act(async () => {
-      root.render(<ForParents signedIn userId="u2" levelEnabled />)
+      root.render(<ForParents signedIn userId="u2" />)
     })
     expect(container.textContent).not.toContain('Level 0.6')
     expect(container.querySelector('[role="status"]')).not.toBeNull()
@@ -189,9 +189,9 @@ describe('ForParents error, retry, and live refresh (CYJ-84 AC #6/#7)', () => {
   })
 })
 
-describe('ForParents gating (CYJ-84 AC #8)', () => {
-  it('signed-out visitors keep the sample report even with levelEnabled=true', async () => {
-    const { container } = await renderPanel({ signedIn: false, userId: null, levelEnabled: true })
+describe('ForParents visibility (CYJ-84 AC #8, CYJ-85)', () => {
+  it('signed-out visitors keep the sample report and render no level UI', async () => {
+    const { container } = await renderPanel({ signedIn: false, userId: null })
     await flush()
     expect(mockedFetch).not.toHaveBeenCalled()
     expect(getBar(container)).toBeNull()
@@ -200,12 +200,15 @@ describe('ForParents gating (CYJ-84 AC #8)', () => {
     expect(container.textContent).toContain('See a sample report')
   })
 
-  it('unflagged signed-in visitors keep the sample report with no level UI', async () => {
-    const { container } = await renderPanel({ signedIn: true, userId: 'u1', levelEnabled: false })
+  it('signed-in visitors render the live level panel with no toggle prop', async () => {
+    mockedFetch.mockResolvedValue({ kind: 'ok', totalXp: 60 })
+    const { container } = await renderPanel({ signedIn: true, userId: 'u1' })
     await flush()
-    expect(mockedFetch).not.toHaveBeenCalled()
-    expect(getBar(container)).toBeNull()
-    expect(container.textContent).toContain('This week · sample')
+    expect(mockedFetch).toHaveBeenCalledTimes(1)
+    expect(container.textContent).toContain('Your level')
+    expect(container.textContent).toContain('Level 0.6')
+    expect(container.textContent).not.toContain('This week · sample')
+    expect(getBar(container)!.value).toBe(60)
   })
 })
 
@@ -220,7 +223,7 @@ describe('ForParents 320px layout guard (CYJ-84)', () => {
     window.innerWidth = 320
 
     mockedFetch.mockResolvedValue({ kind: 'ok', totalXp: 60 })
-    const { container } = await renderPanel({ signedIn: true, userId: 'u1', levelEnabled: true })
+    const { container } = await renderPanel({ signedIn: true, userId: 'u1' })
     await flush()
     container.className = 'miaoyu'
 
