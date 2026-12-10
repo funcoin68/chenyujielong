@@ -54,11 +54,14 @@ function hslToHex(h: number, s: number, l: number): string {
   return `#${[channel(0), channel(8), channel(4)].map(toHex).join('')}`
 }
 
-/** Resolves a space-separated `H S% L%` custom property from :root to #rrggbb. */
+/** Resolves a space-separated `H S% L%` custom property from :root (or .miaoyu) to #rrggbb. */
 function lzTokenHex(name: string): string {
   const rootBlock = css.match(/:root\s*\{([^}]*)\}/)?.[1] ?? ''
-  const raw = rootBlock.match(new RegExp(`${name}\\s*:\\s*([^;]+);`))?.[1].trim()
-  expect(raw, `expected ${name} to be defined in :root`).toBeTruthy()
+  const miaoyuBlock = landingCss.match(/\.miaoyu\s*\{([^}]*)\}/)?.[1] ?? ''
+  const raw =
+    rootBlock.match(new RegExp(`${name}\\s*:\\s*([^;]+);`))?.[1].trim() ??
+    miaoyuBlock.match(new RegExp(`${name}\\s*:\\s*([^;]+);`))?.[1].trim()
+  expect(raw, `expected ${name} to be defined in :root or .miaoyu`).toBeTruthy()
   const m = raw!.match(/^(\d+(?:\.\d+)?)\s+(\d+(?:\.\d+)?)%\s+(\d+(?:\.\d+)?)%$/)
   expect(m, `expected ${name} to be space-separated HSL, got ${raw}`).toBeTruthy()
   return hslToHex(Number(m![1]), Number(m![2]), Number(m![3]))
