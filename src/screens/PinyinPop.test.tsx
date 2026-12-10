@@ -939,3 +939,52 @@ describe('PinyinPop end-game confirmation (CYJ-74)', () => {
     }
   })
 })
+
+describe('PinyinPop over screen (CYJ-78)', () => {
+  async function renderEmbedded(onExit?: () => void): Promise<HTMLElement> {
+    const container = document.createElement('div')
+    const root = createRoot(container)
+    roots.push(root)
+    await act(async () => {
+      root.render(
+        <MemoryRouter initialEntries={['/']}>
+          <PinyinPop embedded onExit={onExit} />
+        </MemoryRouter>,
+      )
+    })
+    await flush()
+    return container
+  }
+
+  const takeABreakButtonOf = (c: HTMLElement) =>
+    Array.from(c.querySelectorAll('button')).find((b) => b.textContent?.trim() === 'Take a break')
+
+  // AC #1/#2/#3: the over screen's plaza control is a "Take a break" pill in
+  // the Pinyin Quest ghost style; one tap exits with no confirmation dialog.
+  it('ends the run into a "Take a break" pill that exits in one tap with no dialog (AC #1/#2/#3)', async () => {
+    stubFetch(true)
+    const onExit = vi.fn()
+    const container = await renderEmbedded(onExit)
+
+    // Drive to phase 'over' with three wrong taps (CYJ-65 test pattern).
+    const wrong = nonMatchingTile(container)
+    await click(wrong)
+    await click(wrong)
+    await click(wrong)
+    expect(container.querySelector('.pp-over')).not.toBeNull()
+
+    // AC #1: exact label, Pinyin Quest ghost-pill classes; old copy gone.
+    const breakBtn = takeABreakButtonOf(container)!
+    expect(breakBtn).toBeDefined()
+    expect(breakBtn.classList.contains('push-btn')).toBe(true)
+    expect(breakBtn.classList.contains('push-btn--ghost')).toBe(true)
+    expect(container.textContent).not.toContain('Back to the plaza')
+    // The round is already over, so no confirmation dialog exists (AC #2).
+    expect(container.querySelector('[role="dialog"]')).toBeNull()
+
+    // AC #2: one tap calls onExit exactly once.
+    await click(breakBtn)
+    expect(onExit).toHaveBeenCalledTimes(1)
+    expect(container.querySelector('[role="dialog"]')).toBeNull()
+  })
+})

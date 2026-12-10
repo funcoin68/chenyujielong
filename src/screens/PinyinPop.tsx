@@ -442,9 +442,21 @@ export default function PinyinPop({
             <button type="button" onClick={() => setRetryCount((c) => c + 1)} className="btn btn-primary">
               Play again
             </button>
-            <Link to="/" className="btn btn-text">
-              Back to the plaza
-            </Link>
+            {/* CYJ-78: "Take a break" matches Pinyin Quest (CharQuest.tsx).
+                Embedded: onExit collapses the game Modal — on the
+                /games/pinyin-pop deep link closePinyinPop also navigates
+                home, where a bare <Link to="/"> would leave the modal open.
+                Standalone: navigate home directly. No confirmation — unlike
+                End Game, the round is already over and saved. */}
+            {embedded && onExit ? (
+              <button type="button" onClick={onExit} className="push-btn push-btn--ghost">
+                Take a break
+              </button>
+            ) : (
+              <Link to="/" className="push-btn push-btn--ghost">
+                Take a break
+              </Link>
+            )}
           </div>
         </div>
       )}
