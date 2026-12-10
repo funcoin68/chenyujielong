@@ -9,6 +9,15 @@ const css = readFileSync(resolve(here, 'index.css'), 'utf8')
 const mainTsx = readFileSync(resolve(here, 'main.tsx'), 'utf8')
 const landingCss = readFileSync(resolve(here, 'screens/landing/Landing.css'), 'utf8')
 const profileCss = readFileSync(resolve(here, 'screens/Profile.css'), 'utf8')
+const modalCss = readFileSync(resolve(here, 'ui/Modal.css'), 'utf8')
+
+/** Extracts a rule body by literal selector from any stylesheet source. */
+function cssRule(source: string, selector: string): string {
+  const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  const block = source.match(new RegExp(`${escaped}\\s*\\{([^}]*)\\}`))?.[1]
+  expect(block, `expected CSS rule ${selector}`).toBeTruthy()
+  return block!
+}
 
 function hexToRgb(hex: string): [number, number, number] {
   const m = hex.replace('#', '')
@@ -368,5 +377,74 @@ describe('Profile theme matches Landing (CYJ-73)', () => {
     for (const prop of ['border-radius', 'box-shadow', 'transition']) {
       expect(decl(profileCards, prop), `Profile cards ${prop}`).toBe(decl(gameCard, prop))
     }
+  })
+})
+
+// CYJ-87: the Profile pop-out is a centered, token-themed dialog rather than a
+// standalone 100vh page nested inside the shared Modal. jsdom applies no
+// stylesheets, so these guards lock the geometry and token consumption at the
+// CSS-source level (same idiom as CYJ-54/73 above).
+describe('Profile pop-out layout and theme tokens (CYJ-87)', () => {
+  it('Modal panel uses border-box sizing and clips horizontal overflow', () => {
+    const panel = cssRule(modalCss, '.modal-panel')
+    expect(panel).toMatch(/box-sizing\s*:\s*border-box/)
+    expect(panel).toMatch(/overflow-x\s*:\s*clip/)
+  })
+
+  it('.profile drops standalone-page 100vh height and nested padding', () => {
+    const profileBlock = cssRule(profileCss, '.profile')
+    expect(profileBlock).not.toMatch(/min-height\s*:\s*100vh/)
+    expect(profileBlock).not.toMatch(/(?:^|[;\s])padding\s*:/)
+    expect(profileBlock).toMatch(/box-sizing\s*:\s*border-box/)
+    expect(profileBlock).toContain('background: hsl(var(--lz-bg))')
+    expect(profileBlock).toContain('color: hsl(var(--lz-ink))')
+    expect(profileBlock).toContain('font-family: var(--font-display)')
+  })
+
+  it('Profile modal scrim centers at every width and panel consumes --lz tokens', () => {
+    const scrim = cssRule(profileCss, '.modal-scrim:has(.profile)')
+    expect(scrim).toMatch(/align-items\s*:\s*center/)
+    expect(scrim).toMatch(/justify-content\s*:\s*center/)
+    expect(scrim).toMatch(/padding\s*:\s*var\(--space-3\)/)
+
+    const panel = cssRule(profileCss, '.modal-panel:has(.profile)')
+    expect(panel).toMatch(/box-sizing\s*:\s*border-box/)
+    expect(panel).toContain('background: hsl(var(--lz-bg))')
+    expect(panel).toContain('border: 2px solid hsl(var(--lz-ink))')
+    expect(panel).toMatch(/border-radius\s*:\s*var\(--radius-modal\)/)
+    expect(panel).toMatch(/overflow-x\s*:\s*clip/)
+
+    const title = cssRule(profileCss, '.modal-panel:has(.profile) .modal-title')
+    expect(title).toContain('color: hsl(var(--lz-ink))')
+    expect(title).toContain('font-family: var(--font-display)')
+
+    const close = cssRule(profileCss, '.modal-panel:has(.profile) .modal-close')
+    expect(close).toMatch(/flex\s*:\s*none/)
+    expect(close).toContain('color: hsl(var(--lz-ink))')
+  })
+
+  it('Profile.css introduces no raw hex, rgb, or literal HSL color palette', () => {
+    expect(profileCss).not.toMatch(/#[0-9a-fA-F]{3,8}\b/)
+    expect(profileCss).not.toMatch(/\brgba?\(/)
+    // Every hsl(...) call in Profile.css must wrap a theme token.
+    for (const call of profileCss.match(/hsl\([^;]+\)/g) ?? []) {
+      expect(call, `non-token hsl() literal: ${call}`).toMatch(/^hsl\(var\(--[a-z0-9-]+\)\)$/)
+    }
+  })
+
+  it('identity copy and chip rows wrap instead of overflowing narrow viewports', () => {
+    const identityBody = cssRule(profileCss, '.profile-identity > div')
+    expect(identityBody).toMatch(/min-width\s*:\s*0/)
+    expect(identityBody).toMatch(/overflow-wrap\s*:\s*anywhere/)
+
+    const identity = cssRule(profileCss, '.profile-identity')
+    expect(identity).toMatch(/box-sizing\s*:\s*border-box/)
+
+    const chip = cssRule(profileCss, '.profile-chip')
+    expect(chip).toMatch(/min-height\s*:\s*44px/)
+    expect(chip).toContain('color: hsl(var(--lz-ink))')
+    const selected = cssRule(profileCss, '.profile-chip--selected')
+    expect(selected).toContain('background: hsl(var(--lz-ink))')
+    expect(selected).toContain('color: hsl(var(--lz-bg))')
   })
 })
