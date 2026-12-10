@@ -49,6 +49,7 @@ beforeEach(() => {
 afterEach(() => {
   for (const root of roots.splice(0)) root.unmount()
   document.body.innerHTML = ''
+  window.innerWidth = 1024
   vi.unstubAllGlobals()
 })
 
@@ -209,14 +210,47 @@ describe('ForParents gating (CYJ-84 AC #8)', () => {
 })
 
 describe('ForParents 320px layout guard (CYJ-84)', () => {
-  it('Landing.css constrains the level card and fluid native progress bar against horizontal overflow', () => {
-    const css = readFileSync(
+  it('resolves rendered level card and progress bar widths within a 320px viewport', async () => {
+    const style = document.createElement('style')
+    style.textContent = readFileSync(
       resolve(dirname(fileURLToPath(import.meta.url)), 'Landing.css'),
       'utf8',
     )
-    expect(css).toMatch(/\.lz-panel-head[^{]*\{[^}]*flex-wrap:\s*wrap/)
-    expect(css).toMatch(/\.lz-level-bar[^{]*\{[^}]*width:\s*100%/)
-    expect(css).toMatch(/\.lz-level-bar[^{]*\{[^}]*max-width:\s*100%/)
-    expect(css).toMatch(/\.lz-panel[^{]*\{[^}]*min-width:\s*0/)
+    document.head.appendChild(style)
+    window.innerWidth = 320
+
+    mockedFetch.mockResolvedValue({ kind: 'ok', totalXp: 60 })
+    const { container } = await renderPanel({ signedIn: true, userId: 'u1', levelEnabled: true })
+    await flush()
+    container.className = 'miaoyu'
+
+    // jsdom has no layout engine, so resolve the rendered DOM through the
+    // applied stylesheet's CSSOM cascade instead of regex-matching raw CSS.
+    const panel = container.querySelector<HTMLElement>('.lz-panel')!
+    const head = panel.querySelector<HTMLElement>('.lz-panel-head')!
+    const body = panel.querySelector<HTMLElement>('.lz-level-body')!
+    const bar = panel.querySelector<HTMLProgressElement>('.lz-level-bar')!
+    const panelContentWidth = 320 - 2 * (16 + 2 + 24) // section pad + card border + panel pad
+
+    expect(getComputedStyle(panel).minWidth).toBe('0px')
+    expect(getComputedStyle(head).flexWrap).toBe('wrap')
+    expect(getComputedStyle(body).minWidth).toBe('0px')
+
+    const barStyle = getComputedStyle(bar)
+    expect(barStyle.width).toBe('100%')
+    expect(barStyle.maxWidth).toBe('100%')
+    expect(barStyle.minWidth).toBe('0px')
+    const barWidth = (Number.parseFloat(barStyle.width) / 100) * panelContentWidth
+    expect(barWidth).toBeGreaterThan(0)
+    expect(barWidth).toBeLessThanOrEqual(320)
+
+    for (const el of [panel, head, body, bar, ...panel.querySelectorAll<HTMLElement>('.lz-level-badge, .lz-level-meta')]) {
+      const { width, minWidth } = getComputedStyle(el)
+      for (const resolved of [width, minWidth]) {
+        if (resolved.endsWith('px')) {
+          expect(Number.parseFloat(resolved)).toBeLessThanOrEqual(panelContentWidth)
+        }
+      }
+    }
   })
 })
