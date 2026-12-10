@@ -3620,3 +3620,63 @@ describe('CYJ-81 Miaomiao mascot in Landing header brand', () => {
     expect(headerInner.querySelector('.lz-cta')).not.toBeNull()
   })
 })
+
+// ---- CYJ-84: live learner level in Your Progress (flag-cyj-84 + signed-in) ----
+
+describe('CYJ-84 Your Progress learner level', () => {
+  const learner = { id: 'learner-1', email: 'a@b.co', display_name: 'A B', avatar_url: null }
+
+  function stubProgressFetch(user: Record<string, unknown> | null, totalXp = 60) {
+    return vi.fn((input: RequestInfo | URL) => {
+      const url = String(input)
+      if (url.endsWith('/auth/me')) {
+        return Promise.resolve(
+          new Response(JSON.stringify(user ? { user } : { error: 'no session' }), {
+            status: user ? 200 : 401,
+          }),
+        )
+      }
+      if (url.includes('/char-quest/progress')) {
+        return Promise.resolve(new Response(JSON.stringify({ totalXp }), { status: 200 }))
+      }
+      return Promise.resolve(new Response(JSON.stringify({ error: 'unauthorized' }), { status: 401 }))
+    })
+  }
+
+  it('signed-in learner with ?flags=flag-cyj-84 sees Level 0.6 and a min=0 max=100 bar at 60 inside #progress only', async () => {
+    vi.stubGlobal('fetch', stubProgressFetch(learner, 60))
+    const container = await renderLanding('/?flags=flag-cyj-84')
+    await flushMicrotasks()
+
+    const section = container.querySelector('#progress')!
+    expect(section.textContent).toContain('Level 0.6')
+    expect(section.textContent).toContain('40 XP to Level 1')
+    const bar = section.querySelector('progress')!
+    expect(bar.min).toBe('0')
+    expect(bar.max).toBe('100')
+    expect(bar.value).toBe(60)
+    // No level UI outside the learner's own Your Progress section.
+    expect(container.querySelectorAll('progress')).toHaveLength(1)
+    expect(container.textContent?.match(/Level 0\.6/g)).toHaveLength(1)
+  })
+
+  it('signed-out visitors with ?flags=flag-cyj-84 keep the sample report and render no level UI', async () => {
+    vi.stubGlobal('fetch', stubProgressFetch(null, 60))
+    const container = await renderLanding('/?flags=flag-cyj-84')
+    await flushMicrotasks()
+
+    expect(container.querySelector('#progress')!.textContent).toContain('This week · sample')
+    expect(container.querySelector('progress')).toBeNull()
+    expect(container.textContent).not.toMatch(/Level \d\.\d/)
+  })
+
+  it('signed-in visitors without flag-cyj-84 keep the sample report and render no level UI', async () => {
+    vi.stubGlobal('fetch', stubProgressFetch(learner, 60))
+    const container = await renderLanding('/')
+    await flushMicrotasks()
+
+    expect(container.querySelector('#progress')!.textContent).toContain('This week · sample')
+    expect(container.querySelector('progress')).toBeNull()
+    expect(container.textContent).not.toMatch(/Level \d\.\d/)
+  })
+})

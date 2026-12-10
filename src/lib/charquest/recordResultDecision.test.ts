@@ -53,6 +53,46 @@ describe('gameResultInsertRow (AC #2/#9 write scoping)', () => {
   })
 })
 
+describe('CYJ-84 learner XP persistence (AC #5)', () => {
+  const RESULT = { 一: 'y', 二: 'n' } as const
+
+  it('defaults XP columns to 0 / null when no award is supplied (non-CharQuest or pre-migration callers)', () => {
+    expect(gameResultInsertRow('user-a', 'pinyin_quest', '2026-12-10T10:00:00.000Z', { ...RESULT }, '1/2')).toEqual({
+      user_id: 'user-a',
+      game_enum: 'pinyin_quest',
+      timestamp: '2026-12-10T10:00:00.000Z',
+      result: { ...RESULT },
+      score: '1/2',
+      set_key: null,
+      set_difficulty: null,
+      xp_awarded: 0,
+    })
+  })
+
+  it('carries the server-derived set_key, set_difficulty, and xp_awarded on the insert row without losing caller scoping', () => {
+    const row = gameResultInsertRow('user-b', 'char_quest', '2026-12-10T10:00:00.000Z', { ...RESULT }, '1/2', {
+      setKey: '二,一',
+      setDifficulty: 'easy',
+      xpAwarded: 15,
+    })
+    expect(row).toMatchObject({
+      user_id: 'user-b',
+      set_key: '二,一',
+      set_difficulty: 'easy',
+      xp_awarded: 15,
+    })
+  })
+
+  it('returns additive xpAwarded and totalXp alongside sessionId on 201', () => {
+    expect(
+      recordResultDecision({
+        unknownCharacters: [],
+        inserted: { sessionId: 'r-2', xpAwarded: 15, totalXp: 75 },
+      }),
+    ).toEqual({ status: 201, body: { sessionId: 'r-2', xpAwarded: 15, totalXp: 75 } })
+  })
+})
+
 describe('clampResultTimestamp (review round 2 — server-bounded ordering key)', () => {
   const NOW = new Date('2026-12-08T10:00:00.000Z')
 

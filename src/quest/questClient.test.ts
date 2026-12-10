@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { fetchNextSet, saveResult, type SaveResultPayload } from './questClient'
+import { fetchLearnerProgress, fetchNextSet, saveResult, type SaveResultPayload } from './questClient'
 import { saveSessionToken } from '../auth/sessionToken'
 import { memoryStorage } from '../auth/memoryStorage'
 
@@ -204,5 +204,80 @@ describe('saveResult (CYJ-44)', () => {
     const res = await saveResult(PAYLOAD)
     expect(res.kind).toBe('error')
     expect((res as { message: string }).message).toContain('network error')
+  })
+
+  // CYJ-84 AC #6: saving a new result notifies mounted progress panels.
+  it('dispatches cyj:progress-changed on window only after a successful save', async () => {
+    const win = new EventTarget()
+    vi.stubGlobal('window', win)
+    const onChanged = vi.fn()
+    win.addEventListener('cyj:progress-changed', onChanged)
+
+    mockFetch(okResponse)
+    expect(await saveResult(PAYLOAD)).toEqual({ kind: 'ok' })
+    expect(onChanged).toHaveBeenCalledTimes(1)
+
+    mockFetch(() => Promise.resolve(new Response('{"error":"no session"}', { status: 401 })))
+    expect(await saveResult(PAYLOAD)).toEqual({ kind: 'unauthorized' })
+    expect(onChanged).toHaveBeenCalledTimes(1)
+
+    mockFetch(() => Promise.resolve(new Response('{"error":"result recording failed"}', { status: 500 })))
+    expect((await saveResult(PAYLOAD)).kind).toBe('error')
+    expect(onChanged).toHaveBeenCalledTimes(1)
+
+    mockFetch(() => Promise.reject(new TypeError('Failed to fetch')))
+    expect((await saveResult(PAYLOAD)).kind).toBe('error')
+    expect(onChanged).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('fetchLearnerProgress (CYJ-84 AC #6/#7)', () => {
+  it('returns an error result without a network call when FUNCTIONS_URL is not configured', async () => {
+    configState.functionsUrl = ''
+    const spy = mockFetch(() => Promise.resolve(new Response('{}')))
+    expect(await fetchLearnerProgress()).toEqual({ kind: 'error', message: 'game server is not configured' })
+    expect(spy).not.toHaveBeenCalled()
+  })
+
+  it('requests GET /char-quest/progress with credentials + session token and resolves totalXp', async () => {
+    saveSessionToken('tok-abc')
+    const spy = mockFetch(() => Promise.resolve(new Response('{"totalXp":60}', { status: 200 })))
+    expect(await fetchLearnerProgress()).toEqual({ kind: 'ok', totalXp: 60 })
+    const [url, init] = spy.mock.calls[0] as unknown as [string, RequestInit]
+    expect(url).toBe('https://fn.example/char-quest/progress')
+    expect(init.credentials).toBe('include')
+    expect(new Headers(init.headers).get('x-cyj-session')).toBe('tok-abc')
+  })
+
+  it('maps 401 to the unauthorized result', async () => {
+    mockFetch(() => Promise.resolve(new Response('{"error":"no session"}', { status: 401 })))
+    expect(await fetchLearnerProgress()).toEqual({ kind: 'unauthorized' })
+  })
+
+  it('maps a 500 to a visible error result', async () => {
+    mockFetch(() => Promise.resolve(new Response('{"error":"progress lookup failed"}', { status: 500 })))
+    const res = await fetchLearnerProgress()
+    expect(res.kind).toBe('error')
+    expect((res as { message: string }).message).toContain('500')
+  })
+
+  it('maps a network failure to an error result', async () => {
+    mockFetch(() => Promise.reject(new TypeError('Failed to fetch')))
+    const res = await fetchLearnerProgress()
+    expect(res.kind).toBe('error')
+    expect((res as { message: string }).message).toContain('network error')
+  })
+
+  it.each([
+    ['missing totalXp', '{"nope":1}'],
+    ['negative totalXp', '{"totalXp":-5}'],
+    ['string totalXp', '{"totalXp":"60"}'],
+    ['non-JSON body', 'not json'],
+  ])('treats a malformed 200 (%s) as an error, never silent 0 XP', async (_label, body) => {
+    mockFetch(() => Promise.resolve(new Response(body, { status: 200 })))
+    expect(await fetchLearnerProgress()).toEqual({
+      kind: 'error',
+      message: 'game server returned an invalid response',
+    })
   })
 })
