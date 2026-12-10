@@ -3359,14 +3359,12 @@ describe('CYJ-79 age-neutral framing and private mastery', () => {
     expect(idiomLink).not.toBeNull()
   })
 
-  it('uses a neutral typographic seal on Landing and Char Quest instead of the cartoon mascot image', async () => {
+  it('uses a neutral typographic seal in the Landing header brand mark (CYJ-80 keeps this)', async () => {
     const container = await renderLanding('/')
     await flushMicrotasks()
 
     expect(container.querySelector('.lz-brand img[src*="mascot"]')).toBeNull()
     expect(container.querySelector('.lz-brand .lz-brand-seal')?.textContent).toBe('妙')
-    expect(container.querySelector('.cq-idle img[src*="mascot"]')).toBeNull()
-    expect(container.querySelector('.cq-idle .cq-seal')).not.toBeNull()
   })
 
   it('opens the sample weekly report with learner-first wording and a next step', async () => {
@@ -3441,5 +3439,54 @@ describe('CYJ-79 age-neutral framing and private mastery', () => {
     // Existing round actions are untouched (AC #7).
     expect(result.textContent).toContain('Play again')
     expect(result.textContent).toContain('Take a break')
+  })
+})
+
+// ---- CYJ-80: restore Miaomiao mascot on CharQuest ----
+
+describe('CYJ-80 Miaomiao mascot on CharQuest', () => {
+  const landingCss = readFileSync(
+    resolve(dirname(fileURLToPath(import.meta.url)), 'Landing.css'),
+    'utf8',
+  )
+
+  /** Value of `prop: <value>;` inside a CSS rule block, or undefined. */
+  function decl(selector: string, prop: string): string | undefined {
+    const block = landingCss.match(new RegExp(`${selector}[\\s,][^\\{]*\\{([^}]*)\\}`))?.[1] ?? ''
+    return block.match(new RegExp(`${prop}\\s*:\\s*([^;]+);`))?.[1].trim()
+  }
+
+  it('renders Miaomiao in its pre-CYJ-79 .cq-idle position with the exact src and accessible name', async () => {
+    const container = await renderLanding('/')
+    await flushMicrotasks()
+
+    const idle = container.querySelector('.cq-idle')!
+    expect(idle).not.toBeNull()
+    const mascot = idle.querySelector<HTMLImageElement>('img.cq-mascot')
+    expect(mascot).not.toBeNull()
+    expect(mascot!.getAttribute('src')).toBe('/assets/mascot.png')
+    // <img alt="..."> has implicit role="img" and its alt text as accessible name.
+    expect(mascot!.getAttribute('alt')).toBe('Miaomiao the dragon, site mascot')
+    expect(mascot!.getAttribute('role')).toBeNull()
+    // Pre-CYJ-79 slot: first child of .cq-idle, directly above .cq-idle-copy.
+    expect(idle.firstElementChild).toBe(mascot)
+    expect(mascot!.nextElementSibling?.classList.contains('cq-idle-copy')).toBe(true)
+    expect(idle.querySelector('.cq-seal')).toBeNull()
+    // No stray mascot image was re-added to the header brand mark.
+    expect(container.querySelector('.lz-brand img[src*="mascot"]')).toBeNull()
+  })
+
+  it('restores the pre-CYJ-79 .cq-mascot styling and drops the obsolete .cq-seal rules', () => {
+    expect(decl('\\.miaoyu \\.cq-mascot', 'height')).toBe('9rem')
+    expect(decl('\\.miaoyu \\.cq-mascot', 'width')).toBe('9rem')
+    expect(decl('\\.miaoyu \\.cq-mascot', 'object-fit')).toBe('contain')
+    expect(decl('\\.miaoyu \\.cq-mascot', 'animation')).toBe('lz-bob 3.2s ease-in-out infinite')
+    expect(landingCss).toContain('@keyframes lz-bob')
+    const reducedMotion = landingCss.match(
+      /@media \(prefers-reduced-motion: reduce\)\s*\{([^}]*)\}/,
+    )?.[1] ?? ''
+    expect(reducedMotion).toContain('.miaoyu .cq-mascot')
+    expect(decl('\\.miaoyu \\.cq-seal', 'width')).toBeUndefined()
+    expect(decl('\\.miaoyu \\.lz-brand-seal', 'font-size')).toBe('1.2rem')
   })
 })
