@@ -6,17 +6,13 @@
 import { SUPABASE_ANON_KEY } from '../config'
 
 /**
- * Build the /auth/google/start URL. The preview flags ride as a query param
- * so the function can embed them in the OAuth state (CYJ-8). The anon key is
- * NOT in the URL — the gateway rejects a query-param apikey with
- * 401 UNAUTHORIZED_NO_AUTH_HEADER (verified against the live project, CYJ-10);
- * it travels in the apikey header on the fetch below.
+ * Build the /auth/google/start URL. The anon key is NOT in the URL — the
+ * gateway rejects a query-param apikey with 401 UNAUTHORIZED_NO_AUTH_HEADER
+ * (verified against the live project, CYJ-10); it travels in the apikey
+ * header on the fetch below.
  */
-export function buildAuthStartUrl(functionsUrl: string, flags: string | null): string {
-  const params = new URLSearchParams()
-  if (flags) params.set('flags', flags)
-  const query = params.toString()
-  return `${functionsUrl}/auth/google/start${query ? `?${query}` : ''}`
+export function buildAuthStartUrl(functionsUrl: string): string {
+  return `${functionsUrl}/auth/google/start`
 }
 
 /**
@@ -30,9 +26,8 @@ export function buildAuthStartUrl(functionsUrl: string, flags: string | null): s
  */
 export async function startGoogleSignIn(
   functionsUrl: string,
-  flags: string | null,
 ): Promise<string> {
-  const res = await fetch(buildAuthStartUrl(functionsUrl, flags), {
+  const res = await fetch(buildAuthStartUrl(functionsUrl), {
     headers: { apikey: SUPABASE_ANON_KEY },
     credentials: 'include',
   })

@@ -1,8 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import {
   buildAuthorizeUrl,
-  encodeStateWithFlags,
-  flagsFromState,
   generateState,
   handleCallback,
 } from './flow'
@@ -50,29 +48,6 @@ describe('buildAuthorizeUrl', () => {
   })
 })
 
-describe('state flag persistence (CYJ-8 AC #4 fix)', () => {
-  it('round-trips flags through the composite state value', () => {
-    const state = encodeStateWithFlags('random-part', 'flag-cyj-7,flag-x')
-    expect(state).toBe('random-part.flag-cyj-7%2Cflag-x')
-    expect(flagsFromState(state)).toBe('flag-cyj-7,flag-x')
-  })
-
-  it('leaves the state bare when there are no flags', () => {
-    expect(encodeStateWithFlags('random-part', null)).toBe('random-part')
-    expect(flagsFromState('random-part')).toBeNull()
-  })
-
-  it('returns null for a trailing separator or malformed encoding', () => {
-    expect(flagsFromState('random-part.')).toBeNull()
-    expect(flagsFromState('random-part.%')).toBeNull()
-    expect(flagsFromState(null)).toBeNull()
-  })
-
-  it('base64url randomness never contains the . separator', () => {
-    expect(generateState()).toMatch(/^[A-Za-z0-9_-]+$/)
-  })
-})
-
 describe('handleCallback — Google error branch (AC #4)', () => {
   it('redirects to the login page with an error indicator and issues NO session', async () => {
     const decision = await handleCallback({
@@ -88,8 +63,8 @@ describe('handleCallback — Google error branch (AC #4)', () => {
     expect(decision.userUpsert).toBeUndefined()
   })
 
-  it('echoes the flags carried in state into the error redirect', async () => {
-    const state = encodeStateWithFlags('random-part', 'flag-cyj-7')
+  it('CYJ-85: a legacy composite state on the error branch never appends a flags param', async () => {
+    const state = 'random.legacy%2Cparams'
     const decision = await handleCallback({
       query: query({ error: 'access_denied', state }),
       stateCookie: state,
@@ -97,7 +72,7 @@ describe('handleCallback — Google error branch (AC #4)', () => {
       appBaseUrl: APP,
     })
     expect(decision.status).toBe(302)
-    expect(decision.redirect).toBe(`${APP}/?auth_error=access_denied&flags=flag-cyj-7`)
+    expect(decision.redirect).toBe(`${APP}/?auth_error=access_denied`)
   })
 })
 
@@ -249,12 +224,11 @@ describe('handleCallback — success (AC #1, AC #2)', () => {
     expect(decision.session!.expiresAt.getTime()).toBeGreaterThan(Date.now())
   })
 
-  // CYJ-8 AC #4 fix: this is the URL the real OAuth callback produces, and
-  // Landing.test.tsx renders exactly it — the flag survives the round-trip.
-  // (CYJ-15: the redirect also carries cyj_session, asserted in the
-  // 'carries both the session token and the flags' test below.)
-  it('echoes the flags carried in state into the lobby redirect', async () => {
-    const state = encodeStateWithFlags('random-part', 'flag-cyj-7')
+  // CYJ-85: an in-flight OAuth sign-in started before deploy may return a
+  // legacy composite state (`<random>.<encoded-flags>`). Verbatim CSRF
+  // comparison still accepts it, but the retired flags echo is gone.
+  it('CYJ-85: a legacy composite state still passes CSRF validation and redirects with a session token and no flags param', async () => {
+    const state = 'random.legacy%2Cparams'
     const decision = await handleCallback({
       query: query({ code: 'c', state }),
       stateCookie: state,
@@ -262,8 +236,13 @@ describe('handleCallback — success (AC #1, AC #2)', () => {
       appBaseUrl: APP,
     })
     expect(decision.status).toBe(302)
-    expect(new URL(decision.redirect!).searchParams.get('flags')).toBe('flag-cyj-7')
+    expect(decision.session).toBeDefined()
     expect(sessionCookieValue(decision.setCookies)).toBeDefined()
+    const redirect = new URL(decision.redirect!)
+    expect(redirect.search).toBe('')
+    expect(redirect.searchParams.get('flags')).toBeNull()
+    expect(new URLSearchParams(redirect.hash.slice(1)).get('cyj_session')).toBeTruthy()
+    expect(redirect.searchParams.get('cyj_session')).toBeNull()
   })
 
   // CYJ-15 AC #1: the client holds no third-party-readable credential after
@@ -289,20 +268,6 @@ describe('handleCallback — success (AC #1, AC #2)', () => {
     // never the query string — that is the access-log/history/Referer leak
     expect(redirect.searchParams.get('cyj_session')).toBeNull()
     expect(redirect.pathname).toBe('/')
-  })
-
-  it('carries both the session token and the flags on the success redirect', async () => {
-    const state = encodeStateWithFlags('random-part', 'flag-cyj-7')
-    const decision = await handleCallback({
-      query: query({ code: 'c', state }),
-      stateCookie: state,
-      claims: CLAIMS,
-      appBaseUrl: APP,
-    })
-    const redirect = new URL(decision.redirect!)
-    expect(new URLSearchParams(redirect.hash.slice(1)).get('cyj_session')).toBeTruthy()
-    expect(redirect.searchParams.get('cyj_session')).toBeNull()
-    expect(redirect.searchParams.get('flags')).toBe('flag-cyj-7')
   })
 
   // Failure branches issue no token — a failed sign-in must never look signed
@@ -344,16 +309,5 @@ describe('handleCallback — success (AC #1, AC #2)', () => {
     expect(failRedirect.searchParams.get('cyj_session')).toBeNull()
     expect(failRedirect.hash).not.toContain('cyj_session')
     expect(decision.session).toBeUndefined()
-  })
-
-  it('re-encodes flags so they cannot break out of the query string', async () => {
-    const state = encodeStateWithFlags('random-part', 'flag-a,flag-b')
-    const decision = await handleCallback({
-      query: query({ code: 'c', state }),
-      stateCookie: state,
-      claims: CLAIMS,
-      appBaseUrl: APP,
-    })
-    expect(new URL(decision.redirect!).searchParams.get('flags')).toBe('flag-a,flag-b')
   })
 })

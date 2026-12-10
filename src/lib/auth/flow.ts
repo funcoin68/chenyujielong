@@ -35,30 +35,6 @@ export function generateState(): string {
   return randomUrlSafeToken(16)
 }
 
-/**
- * Flag persistence: the OAuth round-trip strips the app's query string, so
- * preview flags (pack §4) ride inside the anti-CSRF state as
- * `<random>.<uri-encoded-flags>` — base64url randomness never contains '.',
- * the state cookie holds the composite verbatim, Google echoes it back, and
- * the callback re-attaches the flags to its redirect.
- */
-export function encodeStateWithFlags(state: string, flags: string | null): string {
-  return flags ? `${state}.${encodeURIComponent(flags)}` : state
-}
-
-export function flagsFromState(state: string | null): string | null {
-  if (!state) return null
-  const dot = state.indexOf('.')
-  if (dot < 0) return null
-  const encoded = state.slice(dot + 1)
-  if (!encoded) return null
-  try {
-    return decodeURIComponent(encoded)
-  } catch {
-    return null
-  }
-}
-
 export interface UserUpsert {
   email: string
   display_name: string | null
@@ -98,15 +74,8 @@ export interface CallbackInput {
 export async function handleCallback(input: CallbackInput): Promise<CallbackDecision> {
   const base = input.appBaseUrl.replace(/\/+$/, '')
 
-  // Flags carried through the state (see encodeStateWithFlags) are echoed
-  // into every redirect so flag-gated behavior survives the round-trip.
-  const flags = flagsFromState(input.query.get('state'))
-  const appUrl = (path: string, extraQuery?: string): string => {
-    const qs = [extraQuery, flags ? `flags=${encodeURIComponent(flags)}` : '']
-      .filter(Boolean)
-      .join('&')
-    return `${base}${path}${qs ? `?${qs}` : ''}`
-  }
+  const appUrl = (path: string, extraQuery?: string): string =>
+    `${base}${path}${extraQuery ? `?${extraQuery}` : ''}`
 
   // AC #4: Google sent an error (e.g. access_denied) — bounce back to the
   // login page with an indicator, never a session.
