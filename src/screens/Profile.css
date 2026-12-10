@@ -11,16 +11,49 @@
   display: flex;
   flex-direction: column;
   gap: 24px;
+  box-sizing: border-box;
   width: 100%;
   max-width: 480px;
   margin: 0 auto;
-  padding: 16px;
-  min-height: 100vh;
   background: hsl(var(--lz-bg));
   color: hsl(var(--lz-ink));
   font-family: var(--font-display);
   font-size: 17px;
   line-height: 1.65;
+}
+
+/* ---- CYJ-87: shared-Modal presentation, only while it holds Profile ----
+   Same :has() scoping convention as CYJ-63 (.modal-scrim:has(.pp)): centers
+   the dialog at every viewport width instead of dropping to a bottom sheet,
+   and paints the shared Modal chrome with the --lz-* theme tokens. */
+.modal-scrim:has(.profile) {
+  align-items: center;
+  justify-content: center;
+  padding: var(--space-3);
+}
+
+.modal-panel:has(.profile) {
+  box-sizing: border-box;
+  max-height: calc(100dvh - 2 * var(--space-3));
+  overflow-x: clip;
+  padding: var(--space-4);
+  background: hsl(var(--lz-bg));
+  border: 2px solid hsl(var(--lz-ink));
+  border-radius: var(--radius-modal);
+}
+
+.modal-panel:has(.profile) .modal-title {
+  font-family: var(--font-display);
+  color: hsl(var(--lz-ink));
+}
+
+.modal-panel:has(.profile) .modal-close {
+  flex: none;
+  color: hsl(var(--lz-ink));
+}
+
+.modal-panel:has(.profile) .modal-close:hover {
+  background: hsl(var(--lz-pink-ghost));
 }
 
 /* Landing interactive-state treatments (.miaoyu ::selection / :focus-visible). */
@@ -71,7 +104,7 @@
 }
 
 .profile .push-btn:hover {
-  background: hsl(317 100% 84%);
+  background: hsl(var(--lz-pink-hover));
   transform: translate(2px, 2px);
   box-shadow: 3px 3px 0 0 hsl(var(--lz-ink));
 }
@@ -133,6 +166,12 @@
   display: flex;
   align-items: center;
   gap: 16px;
+  box-sizing: border-box;
+}
+
+.profile-identity > div {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .profile-avatar-img {
@@ -145,6 +184,8 @@
 
 .profile-name {
   margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
   font-size: 24px;
   /* Landing .lz-h3 weight/tracking (Landing.css). */
   font-weight: 900;
@@ -153,6 +194,8 @@
 
 .profile-meta {
   margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
   color: hsl(var(--lz-ink-soft));
   /* Landing body-copy lede idiom (Landing.css .lz-lede). */
   font-size: 15px;
@@ -177,9 +220,31 @@
 
 .profile-setting {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
   min-height: 44px;
+}
+
+.profile-setting input[type='checkbox'] {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  flex: none;
+  accent-color: hsl(var(--lz-pink-deep));
+  cursor: pointer;
+}
+
+.profile-setting select {
+  min-height: 44px;
+  padding: 0 8px;
+  border: 1px solid hsl(var(--lz-ink));
+  border-radius: var(--radius-chip);
+  background: hsl(var(--lz-bg));
+  color: hsl(var(--lz-ink));
+  font: inherit;
+  font-size: 14px;
+  cursor: pointer;
 }
 
 /* Landing's destructive tone (Landing.css) for sign-out and the error state. */
@@ -203,19 +268,30 @@
 }
 
 .profile-chip {
-  min-height: 32px;
+  min-height: 44px;
   padding: 0 12px;
   border-radius: var(--radius-chip);
   border: 1px solid hsl(var(--lz-ink));
   background: hsl(var(--lz-bg));
-  color: hsl(var(--lz-ink-soft));
+  color: hsl(var(--lz-ink));
   font: inherit;
   font-size: 14px;
   font-weight: 600;
   cursor: pointer;
+  transition: background-color 120ms ease-out, color 120ms ease-out;
+}
+
+.profile-chip:hover {
+  background: hsl(var(--lz-pink-ghost));
+  color: hsl(var(--lz-ink));
 }
 
 .profile-chip--selected {
+  background: hsl(var(--lz-ink));
+  color: hsl(var(--lz-bg));
+}
+
+.profile-chip--selected:hover {
   background: hsl(var(--lz-ink));
   color: hsl(var(--lz-bg));
 }
