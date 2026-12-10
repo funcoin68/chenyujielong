@@ -392,3 +392,120 @@ describe('CYJ-79 learner-led goal and skill preferences', () => {
     })
   })
 })
+
+describe('CYJ-87 Profile pop-out content and controls', () => {
+  it('renders every required Profile section and control without renaming', async () => {
+    vi.stubGlobal('fetch', signedInStub())
+    const container = await renderProfileHost()
+    await openProfile(container)
+    await flushMicrotasks()
+
+    const dialog = container.querySelector('[role="dialog"]')!
+    expect(dialog).not.toBeNull()
+    expect(dialog.getAttribute('aria-modal')).toBe('true')
+    const titleId = dialog.getAttribute('aria-labelledby')!
+    expect(dialog.querySelector(`#${CSS.escape(titleId)}`)?.textContent).toBe('Profile')
+    expect(dialog.querySelector<HTMLButtonElement>('.modal-close')?.getAttribute('aria-label')).toBe(
+      'Close',
+    )
+
+    const identity = dialog.querySelector('.profile-identity')!
+    expect(identity.textContent).toContain('Mei Chen')
+    expect(identity.textContent).toContain('mei@example.com')
+    expect(identity.querySelector('.player-avatar')?.textContent).toBe('M')
+
+    expect(dialog.querySelector('#profile-settings-heading')?.textContent).toBe('Settings')
+    const checkboxes = Array.from(
+      dialog.querySelectorAll<HTMLInputElement>('.profile-setting input[type="checkbox"]'),
+    )
+    expect(
+      checkboxes.map((input) => ({
+        label: input.parentElement?.textContent?.trim(),
+        checked: input.checked,
+      })),
+    ).toEqual([
+      { label: 'Sound', checked: true },
+      { label: 'Vibration', checked: true },
+      { label: 'Suggestion chips', checked: true },
+    ])
+
+    const language = dialog.querySelector<HTMLSelectElement>('select[aria-label="Language"]')!
+    expect(language).not.toBeNull()
+    expect(language.value).toBe('zh')
+    expect(language.selectedOptions[0]?.textContent).toBe('中文')
+
+    const pressedIn = (groupLabel: string) =>
+      Array.from(
+        dialog.querySelectorAll<HTMLButtonElement>(`[aria-label="${groupLabel}"] button`),
+      ).map((b) => ({ label: b.textContent?.trim(), pressed: b.getAttribute('aria-pressed') }))
+    expect(pressedIn('Practice goal')).toEqual([
+      { label: 'Characters', pressed: 'true' },
+      { label: 'Pinyin & tones', pressed: 'false' },
+      { label: 'Idioms', pressed: 'false' },
+    ])
+    expect(pressedIn('Skill level')).toEqual([
+      { label: 'Starter', pressed: 'true' },
+      { label: 'Building', pressed: 'false' },
+      { label: 'Confident', pressed: 'false' },
+    ])
+    expect(
+      Array.from(dialog.querySelectorAll('button')).some(
+        (b) => b.textContent?.trim() === 'Sign out',
+      ),
+    ).toBe(true)
+  })
+
+  it('toggling Sound, Vibration, and Suggestion chips updates their checked state without touching stored learning prefs', async () => {
+    vi.stubGlobal('fetch', signedInStub())
+    const container = await renderProfileHost()
+    await openProfile(container)
+    await flushMicrotasks()
+
+    const dialog = container.querySelector('[role="dialog"]')!
+    const checkbox = (label: string) =>
+      Array.from(dialog.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')).find(
+        (input) => input.parentElement?.textContent?.trim() === label,
+      )!
+
+    const language = dialog.querySelector<HTMLSelectElement>('select[aria-label="Language"]')!
+    expect(localStorage.getItem('miaoyu-learning-prefs')).toBeNull()
+
+    await act(async () => {
+      checkbox('Sound').click()
+      checkbox('Vibration').click()
+      checkbox('Suggestion chips').click()
+      language.value = 'en'
+      language.dispatchEvent(new Event('change', { bubbles: true }))
+      for (let i = 0; i < 5; i++) await Promise.resolve()
+    })
+
+    expect(checkbox('Sound').checked).toBe(false)
+    expect(checkbox('Vibration').checked).toBe(false)
+    expect(checkbox('Suggestion chips').checked).toBe(false)
+    expect(language.value).toBe('en')
+    expect(localStorage.getItem('miaoyu-learning-prefs')).toBeNull()
+
+    await act(async () => {
+      checkbox('Sound').click()
+      for (let i = 0; i < 5; i++) await Promise.resolve()
+    })
+    expect(checkbox('Sound').checked).toBe(true)
+    expect(localStorage.getItem('miaoyu-learning-prefs')).toBeNull()
+
+    // Closing and reopening preserves the default checkbox/language behavior
+    // (uncontrolled defaults) and leaves the stored learning prefs untouched.
+    await act(async () => {
+      container.querySelector<HTMLButtonElement>('.modal-close')!.click()
+      for (let i = 0; i < 5; i++) await Promise.resolve()
+    })
+    await openProfile(container)
+    await flushMicrotasks()
+
+    const reopened = container.querySelector('[role="dialog"]')!
+    expect(reopened.querySelector<HTMLInputElement>('input[type="checkbox"]')?.checked).toBe(true)
+    expect(reopened.querySelector<HTMLSelectElement>('select[aria-label="Language"]')?.value).toBe(
+      'zh',
+    )
+    expect(localStorage.getItem('miaoyu-learning-prefs')).toBeNull()
+  })
+})
