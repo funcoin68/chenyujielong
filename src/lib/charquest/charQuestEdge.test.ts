@@ -180,4 +180,107 @@ describe('char-quest edge POST /result XP awards (CYJ-84 AC #5)', () => {
       xp_awarded: 0,
     })
   })
+
+  it('awards server-derived XP for a completed pinyin_pop round and reflects it in GET /progress (CYJ-88 AC #1/#2)', async () => {
+    sessionUserId = 'user-pop-complete'
+    gameResultRows = [{ user_id: 'user-pop-complete', xp_awarded: 15 }]
+    knownCharacters = [
+      { character: '二', complexity: 5 },
+      { character: '一', complexity: 5 },
+      { character: '三', complexity: 4 },
+    ]
+    const res = await handler!(resultRequest(round(['二', '一', '三'], 'pinyin_pop')))
+    expect(res.status).toBe(201)
+    const body = await res.json()
+    expect(body).toMatchObject({ sessionId: expect.any(String), xpAwarded: 25, totalXp: 40 })
+    expect(insertedRows).toHaveLength(1)
+    expect(insertedRows[0]).toMatchObject({
+      user_id: 'user-pop-complete',
+      game_enum: 'pinyin_pop',
+      set_key: '一,三,二',
+      set_difficulty: 'medium',
+      xp_awarded: 25,
+    })
+
+    const progress = await handler!(request('/progress'))
+    expect(progress.status).toBe(200)
+    expect(await progress.json()).toEqual({ totalXp: 40 })
+  })
+
+  it('records an incomplete pinyin_pop round with 0 XP, NULL set metadata, and an unchanged total XP (CYJ-88 AC #3)', async () => {
+    sessionUserId = 'user-pop-incomplete'
+    gameResultRows = [{ user_id: 'user-pop-incomplete', xp_awarded: 25 }]
+    knownCharacters = [
+      { character: '一', complexity: 1 },
+      { character: '二', complexity: 1 },
+    ]
+    const incomplete = {
+      game_type: 'pinyin_pop',
+      timestamp: '2026-12-10T12:00:00.000Z',
+      result: { 一: 'y', 二: 'n' },
+      score: '1/2',
+    }
+    const res = await handler!(resultRequest(incomplete))
+    expect(res.status).toBe(201)
+    const body = await res.json()
+    expect(body).toMatchObject({ sessionId: expect.any(String), xpAwarded: 0, totalXp: 25 })
+    expect(insertedRows).toHaveLength(1)
+    expect(insertedRows[0]).toMatchObject({
+      user_id: 'user-pop-incomplete',
+      game_enum: 'pinyin_pop',
+      set_key: null,
+      set_difficulty: null,
+      xp_awarded: 0,
+    })
+
+    const progress = await handler!(request('/progress'))
+    expect(progress.status).toBe(200)
+    expect(await progress.json()).toEqual({ totalXp: 25 })
+  })
+
+  it('leaves a pre-fix pinyin_pop row with xp_awarded = 0 untouched and uncounted (CYJ-88 AC #4)', async () => {
+    sessionUserId = 'user-pop-legacy'
+    gameResultRows = [{ user_id: 'user-pop-legacy', xp_awarded: 0 }]
+    knownCharacters = [{ character: '一', complexity: 1 }]
+
+    const before = await handler!(request('/progress'))
+    expect(before.status).toBe(200)
+    expect(await before.json()).toEqual({ totalXp: 0 })
+
+    // A legacy 0-XP row has no first-award set_key, so a later completed
+    // round for the same character still earns its first-time-set XP.
+    const res = await handler!(resultRequest(round(['一'], 'pinyin_pop')))
+    expect(res.status).toBe(201)
+    expect(await res.json()).toMatchObject({ xpAwarded: 15, totalXp: 15 })
+    expect(gameResultRows[0]).toEqual({ user_id: 'user-pop-legacy', xp_awarded: 0 })
+    expect(insertedRows.every((r) => r.user_id === 'user-pop-legacy')).toBe(true)
+  })
+
+  it('re-inserts a duplicate completed pinyin_pop set with 0 XP on 23505 instead of double-awarding (CYJ-88 AC #1)', async () => {
+    sessionUserId = 'user-pop-duplicate'
+    knownCharacters = [{ character: '龘', complexity: 10 }]
+    duplicateNextInsert = true
+    const res = await handler!(resultRequest(round(['龘'], 'pinyin_pop')))
+    expect(res.status).toBe(201)
+    const body = await res.json()
+    expect(body).toMatchObject({ sessionId: expect.any(String), xpAwarded: 0, totalXp: 0 })
+    expect(insertedRows).toHaveLength(2)
+    expect(insertedRows[0]).toMatchObject({
+      user_id: 'user-pop-duplicate',
+      game_enum: 'pinyin_pop',
+      set_key: '龘',
+      set_difficulty: 'hard',
+      xp_awarded: 40,
+    })
+    expect(insertedRows[1]).toMatchObject({
+      user_id: 'user-pop-duplicate',
+      game_enum: 'pinyin_pop',
+      set_key: '龘',
+      set_difficulty: 'hard',
+      xp_awarded: 0,
+    })
+
+    const progress = await handler!(request('/progress'))
+    expect(await progress.json()).toEqual({ totalXp: 0 })
+  })
 })
