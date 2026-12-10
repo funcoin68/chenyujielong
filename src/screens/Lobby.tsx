@@ -3,6 +3,7 @@ import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { CodeInput } from '../ui/CodeInput'
 import { Modal } from '../ui/Modal'
 import { PlayerAvatar } from '../ui/PlayerAvatar'
+import Profile from './Profile'
 import { RoomSettings, defaultRoomName, type RoomSettingsValues } from './RoomSettings'
 import { LOBBY_ROOMS, PROFILE, RECENT_GAMES, ROOM } from '../mock/data'
 import { fetchCurrentUser, type AuthUser } from '../auth/sessionClient'
@@ -19,6 +20,9 @@ export default function Lobby() {
   const location = useLocation()
   const [createOpen, setCreateOpen] = useState(false)
   const [joinOpen, setJoinOpen] = useState(false)
+  // CYJ-77: the header avatar opens the profile modal in place (Landing's
+  // Settings button is the other entry point) — no /profile route involved.
+  const [profileOpen, setProfileOpen] = useState(false)
   const [authUser, setAuthUser] = useState<AuthUser | null>(null)
   useEffect(() => {
     let cancelled = false
@@ -190,14 +194,21 @@ export default function Lobby() {
               />
             </svg>
           </button>
-          <Link to="/profile" className="lobby-avatar-link" aria-label={`Profile of ${displayName}`}>
+          {/* CYJ-77: the avatar is the lobby's profile entry point — a button
+              opening the profile modal, not a /profile link. */}
+          <button
+            type="button"
+            className="lobby-avatar-link"
+            aria-label={`Profile of ${displayName}`}
+            onClick={() => setProfileOpen(true)}
+          >
             {authUser?.avatar_url ? (
               <img className="lobby-avatar-img" src={authUser.avatar_url} alt="" width={40} height={40} />
             ) : (
               <PlayerAvatar name={displayName} colorVar="var(--player-4)" size={40} />
             )}
             <span className="lobby-presence" aria-hidden="true" />
-          </Link>
+          </button>
         </div>
       </header>
 
@@ -429,6 +440,13 @@ export default function Lobby() {
           </button>
         </div>
       </Modal>
+
+      {/* CYJ-77 — profile modal from the header avatar entry point */}
+      {profileOpen && (
+        <Modal open onClose={() => setProfileOpen(false)} title="Profile">
+          <Profile onClose={() => setProfileOpen(false)} />
+        </Modal>
+      )}
     </main>
   )
 }
