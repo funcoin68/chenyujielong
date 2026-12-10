@@ -258,7 +258,7 @@ describe('fetchLearnerProgress (CYJ-84 AC #6/#7)', () => {
     mockFetch(() => Promise.resolve(new Response('{"error":"progress lookup failed"}', { status: 500 })))
     const res = await fetchLearnerProgress()
     expect(res.kind).toBe('error')
-    expect((res as { message: string }).message).toContain('500')
+    expect((res as { message: string }).message).toContain('progress lookup failed')
   })
 
   it('maps a network failure to an error result', async () => {

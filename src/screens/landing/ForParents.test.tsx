@@ -10,6 +10,7 @@ import { fetchLearnerProgress } from '../../quest/questClient'
 import { memoryStorage } from '../../auth/memoryStorage'
 
 vi.mock('../../quest/questClient', () => ({
+  PROGRESS_CHANGED_EVENT: 'cyj:progress-changed',
   fetchLearnerProgress: vi.fn(),
 }))
 
