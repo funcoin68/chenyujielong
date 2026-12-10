@@ -325,10 +325,13 @@ async function handlePostResult(req: Request): Promise<Response> {
     return json(decision.body, decision.status, headers)
   }
 
-  // CYJ-84 AC #5: set difficulty and XP are derived server-side from the
-  // looked-up character complexities — never from client input.
+  // CYJ-84 AC #5 / CYJ-88: set difficulty, XP, and completion (every result
+  // entry is 'y', i.e. a cleared grid) are derived server-side from the
+  // validated result map and looked-up character complexities — never from
+  // client input.
   const award = awardXpDecision({
     gameType: parsed.result.gameType,
+    completed: characters.every((c) => parsed.result.result[c] === 'y'),
     characters,
     complexities: characters.map((c) => known.complexities.get(c)!),
   })
