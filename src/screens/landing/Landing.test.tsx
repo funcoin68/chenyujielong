@@ -2004,6 +2004,156 @@ describe('Char Quest wrong-answer review (CYJ-48)', () => {
 // Always-on as of CYJ-50: no feature flag gates the quiz, so these tests run
 // against a plain '/' URL (signed-out and signed-in alike).
 
+// ---- CYJ-76: Quest Han characters render in the Song (宋体) stack ----
+// One quiz component renders Han characters in BOTH directions: Char Quest's
+// prompt and Pinyin Quest's options. Romanization (Char Quest options, Pinyin
+// Quest prompt) keeps its pre-existing stacks — so the Song switch is
+// direction-conditional via modifier classes. jsdom applies no stylesheets,
+// so resolution is asserted two ways: behavior (the modifier rides only on
+// Han content) and CSS source (each class's font-family — the read-the-CSS
+// idiom of CYJ-46/IdiomTile.test.tsx).
+
+describe('Quest Han characters use the Song stack (CYJ-76)', () => {
+  const landingCss = readFileSync(
+    resolve(dirname(fileURLToPath(import.meta.url)), 'Landing.css'),
+    'utf8',
+  )
+
+  /** Value of `prop: <value>;` inside a CSS rule block, or undefined. */
+  function decl(selector: string, prop: string): string | undefined {
+    // [^\{]* tolerates a combined selector list (e.g. ".a,\n.b {") — it
+    // stops at the rule's opening brace. The leading [\s,] guards against
+    // prefix matches on longer class names (.cq-options, .cq-option--han).
+    const block = landingCss.match(new RegExp(`${selector}[\\s,][^\\{]*\\{([^}]*)\\}`))?.[1] ?? ''
+    return block.match(new RegExp(`${prop}\\s*:\\s*([^;]+);`))?.[1].trim()
+  }
+
+  // AC #2: the modifier classes resolve to the Song-led --font-idiom token.
+  it('.cq-char--han and .cq-option--han resolve to var(--font-idiom) in Landing.css', () => {
+    expect(decl('\\.miaoyu \\.cq-char--han', 'font-family')).toBe('var(--font-idiom)')
+    expect(decl('\\.miaoyu \\.cq-option--han', 'font-family')).toBe('var(--font-idiom)')
+  })
+
+  // AC #3 regression lock: romanization's classes keep their old stacks.
+  it('plain .cq-char/.cq-option keep their pre-existing stacks (no Song leak)', () => {
+    expect(decl('\\.miaoyu \\.cq-option', 'font-family')).toBe(
+      "'Space Mono', 'Noto Sans SC', monospace",
+    )
+    // .cq-char sets no font-family of its own — the pinyin prompt branch
+    // inherits --font-display untouched.
+    const charBlock = landingCss.match(/\.miaoyu \.cq-char\s*\{([^}]*)\}/)?.[1] ?? ''
+    expect(charBlock).not.toContain('font-family')
+  })
+
+  // Behavior: the modifier rides only on Han content, in both directions.
+  const USER = {
+    id: 'u1',
+    email: 'janedoe@example.com',
+    display_name: 'Jane Doe',
+    avatar_url: null,
+  }
+  // Characters deliberately NOT in CHAR_CARDS (same discipline as CYJ-43/49).
+  const API_ROWS = [
+    { character: '甲', pinyin: ['jiǎ'], complexity: 1 },
+    { character: '乙', pinyin: ['yǐ'], complexity: 1 },
+    { character: '丙', pinyin: ['bǐng'], complexity: 2 },
+    { character: '丁', pinyin: ['dīng'], complexity: 2 },
+  ]
+  // The round deck's romanized readings, for tying Han options to the prompt
+  // (signed-in autoStart rounds deal the API deck — CYJ-49 AC #4).
+  const readingOf = new Map(API_ROWS.map((r) => [r.character, r.pinyin[0]]))
+
+  function findButton(root: ParentNode, label: string) {
+    return Array.from(root.querySelectorAll('button')).find(
+      (b) => b.textContent?.trim() === label,
+    )
+  }
+
+  const plaza = (container: HTMLElement) => container.querySelector('#games')!
+  const gameCard = (container: HTMLElement, name: string) =>
+    Array.from(plaza(container).querySelectorAll('.lz-game-card')).find((c) =>
+      c.querySelector('.lz-game-name')?.textContent?.includes(name),
+    )!
+  const questCard = (container: HTMLElement) => plaza(container).querySelector('.cq-card')
+
+  async function clickPlazaPlay(container: HTMLElement, name: string) {
+    const play = findButton(gameCard(container, name), 'Play')
+    expect(play).toBeDefined()
+    await act(async () => {
+      play!.click()
+      for (let i = 0; i < 10; i++) await Promise.resolve()
+    })
+  }
+
+  function signedInFetchStub() {
+    return vi.fn((input: RequestInfo | URL) => {
+      const url = String(input)
+      if (url.endsWith('/auth/me')) {
+        return Promise.resolve(new Response(JSON.stringify({ user: USER }), { status: 200 }))
+      }
+      if (url.includes('/char-quest/next-set')) {
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({ characters: API_ROWS, based_on_sessions: [], fallback: false }),
+            { status: 200 },
+          ),
+        )
+      }
+      if (url.includes('/char-quest/result')) {
+        return Promise.resolve(new Response('{"sessionId":"s1"}', { status: 201 }))
+      }
+      return Promise.resolve(new Response('{"error":"unauthorized"}', { status: 401 }))
+    })
+  }
+
+  // Char Quest (char-to-pinyin): the Han prompt takes the Song modifier; the
+  // pinyin romanization options do not.
+  it('Char Quest: Han prompt carries cq-char--han, pinyin options stay plain (AC #2/#3)', async () => {
+    vi.stubGlobal('fetch', signedInFetchStub())
+    const container = await renderLanding('/')
+    await flushMicrotasks()
+    await clickPlazaPlay(container, 'Char Quest')
+
+    const prompt = questCard(container)!.querySelector('.cq-char')!
+    expect(prompt.textContent, 'Char Quest prompt must be a Han character').toMatch(
+      /^\p{Script=Han}$/u,
+    )
+    expect(prompt.classList.contains('cq-char--han')).toBe(true)
+    const options = questCard(container)!.querySelectorAll('.cq-option')
+    expect(options.length).toBe(4)
+    for (const option of options) {
+      expect(option.classList.contains('cq-option--han')).toBe(false)
+    }
+  })
+
+  // Pinyin Quest (pinyin-to-char): the romanization prompt stays plain; the
+  // Han-character options take the Song modifier.
+  it('Pinyin Quest: pinyin prompt stays plain, Han options carry cq-option--han (AC #2/#3)', async () => {
+    vi.stubGlobal('fetch', signedInFetchStub())
+    const container = await renderLanding('/')
+    await flushMicrotasks()
+    await clickPlazaPlay(container, 'Pinyin Quest')
+
+    const card = questCard(container)!
+    const prompt = card.querySelector('.cq-char')!
+    const promptText = prompt.textContent!
+    expect(prompt.classList.contains('cq-char--han')).toBe(false)
+    const options = Array.from(card.querySelectorAll('.cq-option'))
+    expect(options.length).toBe(4)
+    for (const option of options) {
+      expect(option.classList.contains('cq-option--han')).toBe(true)
+      // The options really are the Han content: single CJK codepoints dealt
+      // from the round deck, exactly one reading matching the romanized prompt.
+      const text = option.textContent!
+      expect(text, `option ${text} must be Han`).toMatch(/^\p{Script=Han}$/u)
+      expect(readingOf.has(text), `option ${text} must come from the round deck`).toBe(true)
+    }
+    expect(
+      options.filter((o) => readingOf.get(o.textContent!) === promptText),
+    ).toHaveLength(1)
+  })
+})
+
 describe('Pinyin Quest (CYJ-49)', () => {
   const CYJ49_USER = {
     id: 'u1',

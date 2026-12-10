@@ -525,10 +525,12 @@ describe('PinyinPop hints (CYJ-65)', () => {
 
 // CYJ-72: the board's Chinese characters (tiles + title) resolve to the
 // 楷书 --font-idiom stack; the pinyin prompt and mono chips keep their
-// pre-existing non-CJK stacks. jsdom applies no stylesheets, so resolution
+// pre-existing non-CJK stacks. CYJ-76 supersedes the 楷书 stack with system
+// Song (宋体) — the tile test locks the Song faces instead.
+// jsdom applies no stylesheets, so resolution
 // is asserted against the CSS sources the rendered classes consume
-// (tokens.test.ts:120 idiom).
-describe('PinyinPop font resolution (CYJ-72)', () => {
+// (tokens.test.ts --font-idiom test idiom).
+describe('PinyinPop font resolution (CYJ-72, stack updated CYJ-76)', () => {
   const rootCss = readFileSync(resolve(here, '../index.css'), 'utf8')
   const popCss = readFileSync(resolve(here, 'PinyinPop.css'), 'utf8')
 
@@ -550,7 +552,7 @@ describe('PinyinPop font resolution (CYJ-72)', () => {
   const idiomStack = tokenStack('--font-idiom')
   const numeralsStack = tokenStack('--font-numerals')
 
-  it('every grid tile carries a Chinese character and resolves to the --font-idiom 楷书 stack (AC #2)', async () => {
+  it('every grid tile carries a Chinese character and resolves to the --font-idiom Song stack (AC #2, CYJ-76)', async () => {
     stubFetch(true)
     const container = await renderGame()
 
@@ -562,19 +564,35 @@ describe('PinyinPop font resolution (CYJ-72)', () => {
     }
 
     expect(decl(popCss, '\\.pp-tile', 'font-family')).toBe('var(--font-idiom)')
-    for (const face of ['KaiTi', 'STKaiti', "'Noto Sans SC'", 'sans-serif']) {
+    // Song faces lead ('Songti SC'/STSong macOS, SimSun Windows); the sans CJK
+    // tail keeps glyphs visible on Song-less hosts. 楷书 faces are gone.
+    for (const face of ["'Songti SC'", 'STSong', 'SimSun', "'Noto Sans SC'", 'sans-serif']) {
       expect(idiomStack, `--font-idiom must contain ${face}`).toContain(face)
+    }
+    for (const kai of ['KaiTi', 'STKaiti', "'Ma Shan Zheng'"]) {
+      expect(idiomStack, `--font-idiom must not contain ${kai}`).not.toContain(kai)
     }
   })
 
-  it('the game title renders Chinese characters in the same 楷书 stack', () => {
+  it('the game title renders Chinese characters in the same Song stack', () => {
     expect(decl(popCss, '\\.pp-title span', 'font-family')).toBe('var(--font-idiom)')
   })
 
   it('the target pinyin prompt and mono chips keep the pre-existing non-CJK stacks (AC #3)', () => {
     expect(decl(popCss, '\\.pp-target-pinyin', 'font-family')).toBe('var(--font-numerals)')
-    expect(numeralsStack).not.toContain('KaiTi')
-    expect(numeralsStack).not.toContain('STKaiti')
+    // Romanization never takes 楷书 OR Song faces (CYJ-72 AC #3, CYJ-76).
+    for (const face of [
+      'KaiTi',
+      'STKaiti',
+      'Songti SC',
+      'STSong',
+      'SimSun',
+      'NSimSun',
+      'Noto Serif CJK SC',
+      'Noto Serif SC',
+    ]) {
+      expect(numeralsStack, `--font-numerals must not contain ${face}`).not.toContain(face)
+    }
     expect(decl(popCss, '\\.pp \\.chip', 'font-family')).toBe(
       "'Space Mono', 'Noto Sans SC', monospace",
     )
