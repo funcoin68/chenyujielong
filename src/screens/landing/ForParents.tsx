@@ -111,7 +111,7 @@ function LearnerLevelPanel() {
             aria-label="XP progress to next level"
           />
           <div className="lz-level-meta">
-            <span className="mono">{state.status === 'ready' ? state.totalXp : 0} XP</span>
+            <span className="mono">{level.totalXp} XP</span>
             <span className={`lz-level-helper${level.isMax ? ' lz-level-helper--max' : ''}`}>
               {level.helperText}
             </span>
@@ -119,7 +119,8 @@ function LearnerLevelPanel() {
         </div>
       )}
       <p className="lz-panel-note mono">
-        * Earned from your saved Char Quest sets. First-time sets award 15, 25, or 40 XP by difficulty; repeats award 0 XP.
+        * Earned from your saved Char Quest sets. First-time sets award 15, 25,
+        or 40 XP by difficulty; repeats award 0 XP.
       </p>
     </div>
   )
@@ -185,38 +186,38 @@ export function ForParents({ signedIn = false, userId = null, levelEnabled = fal
           // rather than briefly showing the previous learner's XP.
           <LearnerLevelPanel key={userId ?? 'unknown'} />
         ) : (
-        <div className="rise game-card lz-panel">
-          <div className="lz-panel-head">
-            <p className="lz-h3">This week · sample</p>
-            <span className="game-chip lz-chip-live">6-day streak</span>
-          </div>
-          <div className="lz-week">
-            {WEEK.map((d, i) => (
-              <div key={i} className="lz-week-day">
-                <span className={d.done ? 'lz-week-check lz-week-check--on' : 'lz-week-check'}>
-                  {d.done ? '✓' : ''}
-                </span>
-                <span className="lz-week-label">{d.day}</span>
-              </div>
-            ))}
-          </div>
-          <div className="lz-skills">
-            {SKILLS.map((s) => (
-              <div key={s.name}>
-                <div className="lz-skill-row">
-                  <span>{s.name}</span>
-                  <span className="mono">{s.pct}%</span>
+          <div className="rise game-card lz-panel">
+            <div className="lz-panel-head">
+              <p className="lz-h3">This week · sample</p>
+              <span className="game-chip lz-chip-live">6-day streak</span>
+            </div>
+            <div className="lz-week">
+              {WEEK.map((d, i) => (
+                <div key={i} className="lz-week-day">
+                  <span className={d.done ? 'lz-week-check lz-week-check--on' : 'lz-week-check'}>
+                    {d.done ? '✓' : ''}
+                  </span>
+                  <span className="lz-week-label">{d.day}</span>
                 </div>
-                <div className="lz-skill-bar">
-                  <div className="lz-skill-fill" style={{ width: `${s.pct}%` }} />
+              ))}
+            </div>
+            <div className="lz-skills">
+              {SKILLS.map((s) => (
+                <div key={s.name}>
+                  <div className="lz-skill-row">
+                    <span>{s.name}</span>
+                    <span className="mono">{s.pct}%</span>
+                  </div>
+                  <div className="lz-skill-bar">
+                    <div className="lz-skill-fill" style={{ width: `${s.pct}%` }} />
+                  </div>
                 </div>
-              </div>
-            ))}
+              ))}
+            </div>
+            <p className="lz-panel-note mono">
+              * Sample data. After sign-in, this shows your own real progress.
+            </p>
           </div>
-          <p className="lz-panel-note mono">
-            * Sample data. After sign-in, this shows your own real progress.
-          </p>
-        </div>
         )}
       </div>
 
