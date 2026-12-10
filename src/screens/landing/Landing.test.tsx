@@ -936,6 +936,35 @@ describe('Landing hero sign-up emphasis (CYJ-82)', () => {
   })
 })
 
+// ---- CYJ-83: flashcard count copy updated to 5000+ (deck data unchanged) ----
+
+describe('Landing flashcard count copy (CYJ-83)', () => {
+  it('idle Char Quest card shows "5000+ flashcards" instead of "46 flashcards"', async () => {
+    const container = await renderLanding('/')
+    await flushMicrotasks()
+
+    const meta = container.querySelector('.cq-idle .cq-idle-meta')
+    expect(meta).not.toBeNull()
+    expect(meta!.textContent).toBe('5000+ flashcards · the deck keeps growing')
+    expect(container.textContent).not.toContain('46 flashcards')
+  })
+
+  it('hero Flashcards stat shows 5000+ instead of 46+', async () => {
+    const container = await renderLanding('/')
+    await flushMicrotasks()
+
+    const stats = container.querySelector('.lz-hero-stats')
+    expect(stats).not.toBeNull()
+    const entries = Array.from(stats!.querySelectorAll('div')).map((d) => ({
+      label: d.querySelector('dt')?.textContent,
+      value: d.querySelector('dd')?.textContent,
+    }))
+    expect(entries.find((e) => e.label === 'Flashcards')?.value).toBe('5000+')
+    expect(stats!.textContent).not.toContain('46+')
+    expect(stats!.textContent).not.toContain('46 flashcards')
+  })
+})
+
 describe('Char Quest next-set wiring (CYJ-43)', () => {
   const CYJ43_USER = {
     id: 'u1',

@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react'
 import {
-  CHAR_CARDS,
   POINTS_CORRECT,
   QUESTIONS_PER_ROUND,
   buildRound,
@@ -407,7 +406,7 @@ export function CharQuest({
                 : 'Look at the character, pick the right pinyin.'}{' '}
               <strong>10 questions a round</strong> — 5 in a row earns confetti!
             </p>
-            <p className="cq-idle-meta mono">{CHAR_CARDS.length} flashcards · the deck keeps growing</p>
+            <p className="cq-idle-meta mono">5000+ flashcards · the deck keeps growing</p>
             <button type="button" onClick={start} className="push-btn cq-start">
               Start the Quest
             </button>

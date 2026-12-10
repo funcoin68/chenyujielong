@@ -33,7 +33,7 @@ export function Hero({ signedIn }: { signedIn: boolean }) {
           <dl className="lz-hero-stats">
             <div>
               <dt className="mono">Flashcards</dt>
-              <dd>46+</dd>
+              <dd>5000+</dd>
             </div>
             <div>
               <dt className="mono">A Round</dt>
