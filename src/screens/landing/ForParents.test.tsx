@@ -257,3 +257,125 @@ describe('ForParents 320px layout guard (CYJ-84)', () => {
     }
   })
 })
+
+describe('ForParents learner panel contrast & visibility (CYJ-86)', () => {
+  const injectedStyles: HTMLStyleElement[] = []
+
+  function loadThemeStyles() {
+    for (const rel of ['../../index.css', 'Landing.css']) {
+      const style = document.createElement('style')
+      style.textContent = readFileSync(
+        resolve(dirname(fileURLToPath(import.meta.url)), rel),
+        'utf8',
+      )
+      document.head.appendChild(style)
+      injectedStyles.push(style)
+    }
+  }
+
+  afterEach(() => {
+    for (const style of injectedStyles.splice(0)) style.remove()
+  })
+
+  function luminance(rgb: string): number {
+    const m = rgb.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)/)
+    expect(m, `expected rgb() color, got ${rgb}`).toBeTruthy()
+    const [r, g, b] = [m![1], m![2], m![3]].map((n) => {
+      const s = Number(n) / 255
+      return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4)
+    })
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b
+  }
+
+  function contrast(fg: string, bg: string): number {
+    const [hi, lo] = [luminance(fg), luminance(bg)].sort((a, b) => b - a)
+    return (hi + 0.05) / (lo + 0.05)
+  }
+
+  function effectiveBackground(el: HTMLElement): string {
+    for (let node: HTMLElement | null = el; node; node = node.parentElement) {
+      const bg = getComputedStyle(node).backgroundColor
+      if (bg && bg !== 'transparent' && bg !== 'rgba(0, 0, 0, 0)') return bg
+    }
+    return 'rgb(255, 255, 255)'
+  }
+
+  function cssomFillColor(selector: string): string {
+    for (const sheet of Array.from(document.styleSheets)) {
+      for (const rule of Array.from(sheet.cssRules)) {
+        if (rule instanceof CSSStyleRule && rule.selectorText === selector) {
+          const raw = rule.style.background || rule.style.backgroundColor
+          const token = raw.match(/^hsl\(var\((--[a-z0-9-]+)\)\)$/)?.[1]
+          if (!token) return raw
+          let hsl = ''
+          for (const s of Array.from(document.styleSheets)) {
+            const rootRule = Array.from(s.cssRules).find(
+              (r): r is CSSStyleRule => r instanceof CSSStyleRule && r.selectorText === ':root',
+            )
+            if (rootRule?.style.getPropertyValue(token)) {
+              hsl = rootRule.style.getPropertyValue(token).trim()
+              break
+            }
+          }
+          const [h, s, l] = hsl.split(/\s+/)
+          const sat = Number.parseFloat(s) / 100
+          const light = Number.parseFloat(l) / 100
+          const k = (n: number) => (n + Number.parseFloat(h) / 30) % 12
+          const a = sat * Math.min(light, 1 - light)
+          const ch = (n: number) =>
+            Math.round(255 * (light - a * Math.max(-1, Math.min(k(n) - 3, Math.min(9 - k(n), 1)))))
+          return `rgb(${ch(0)}, ${ch(8)}, ${ch(4)})`
+        }
+      }
+    }
+    throw new Error(`expected CSSOM rule ${selector}`)
+  }
+
+  it('reveals the late-mounted signed-in panel (is-in, opacity 1) so valid XP is never a blank card', async () => {
+    loadThemeStyles()
+    mockedFetch.mockResolvedValue({ kind: 'ok', totalXp: 60 })
+    const { container } = await renderPanel({ signedIn: true, userId: 'u1' })
+    await flush()
+    container.className = 'miaoyu'
+
+    const panel = container.querySelector<HTMLElement>('.lz-panel')!
+    expect(panel.textContent).toContain('Level 0.6')
+    expect(panel.classList.contains('is-in')).toBe(true)
+    expect(getComputedStyle(panel).opacity).toBe('1')
+  })
+
+  it.each([
+    { xp: 0, level: 'Level 0.0', barValue: 0 },
+    { xp: 60, level: 'Level 0.6', barValue: 60 },
+    { xp: 600, level: 'Level 6.0', barValue: 100 },
+  ])('resolves WCAG AA text pairs and a distinct >= 3:1 bar fill vs track at $xp XP', async ({ xp, level, barValue }) => {
+    loadThemeStyles()
+    mockedFetch.mockResolvedValue({ kind: 'ok', totalXp: xp })
+    const { container } = await renderPanel({ signedIn: true, userId: 'u1' })
+    await flush()
+    container.className = 'miaoyu'
+
+    const panel = container.querySelector<HTMLElement>('.lz-panel')!
+    const badge = panel.querySelector<HTMLElement>('.lz-level-badge')!
+    const body = panel.querySelector<HTMLElement>('.lz-level-body')!
+    const meta = panel.querySelector<HTMLElement>('.lz-level-meta')!
+    const helper = panel.querySelector<HTMLElement>('.lz-level-helper')!
+    const bar = panel.querySelector<HTMLProgressElement>('.lz-level-bar')!
+    expect(badge.textContent).toBe(level)
+    expect(bar.value).toBe(barValue)
+
+    for (const el of [badge, body, meta, helper]) {
+      const style = getComputedStyle(el)
+      const ratio = contrast(style.color, effectiveBackground(el))
+      expect(ratio, `${el.className} (${style.color} on ${effectiveBackground(el)}) is ${ratio.toFixed(2)}:1`).toBeGreaterThanOrEqual(4.5)
+    }
+
+    const track = getComputedStyle(bar).backgroundColor
+    const trackRule = cssomFillColor('.miaoyu .lz-level-bar::-webkit-progress-bar')
+    const fill = cssomFillColor('.miaoyu .lz-level-bar::-webkit-progress-value')
+    // jsdom's CSS parser drops ::-moz-progress-bar; tokens.test.ts locks it in CSS source.
+    expect(trackRule).toBe(track)
+    expect(fill).not.toBe(track)
+    expect(contrast(fill, track)).toBeGreaterThanOrEqual(3)
+  })
+})

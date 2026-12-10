@@ -42,6 +42,48 @@ function tokenHex(name: string): string {
   return hex!
 }
 
+/** CSS Color 4 HSL -> #rrggbb so --lz-* HSL tokens can go through WCAG luminance. */
+function hslToHex(h: number, s: number, l: number): string {
+  const sat = s / 100
+  const light = l / 100
+  const k = (n: number) => (n + h / 30) % 12
+  const a = sat * Math.min(light, 1 - light)
+  const channel = (n: number) =>
+    light - a * Math.max(-1, Math.min(k(n) - 3, Math.min(9 - k(n), 1)))
+  const toHex = (x: number) => Math.round(x * 255).toString(16).padStart(2, '0')
+  return `#${[channel(0), channel(8), channel(4)].map(toHex).join('')}`
+}
+
+/** Resolves a space-separated `H S% L%` custom property from :root to #rrggbb. */
+function lzTokenHex(name: string): string {
+  const rootBlock = css.match(/:root\s*\{([^}]*)\}/)?.[1] ?? ''
+  const raw = rootBlock.match(new RegExp(`${name}\\s*:\\s*([^;]+);`))?.[1].trim()
+  expect(raw, `expected ${name} to be defined in :root`).toBeTruthy()
+  const m = raw!.match(/^(\d+(?:\.\d+)?)\s+(\d+(?:\.\d+)?)%\s+(\d+(?:\.\d+)?)%$/)
+  expect(m, `expected ${name} to be space-separated HSL, got ${raw}`).toBeTruthy()
+  return hslToHex(Number(m![1]), Number(m![2]), Number(m![3]))
+}
+
+function landingRule(selector: string): string {
+  const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  const block = landingCss.match(new RegExp(`${escaped}\\s*\\{([^}]*)\\}`))?.[1]
+  expect(block, `expected Landing.css rule ${selector}`).toBeTruthy()
+  return block!
+}
+
+/** Resolves `#rgb`/`#rrggbb` or `hsl(var(--token))` from a Landing.css declaration block. */
+function resolvedColor(decls: string, prop: 'color' | 'background'): string {
+  const raw = decls.match(new RegExp(`(?:^|[;\\s])${prop}\\s*:\\s*([^;]+);`))?.[1].trim()
+  expect(raw, `expected explicit ${prop} declaration`).toBeTruthy()
+  const shortHex = raw!.match(/^#([0-9a-fA-F]{3})$/)?.[1]
+  if (shortHex) return `#${[...shortHex].map((c) => c + c).join('')}`
+  const hex = raw!.match(/^#[0-9a-fA-F]{6}$/)?.[0]
+  if (hex) return hex
+  const token = raw!.match(/^hsl\(var\((--[a-z0-9-]+)\)\)$/)?.[1]
+  expect(token, `expected ${prop} to be hex or hsl(var(--token)), got ${raw}`).toBeTruthy()
+  return lzTokenHex(token!)
+}
+
 const SPEC_TOKENS = [
   '--bg-canvas',
   '--bg-surface',
@@ -87,6 +129,58 @@ describe('design tokens (spec §2.2–2.4)', () => {
   it('keeps the Pinyin Pop matched tile (jade-green, ink-primary text) at WCAG AA (>= 4.5:1) (CYJ-69)', () => {
     const ratio = contrastRatio(tokenHex('--ink-primary'), tokenHex('--jade-green'))
     expect(ratio, `ink-primary vs jade-green is ${ratio.toFixed(2)}:1`).toBeGreaterThanOrEqual(4.5)
+  })
+
+  // CYJ-86: resolve the actual Landing.css learner-panel declarations against
+  // the --lz-* tokens rather than asserting hard-coded color pairs.
+  it('keeps Your Progress learner text pairings at WCAG AA (>= 4.5:1) (CYJ-86)', () => {
+    const body = landingRule('.miaoyu .lz-level-body')
+    const meta = landingRule('.miaoyu .lz-level-meta')
+    const helper = landingRule('.miaoyu .lz-level-helper')
+    const helperMax = landingRule('.miaoyu .lz-level-helper--max')
+    const cardBg = resolvedColor(landingRule('.miaoyu .game-card'), 'background')
+    const bodyBg = resolvedColor(body, 'background')
+    const metaBg = meta.match(/(?:^|[;\s])background\s*:/) ? resolvedColor(meta, 'background') : bodyBg
+
+    expect(bodyBg, 'learner body background matches the card surface').toBe(cardBg)
+    expect(metaBg, 'learner meta background matches the card surface').toBe(cardBg)
+
+    const pairs: Array<[string, string, string]> = [
+      ['level badge', resolvedColor(landingRule('.miaoyu .lz-level-badge'), 'color'), resolvedColor(landingRule('.miaoyu .lz-level-badge'), 'background')],
+      ['max level badge', resolvedColor(landingRule('.miaoyu .lz-level-badge--max'), 'color'), resolvedColor(landingRule('.miaoyu .lz-level-badge--max'), 'background')],
+      ['level body', resolvedColor(body, 'color'), bodyBg],
+      ['XP meta', resolvedColor(meta, 'color'), metaBg],
+      ['XP helper', resolvedColor(helper, 'color'), bodyBg],
+      ['max XP helper', resolvedColor(helperMax, 'color'), bodyBg],
+    ]
+    for (const [label, fg, bg] of pairs) {
+      const ratio = contrastRatio(fg, bg)
+      expect(ratio, `${label} (${fg} on ${bg}) is ${ratio.toFixed(2)}:1`).toBeGreaterThanOrEqual(4.5)
+    }
+  })
+
+  it('keeps Your Progress bar fill >= 3:1 against the track (CYJ-86)', () => {
+    const bar = landingRule('.miaoyu .lz-level-bar')
+    const barBorder = bar.match(/(?:^|[;\s])border\s*:\s*2px\s+solid\s+([^;]+);/)?.[1].trim()
+    expect(barBorder, 'bar keeps its 2px border').toBeTruthy()
+    const borderHex = resolvedColor(`color: ${barBorder};`, 'color')
+    const barBg = resolvedColor(bar, 'background')
+    const webkitTrack = resolvedColor(landingRule('.miaoyu .lz-level-bar::-webkit-progress-bar'), 'background')
+    const webkitFill = resolvedColor(landingRule('.miaoyu .lz-level-bar::-webkit-progress-value'), 'background')
+    const mozFill = resolvedColor(landingRule('.miaoyu .lz-level-bar::-moz-progress-bar'), 'background')
+
+    expect(barBg, 'bar base background matches the webkit track').toBe(webkitTrack)
+    for (const [label, fill] of [['webkit', webkitFill], ['moz', mozFill]] as const) {
+      const ratio = contrastRatio(fill, webkitTrack)
+      expect(ratio, `${label} fill (${fill}) vs track (${webkitTrack}) is ${ratio.toFixed(2)}:1`).toBeGreaterThanOrEqual(3)
+    }
+    // At 0.0 XP the empty track sits on the white card: the ink border is what
+    // keeps the track's bounds visible.
+    const cardBg = resolvedColor(landingRule('.miaoyu .game-card'), 'background')
+    const borderVsTrack = contrastRatio(borderHex, webkitTrack)
+    const borderVsCard = contrastRatio(borderHex, cardBg)
+    expect(borderVsTrack, `track border vs track is ${borderVsTrack.toFixed(2)}:1`).toBeGreaterThanOrEqual(3)
+    expect(borderVsCard, `track border vs card is ${borderVsCard.toFixed(2)}:1`).toBeGreaterThanOrEqual(3)
   })
 
   // The spec (§2.2) requires all six player identity colors at >= 3:1 vs bg-canvas.
