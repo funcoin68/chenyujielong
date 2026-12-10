@@ -69,8 +69,10 @@ function LearnerLevelPanel() {
 
   const level = state.status === 'ready' ? learnerLevelForXp(state.totalXp) : null
 
+  // is-in is set directly (GamePlaza convention) because this panel mounts
+  // after Landing's useReveal pass, once the session resolves to signed-in.
   return (
-    <div className="rise game-card lz-panel">
+    <div className="rise is-in game-card lz-panel">
       <div className="lz-panel-head">
         <p className="lz-h3">Your level</p>
         {level && (

@@ -1365,6 +1365,8 @@
   display: grid;
   gap: 0.75rem;
   min-width: 0;
+  background: hsl(var(--lz-bg));
+  color: hsl(var(--lz-ink));
 }
 
 .miaoyu .lz-level-bar {
@@ -1385,13 +1387,15 @@
   border-radius: 999px;
 }
 
+/* CYJ-86: --lz-pink-deep is 3.53:1 vs the #fff track (WCAG 1.4.11 >= 3:1);
+   --lz-pink was only 1.93:1 and washed out against the empty track. */
 .miaoyu .lz-level-bar::-webkit-progress-value {
-  background: hsl(var(--lz-pink));
+  background: hsl(var(--lz-pink-deep));
   border-radius: 999px;
 }
 
 .miaoyu .lz-level-bar::-moz-progress-bar {
-  background: hsl(var(--lz-pink));
+  background: hsl(var(--lz-pink-deep));
   border-radius: 999px;
 }
 
@@ -1402,13 +1406,17 @@
   font-size: 14px;
   font-weight: 900;
   overflow-wrap: anywhere;
+  background: hsl(var(--lz-bg));
+  color: hsl(var(--lz-ink));
 }
 
 .miaoyu .lz-level-helper {
+  background: hsl(var(--lz-bg));
   color: hsl(var(--lz-ink-soft));
 }
 
 .miaoyu .lz-level-helper--max {
+  background: hsl(var(--lz-bg));
   color: hsl(var(--lz-ink));
 }
 
