@@ -275,6 +275,7 @@ export default function PinyinPop({
   // screen keeps its own topbar. <main> vs <div>: a Landing page owns the
   // <main> landmark, so embedded renders a plain container.
   const Shell = embedded ? 'div' : 'main'
+  const missedChars = gridCharsRef.current.filter((ch) => !poppedRef.current.has(ch))
 
   return (
     <Shell className="pp">
@@ -422,6 +423,14 @@ export default function PinyinPop({
             {overKind === 'win'
               ? `Every tile popped — ${GRID_TILES} for ${GRID_TILES}!`
               : `You popped ${poppedRef.current.size} of ${GRID_TILES} tiles.`}
+          </p>
+          <p className="pp-mastery">
+            Mastery: {poppedRef.current.size} of {gridCharsRef.current.length} characters matched.
+          </p>
+          <p className="pp-mastery">
+            {missedChars.length > 0
+              ? `Next step: practice ${missedChars.slice(0, 3).join(' ')} on your next run.`
+              : 'Next step: try Pinyin Quest in the Game Plaza to test your reading.'}
           </p>
           {saveState === 'saving' && (
             <p className="pp-status" role="status">

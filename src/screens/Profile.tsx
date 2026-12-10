@@ -4,6 +4,37 @@ import { capitalizeName } from '../lib/capitalizeName'
 import { PlayerAvatar } from '../ui/PlayerAvatar'
 import './Profile.css'
 
+const PREFS_KEY = 'miaoyu-learning-prefs'
+const GOALS = [
+  { id: 'characters', label: 'Characters' },
+  { id: 'pinyin', label: 'Pinyin & tones' },
+  { id: 'idioms', label: 'Idioms' },
+] as const
+const SKILLS = [
+  { id: 'starter', label: 'Starter' },
+  { id: 'building', label: 'Building' },
+  { id: 'confident', label: 'Confident' },
+] as const
+
+interface LearningPrefs {
+  goal: (typeof GOALS)[number]['id']
+  skill: (typeof SKILLS)[number]['id']
+}
+
+const DEFAULT_PREFS: LearningPrefs = { goal: 'characters', skill: 'starter' }
+
+function readPrefs(): LearningPrefs {
+  try {
+    const saved = JSON.parse(localStorage.getItem(PREFS_KEY) ?? 'null') as Partial<LearningPrefs> | null
+    return {
+      goal: GOALS.some((g) => g.id === saved?.goal) ? saved!.goal! : DEFAULT_PREFS.goal,
+      skill: SKILLS.some((s) => s.id === saved?.skill) ? saved!.skill! : DEFAULT_PREFS.skill,
+    }
+  } catch {
+    return DEFAULT_PREFS
+  }
+}
+
 type ProfilePhase =
   | { phase: 'loading' }
   | { phase: 'signed-out' }
@@ -20,6 +51,19 @@ export default function Profile({ onClose }: { onClose: () => void }) {
   const [state, setState] = useState<ProfilePhase>({ phase: 'loading' })
   // Bumping retryCount re-runs the mount lookup (the AC #4 retry control).
   const [retryCount, setRetryCount] = useState(0)
+  const [prefs, setPrefs] = useState<LearningPrefs>(readPrefs)
+
+  const updatePrefs = (key: 'goal' | 'skill', value: string) => {
+    setPrefs((prev) => {
+      const next = { ...prev, [key]: value } as LearningPrefs
+      try {
+        localStorage.setItem(PREFS_KEY, JSON.stringify(next))
+      } catch {
+        // storage unavailable — selection still updates for this session
+      }
+      return next
+    })
+  }
 
   useEffect(() => {
     let cancelled = false
@@ -105,6 +149,28 @@ export default function Profile({ onClose }: { onClose: () => void }) {
               <option value="en">English</option>
             </select>
           </label>
+          {([
+            { key: 'goal', label: 'Practice goal', options: GOALS },
+            { key: 'skill', label: 'Skill level', options: SKILLS },
+          ] as const).map(({ key, label, options }) => (
+            <div key={key} className="profile-choice-group" role="group" aria-label={label}>
+              <span className="profile-choice-label">{label}</span>
+              {options.map((opt) => {
+                const selected = prefs[key] === opt.id
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    aria-pressed={selected}
+                    className={selected ? 'profile-chip profile-chip--selected' : 'profile-chip'}
+                    onClick={() => updatePrefs(key, opt.id)}
+                  >
+                    {opt.label}
+                  </button>
+                )
+              })}
+            </div>
+          ))}
         </div>
       </section>
 

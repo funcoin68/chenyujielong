@@ -16,16 +16,16 @@ export function Hero({ signedIn }: { signedIn: boolean }) {
             plays into <span className="lz-pink">real Chinese</span>
           </h1>
           <p className="lz-lede">
-            Characters, pinyin, dictation, idioms — daily Chinese practice your
-            kid will actually beg for. Sign up — get games that adapt to your
+            Characters, pinyin, dictation, idioms — daily Chinese practice you’ll
+            actually look forward to. Sign up — get games that adapt to your
             scores.
           </p>
           <div className="lz-hero-ctas">
             <a href="#games" className="push-btn push-btn--lg">
               Explore the Games
             </a>
-            <a href="#parents" className="push-btn push-btn--ghost push-btn--lg">
-              How do parents track progress?
+            <a href="#progress" className="push-btn push-btn--ghost push-btn--lg">
+              Track your progress
             </a>
           </div>
           <dl className="lz-hero-stats">

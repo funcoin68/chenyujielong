@@ -108,3 +108,15 @@
 .results-best {
   margin: 0;
 }
+
+.results-your-round p {
+  margin: var(--space-2) 0 0;
+}
+
+.results-mastery {
+  font-size: 18px;
+}
+
+.results-next-step {
+  font-weight: 600;
+}
