@@ -987,4 +987,22 @@ describe('PinyinPop over screen (CYJ-78)', () => {
     expect(onExit).toHaveBeenCalledTimes(1)
     expect(container.querySelector('[role="dialog"]')).toBeNull()
   })
+
+  // CYJ-79: the over screen leads with private mastery feedback and a next step.
+  it('renders private mastery feedback and a next step on the over screen', async () => {
+    stubFetch(true)
+    const container = await renderEmbedded(vi.fn())
+
+    const wrong = nonMatchingTile(container)
+    await click(wrong)
+    await click(wrong)
+    await click(wrong)
+
+    const over = container.querySelector('.pp-over')!
+    expect(over).not.toBeNull()
+    expect(over.textContent).toContain('0 of 16')
+    expect(over.textContent).toContain('Next step:')
+    expect(over.textContent).not.toMatch(/\bages?\s*\d+/i)
+    expect(takeABreakButtonOf(container)).toBeDefined()
+  })
 })

@@ -827,21 +827,21 @@ describe('Landing redesign smoke', () => {
     expect(container.querySelectorAll('.cq-option').length).toBe(4)
   })
 
-  it('renders the plaza, how-it-works, and parents sections in order', async () => {
+  it('renders the plaza, how-it-works, and private progress sections in order', async () => {
     const container = await renderLanding('/')
     await flushMicrotasks()
 
     const h2s = Array.from(container.querySelectorAll('h2')).map((h) => h.textContent)
     expect(h2s).toContain('One plaza, every skill')
     expect(h2s).toContain('Play is the hook. Review is the engine.')
-    const parents = container.querySelector('#parents')
-    expect(parents).not.toBeNull()
-    expect(parents!.textContent).toContain('FOR PARENTS')
-    expect(parents!.textContent).toContain('Kids play. Reports give you peace of mind')
-    expect(parents!.textContent).toContain('No ads, no in-app purchases, no DMs')
+    const progress = container.querySelector('#progress')
+    expect(progress).not.toBeNull()
+    expect(progress!.textContent).toContain('YOUR PROGRESS')
+    expect(progress!.textContent).toContain('Your practice, your weekly report')
+    expect(progress!.textContent).toContain('No ads, no in-app purchases, no DMs')
     // The sample-report modal actually opens on click — the section is live,
     // not just rendered copy.
-    const reportBtn = Array.from(parents!.querySelectorAll('button')).find(
+    const reportBtn = Array.from(progress!.querySelectorAll('button')).find(
       (b) => b.textContent?.trim() === 'See a sample report',
     )
     expect(reportBtn).toBeDefined()
@@ -849,7 +849,7 @@ describe('Landing redesign smoke', () => {
       reportBtn!.click()
       for (let i = 0; i < 10; i++) await Promise.resolve()
     })
-    expect(parents!.querySelector('[role="dialog"]')).not.toBeNull()
+    expect(progress!.querySelector('[role="dialog"]')).not.toBeNull()
     // Idiom Chain stays last in the plaza (hardest game first-timers meet last)
     const names = Array.from(container.querySelectorAll('.lz-game-name')).map((n) => n.textContent)
     expect(names[names.length - 1]).toContain('Idiom Chain')
@@ -3324,5 +3324,120 @@ describe('Pronunciation button (CYJ-57)', () => {
     expect(container.querySelector('.cq-status--error')).toBeNull()
     // The quiz is still playable.
     expect(container.querySelector('.cq-question .cq-char')).not.toBeNull()
+  })
+})
+
+// ---- CYJ-79: age-neutral framing and learner-led private progress ----
+
+describe('CYJ-79 age-neutral framing and private mastery', () => {
+  it('strips age-band tags and kid/parent segmentation from Landing, Plaza cards, and index.html metadata', async () => {
+    const container = await renderLanding('/')
+    await flushMicrotasks()
+
+    expect(container.textContent).not.toMatch(/\bages?\s*\d+/i)
+    expect(container.textContent).not.toMatch(/\b(kids?|children|parents?|child)\b/i)
+
+    const cards = Array.from(container.querySelectorAll('.lz-game-card'))
+    expect(cards.length).toBeGreaterThan(0)
+    for (const card of cards) {
+      const tags = Array.from(card.querySelectorAll('.lz-tag'))
+      expect(tags).toHaveLength(1)
+      expect(tags[0].textContent?.trim()).not.toBe('')
+      expect(card.textContent).not.toMatch(/\bages?\s*\d+/i)
+    }
+
+    const indexHtml = readFileSync(
+      resolve(dirname(fileURLToPath(import.meta.url)), '../../../index.html'),
+      'utf8',
+    )
+    expect(indexHtml).not.toMatch(/\b(kids?|children|parents?|child)\b|\bages?\s*\d+/i)
+
+    // Play actions still navigate / launch as before (AC #7).
+    const idiomLink = Array.from(container.querySelectorAll('.lz-game-card'))
+      .find((c) => c.textContent?.includes('Idiom Chain'))!
+      .querySelector('a[href="/idioms"]')
+    expect(idiomLink).not.toBeNull()
+  })
+
+  it('uses a neutral typographic seal on Landing and Char Quest instead of the cartoon mascot image', async () => {
+    const container = await renderLanding('/')
+    await flushMicrotasks()
+
+    expect(container.querySelector('.lz-brand img[src*="mascot"]')).toBeNull()
+    expect(container.querySelector('.lz-brand .lz-brand-seal')?.textContent).toBe('妙')
+    expect(container.querySelector('.cq-idle img[src*="mascot"]')).toBeNull()
+    expect(container.querySelector('.cq-idle .cq-seal')).not.toBeNull()
+  })
+
+  it('opens the sample weekly report with learner-first wording and a next step', async () => {
+    const container = await renderLanding('/')
+    await flushMicrotasks()
+
+    const reportBtn = Array.from(container.querySelectorAll('button')).find(
+      (b) => b.textContent?.trim() === 'See a sample report',
+    )!
+    await act(async () => {
+      reportBtn.click()
+      for (let i = 0; i < 10; i++) await Promise.resolve()
+    })
+
+    const dialog = container.querySelector('[role="dialog"]')!
+    expect(dialog).not.toBeNull()
+    expect(dialog.textContent).toContain('Next step:')
+    expect(dialog.textContent).not.toMatch(/\b(she|her|child|kid|parent)\b/i)
+  })
+
+  it('leads a completed guest Char Quest round with private mastery, missed characters to review, and a next step', async () => {
+    const container = await renderLanding('/')
+    await flushMicrotasks()
+    const start = Array.from(container.querySelectorAll('button')).find(
+      (b) => b.textContent?.trim() === 'Start the Quest',
+    )!
+    await act(async () => {
+      start.click()
+      for (let i = 0; i < 10; i++) await Promise.resolve()
+    })
+
+    vi.useFakeTimers()
+    try {
+      for (let i = 0; i < QUESTIONS_PER_ROUND; i++) {
+        const char = container.querySelector('.cq-char')?.textContent
+        const card = CHAR_CARDS.find((c) => c.char === char)!
+        await act(async () => {
+          if (i === 0) {
+            // Miss question 1 so the review list + review next step are exercised.
+            const wrong = Array.from(
+              container.querySelectorAll<HTMLButtonElement>('.cq-option'),
+            ).find((b) => b.textContent !== card.pinyin)!
+            wrong.click()
+            await Promise.resolve()
+            const next = Array.from(container.querySelectorAll('button')).find(
+              (b) => b.textContent?.trim() === 'Next',
+            )!
+            next.click()
+          } else {
+            const correct = Array.from(
+              container.querySelectorAll<HTMLButtonElement>('.cq-option'),
+            ).find((b) => b.textContent === card.pinyin)!
+            correct.click()
+            vi.advanceTimersByTime(1000)
+          }
+          for (let j = 0; j < 5; j++) await Promise.resolve()
+        })
+      }
+    } finally {
+      vi.useRealTimers()
+    }
+    await flushMicrotasks()
+
+    const result = container.querySelector('.cq-result')!
+    expect(result).not.toBeNull()
+    expect(result.textContent).toContain('Characters practiced')
+    expect(result.textContent).toContain('To review')
+    expect(result.textContent).toContain('Next step:')
+    expect(result.textContent).not.toMatch(/\bages?\s*\d+/i)
+    // Existing round actions are untouched (AC #7).
+    expect(result.textContent).toContain('Play again')
+    expect(result.textContent).toContain('Take a break')
   })
 })

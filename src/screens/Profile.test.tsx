@@ -327,3 +327,68 @@ describe('Profile failure visibility inside the modal (CYJ-77)', () => {
     expect(container.querySelector('.profile-name')?.textContent).toBe('Mei Chen')
   })
 })
+
+describe('CYJ-79 learner-led goal and skill preferences', () => {
+  it('selects a neutral goal and skill level visibly, persists across modal close/reopen, and updates on change', async () => {
+    vi.stubGlobal('fetch', signedInStub())
+    const container = await renderProfileHost()
+    await openProfile(container)
+    await flushMicrotasks()
+
+    const dialog = container.querySelector('[role="dialog"]')!
+    expect(dialog.textContent).not.toMatch(/\bages?\s*\d+/i)
+
+    const goalGroup = dialog.querySelector('[aria-label="Practice goal"]')!
+    const skillGroup = dialog.querySelector('[aria-label="Skill level"]')!
+    expect(goalGroup).not.toBeNull()
+    expect(skillGroup).not.toBeNull()
+
+    const chip = (group: Element, label: string) =>
+      Array.from(group.querySelectorAll('button')).find((b) => b.textContent?.trim() === label)!
+
+    // Defaults render as neutral skill choices, never age bands.
+    expect(goalGroup.textContent).toContain('Characters')
+    expect(skillGroup.textContent).toContain('Starter')
+
+    await act(async () => {
+      chip(goalGroup, 'Idioms').click()
+      chip(skillGroup, 'Confident').click()
+      for (let i = 0; i < 5; i++) await Promise.resolve()
+    })
+
+    expect(chip(goalGroup, 'Idioms').getAttribute('aria-pressed')).toBe('true')
+    expect(chip(skillGroup, 'Confident').getAttribute('aria-pressed')).toBe('true')
+    expect(chip(goalGroup, 'Characters').getAttribute('aria-pressed')).toBe('false')
+    expect(JSON.parse(localStorage.getItem('miaoyu-learning-prefs')!)).toEqual({
+      goal: 'idioms',
+      skill: 'confident',
+    })
+
+    // Close and reopen the modal: the selection stays visibly checked.
+    await act(async () => {
+      container.querySelector<HTMLButtonElement>('.modal-close')!.click()
+      for (let i = 0; i < 5; i++) await Promise.resolve()
+    })
+    await openProfile(container)
+    await flushMicrotasks()
+
+    const reopened = container.querySelector('[role="dialog"]')!
+    const reopenedGoal = reopened.querySelector('[aria-label="Practice goal"]')!
+    const reopenedSkill = reopened.querySelector('[aria-label="Skill level"]')!
+    expect(chip(reopenedGoal, 'Idioms').getAttribute('aria-pressed')).toBe('true')
+    expect(chip(reopenedSkill, 'Confident').getAttribute('aria-pressed')).toBe('true')
+
+    // Changing the selection updates both the UI and the stored preference.
+    await act(async () => {
+      chip(reopenedGoal, 'Pinyin & tones').click()
+      chip(reopenedSkill, 'Building').click()
+      for (let i = 0; i < 5; i++) await Promise.resolve()
+    })
+    expect(chip(reopenedGoal, 'Pinyin & tones').getAttribute('aria-pressed')).toBe('true')
+    expect(chip(reopenedSkill, 'Building').getAttribute('aria-pressed')).toBe('true')
+    expect(JSON.parse(localStorage.getItem('miaoyu-learning-prefs')!)).toEqual({
+      goal: 'pinyin',
+      skill: 'building',
+    })
+  })
+})
