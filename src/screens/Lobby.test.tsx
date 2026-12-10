@@ -857,3 +857,61 @@ describe('Lobby joined rooms (CYJ-34)', () => {
     expect(joinedCalls).toHaveLength(0)
   })
 })
+
+// ---- CYJ-77: the avatar is a profile entry point; the profile is a modal ----
+
+describe('Lobby profile entry point (CYJ-77)', () => {
+  // /auth/me answers both the Lobby mount fetch and the Profile modal's own
+  // session resolution; the signed-in chained reads get their empty states.
+  function stubFetch() {
+    const fetchMock = vi.fn((url: string | URL) => {
+      const urlString = String(url)
+      if (urlString.endsWith('/room-authority/active-room')) {
+        return Promise.resolve(new Response('{"room":null}', { status: 200 }))
+      }
+      if (urlString.endsWith('/room-authority/joined-rooms')) {
+        return Promise.resolve(new Response('{"rooms":[]}', { status: 200 }))
+      }
+      return Promise.resolve(new Response(JSON.stringify({ user: USER }), { status: 200 }))
+    })
+    vi.stubGlobal('fetch', fetchMock)
+    return fetchMock
+  }
+
+  it('clicking the avatar opens the profile modal with profile content and no route change', async () => {
+    stubFetch()
+    const container = await renderLobby('/idioms')
+
+    const avatar = container.querySelector<HTMLButtonElement>('button.lobby-avatar-link')
+    expect(avatar).not.toBeNull()
+    expect(avatar!.getAttribute('aria-label')).toBe(`Profile of Test Player`)
+    await act(async () => {
+      avatar!.click()
+      for (let i = 0; i < 10; i++) await Promise.resolve()
+    })
+
+    const dialog = container.querySelector('[role="dialog"]')
+    expect(dialog).not.toBeNull()
+    expect(dialog!.textContent).toContain('Test Player')
+    expect(container.querySelector('[data-testid="url-probe"]')?.textContent).toBe('/idioms')
+  })
+
+  it('the modal ✕ dismisses back to the lobby with no route change', async () => {
+    stubFetch()
+    const container = await renderLobby('/idioms')
+
+    await act(async () => {
+      container.querySelector<HTMLButtonElement>('button.lobby-avatar-link')!.click()
+      for (let i = 0; i < 10; i++) await Promise.resolve()
+    })
+    expect(container.querySelector('[role="dialog"]')).not.toBeNull()
+
+    await act(async () => {
+      container.querySelector<HTMLButtonElement>('.modal-close')!.click()
+      for (let i = 0; i < 10; i++) await Promise.resolve()
+    })
+
+    expect(container.querySelector('[role="dialog"]')).toBeNull()
+    expect(container.querySelector('[data-testid="url-probe"]')?.textContent).toBe('/idioms')
+  })
+})

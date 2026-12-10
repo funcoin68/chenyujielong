@@ -108,7 +108,9 @@ async function renderLanding(route: string): Promise<HTMLElement> {
         <Routes>
           <Route path="/" element={<><Landing /><UrlProbe /></>} />
           <Route path="/idioms" element={<p>idioms-destination</p>} />
-          <Route path="/profile" element={<><p>profile-destination</p><UrlProbe /></>} />
+          {/* CYJ-77: /profile is no longer a route — App.tsx's catch-all
+              renders Landing, so the table mirrors that for deep-link tests. */}
+          <Route path="*" element={<><Landing /><UrlProbe /></>} />
         </Routes>
       </MemoryRouter>,
     )
@@ -301,8 +303,9 @@ describe('Landing session check (CYJ-19)', () => {
     expect(navCalls.urls).toEqual([])
   })
 
-  // AC #4 (CYJ-39): clicking "Settings" router-navigates to /profile.
-  it('clicking "Settings" navigates to /profile', async () => {
+  // CYJ-77: clicking "Settings" opens the profile modal in place — the URL
+  // stays on / (no /profile route exists anymore).
+  it('clicking "Settings" opens the profile modal without changing the URL', async () => {
     vi.stubGlobal('fetch', sessionFetchStub(sessionUser))
     const container = await renderLanding('/')
     await flushMicrotasks()
@@ -316,8 +319,23 @@ describe('Landing session check (CYJ-19)', () => {
       for (let i = 0; i < 10; i++) await Promise.resolve()
     })
 
-    expect(container.textContent).toContain('profile-destination')
-    expect(container.querySelector('[data-testid="url-probe"]')?.textContent).toBe('/profile')
+    const dialog = container.querySelector('[role="dialog"]')
+    expect(dialog).not.toBeNull()
+    expect(dialog!.textContent).toContain('Jane Doe')
+    expect(container.querySelector('[data-testid="url-probe"]')?.textContent).toBe('/')
+  })
+
+  // CYJ-77 AC #4: /profile is not a route anymore — the App.tsx catch-all
+  // renders Landing, which opens the profile modal and replaces the URL with /.
+  it('a direct /profile visit lands on / with the profile modal open', async () => {
+    vi.stubGlobal('fetch', sessionFetchStub(sessionUser))
+    const container = await renderLanding('/profile')
+    await flushMicrotasks()
+
+    const dialog = container.querySelector('[role="dialog"]')
+    expect(dialog).not.toBeNull()
+    expect(dialog!.textContent).toContain('Jane Doe')
+    expect(container.querySelector('[data-testid="url-probe"]')?.textContent).toBe('/')
   })
 
   // AC #3: no session → exactly the CYJ-16 signed-out rendering.
@@ -514,11 +532,11 @@ describe('Landing mobile menu (CYJ-53)', () => {
   const menuButton = (menu: Element, label: string) =>
     Array.from(menu.querySelectorAll('button')).find((b) => b.textContent?.trim() === label)
 
-  // AC #1/#2: with an active session, the opened mobile menu shows "Settings"
-  // alongside "Start Playing"; tapping it router-navigates to /profile and
-  // closes the menu. Queries are scoped to .lz-menu so the desktop nav
-  // instance (which jsdom also renders at width 0) can't satisfy them.
-  it('signed-in menu: Settings present next to Start Playing; tap navigates to /profile and closes the menu', async () => {
+  // CYJ-77: with an active session, the opened mobile menu shows "Settings"
+  // alongside "Start Playing"; tapping it opens the profile modal (URL stays
+  // on /) and closes the menu. Queries are scoped to .lz-menu so the desktop
+  // nav instance (which jsdom also renders at width 0) can't satisfy them.
+  it('signed-in menu: Settings present next to Start Playing; tap opens the profile modal and closes the menu', async () => {
     vi.stubGlobal('fetch', sessionFetchStub(CYJ53_USER))
     const container = await renderLanding('/')
     await flushMicrotasks()
@@ -533,8 +551,10 @@ describe('Landing mobile menu (CYJ-53)', () => {
       for (let i = 0; i < 10; i++) await Promise.resolve()
     })
 
-    expect(container.querySelector('[data-testid="url-probe"]')?.textContent).toBe('/profile')
-    expect(container.textContent).toContain('profile-destination')
+    const dialog = container.querySelector('[role="dialog"]')
+    expect(dialog).not.toBeNull()
+    expect(dialog!.textContent).toContain('Jane Doe')
+    expect(container.querySelector('[data-testid="url-probe"]')?.textContent).toBe('/')
     expect(container.querySelector('.lz-menu')).toBeNull()
   })
 

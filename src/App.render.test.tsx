@@ -3,7 +3,7 @@ import { renderToString } from 'react-dom/server'
 import { MemoryRouter } from 'react-router-dom'
 import { AppRoutes } from './App'
 import { lastChar } from './lib/chain'
-import { GAME_CHAIN, ROOM, STANDINGS, PROFILE } from './mock/data'
+import { GAME_CHAIN, ROOM, STANDINGS } from './mock/data'
 
 function renderRoute(route: string): string {
   return renderToString(
@@ -24,13 +24,10 @@ const ROUTES = [
   '/games/pinyin-pop',
 ]
 
-// CYJ-54: /profile is session-gated and its loading state renders nothing
-// (see the dedicated test below), so the <main> landmark expectation covers
-// the remaining routes.
-const MAIN_LANDMARK_ROUTES = ROUTES.filter((r) => r !== '/profile')
-
 describe('mock-up routes render without errors (AC #3)', () => {
-  it.each(MAIN_LANDMARK_ROUTES)('route %s renders a <main> landmark', (route) => {
+  // CYJ-77: /profile is no longer a route — the catch-all renders Landing,
+  // whose <main> landmark covers it like every other route here.
+  it.each(ROUTES)('route %s renders a <main> landmark', (route) => {
     const html = renderRoute(route)
     expect(html).toContain('<main')
   })
@@ -90,15 +87,5 @@ describe('mock-up routes render without errors (AC #3)', () => {
       expect(html).toContain(row.name)
       expect(html).toContain(String(row.score))
     }
-  })
-
-  // CYJ-54: Profile is session-gated — SSR runs no effects, so the server
-  // render is the loading state (renders nothing), never the old mock
-  // fixture identity that used to live here (AC #3).
-  it('profile SSR renders nothing while the session check is pending (CYJ-54)', () => {
-    const html = renderRoute('/profile')
-    expect(html).not.toContain('<main')
-    expect(html).not.toContain(PROFILE.name)
-    expect(html).not.toContain('Games played')
   })
 })
