@@ -118,6 +118,12 @@ describe('design tokens (spec §2.2–2.4)', () => {
     const stack = raw!.trim()
     expect(stack.startsWith('KaiTi'), '--font-idiom must lead with KaiTi').toBe(true)
     expect(stack).toContain('STKaiti')
+    // CYJ-75: hosts without KaiTi/STKaiti (iOS/Android/Linux/ChromeOS) fall
+    // back to the loaded Ma Shan Zheng 楷书 webfont instead of the casual
+    // ZCOOL KuaiLe display face — and it must sit before ZCOOL so it wins.
+    expect(stack).toContain("'Ma Shan Zheng'")
+    expect(stack.indexOf("'Ma Shan Zheng'")).toBeGreaterThan(stack.indexOf('STKaiti'))
+    expect(stack.indexOf("'Ma Shan Zheng'")).toBeLessThan(stack.indexOf("'ZCOOL KuaiLe'"))
     expect(stack).toContain("'Noto Sans SC'")
     expect(stack).toContain('sans-serif')
   })

@@ -42,8 +42,10 @@
   /* Typography (spec §2.3) */
   /* CYJ-72: KaiTi (Windows)/STKaiti (macOS) lead so in-game Chinese
      characters render in 楷书; per-glyph fallback keeps ZCOOL + the generic
-     CJK families rendering any glyph those faces lack. */
-  --font-idiom: KaiTi, STKaiti, 'ZCOOL KuaiLe', 'PingFang SC', 'Microsoft YaHei', 'Noto Sans SC', sans-serif;
+     CJK families rendering any glyph those faces lack.
+     CYJ-75: Ma Shan Zheng (OFL 楷书 webfont) backs up the system faces on
+     hosts with neither installed, ahead of the casual ZCOOL display face. */
+  --font-idiom: KaiTi, STKaiti, 'Ma Shan Zheng', 'ZCOOL KuaiLe', 'PingFang SC', 'Microsoft YaHei', 'Noto Sans SC', sans-serif;
   --font-heading: 'Baloo 2', 'ZCOOL KuaiLe', 'PingFang SC', 'Microsoft YaHei', 'Noto Sans SC', sans-serif;
   --font-body: 'Nunito', 'PingFang SC', 'Microsoft YaHei', 'Noto Sans SC', sans-serif;
   --font-numerals: 'Baloo 2', 'PingFang SC', 'Microsoft YaHei', 'Noto Sans SC', sans-serif;
