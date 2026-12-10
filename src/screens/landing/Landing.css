@@ -354,6 +354,15 @@
   color: hsl(var(--lz-ink-soft));
 }
 
+.miaoyu .lz-hero-signup {
+  display: block;
+  margin-top: 0.5rem;
+  font-size: 1.25rem;
+  font-weight: 800;
+  line-height: 1.45;
+  color: hsl(var(--lz-ink));
+}
+
 .miaoyu .lz-pink {
   color: hsl(var(--lz-pink-deep));
 }
