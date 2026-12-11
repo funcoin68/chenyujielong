@@ -1006,3 +1006,127 @@ describe('PinyinPop over screen (CYJ-78)', () => {
     expect(takeABreakButtonOf(container)).toBeDefined()
   })
 })
+
+// CYJ-91: at 390 CSS px portrait width, the embedded Pinyin Pop modal must
+// fit without horizontal overflow (Score/Hearts/Hint, target + speaker, all
+// 4 tile columns, and modal chrome), and End Game moves below the play area.
+describe('PinyinPop narrow-screen layout (CYJ-91)', () => {
+  async function renderEmbedded(onExit?: () => void): Promise<HTMLElement> {
+    const container = document.createElement('div')
+    const root = createRoot(container)
+    roots.push(root)
+    await act(async () => {
+      root.render(
+        <MemoryRouter initialEntries={['/']}>
+          <PinyinPop embedded onExit={onExit} />
+        </MemoryRouter>,
+      )
+    })
+    await flush()
+    return container
+  }
+
+  const endGameButtonOf = (c: HTMLElement) =>
+    Array.from(c.querySelectorAll('button')).find((b) => b.textContent?.trim() === 'End Game')!
+
+  it('End Game sits below the play grid (not in .pp-chips) and still runs the CYJ-74 confirm-to-exit flow (AC #4, AC #5)', async () => {
+    const spy = stubFetch(true)
+    const onExit = vi.fn()
+    const container = await renderEmbedded(onExit)
+
+    const chips = container.querySelector('.pp-chips')!
+    const grid = container.querySelector('.pp-grid')!
+    const end = endGameButtonOf(container)
+    const endWrap = container.querySelector('.pp-end')!
+
+    expect(chips.contains(end)).toBe(false)
+    expect(endWrap.contains(end)).toBe(true)
+    expect(grid.compareDocumentPosition(endWrap) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+
+    // Pop one tile so the round is visibly in progress, then quit via the
+    // moved control — two-step confirmation, onExit once, zero saves.
+    await click(matchingTile(container))
+    expect(scoreLabelOf(container)).toBe('Score 10')
+    await click(end)
+    expect(onExit).not.toHaveBeenCalled()
+    const dialog = container.querySelector('[role="dialog"]')!
+    const confirm = Array.from(dialog.querySelectorAll('button')).find(
+      (b) => b.textContent?.trim() === 'End game',
+    )!
+    await click(confirm)
+
+    expect(onExit).toHaveBeenCalledTimes(1)
+    expect(resultCallsOf(spy)).toHaveLength(0)
+  })
+
+  it('End Game follows the over panel on game over (AC #4)', async () => {
+    stubFetch(true)
+    const container = await renderEmbedded(vi.fn())
+
+    const wrong = nonMatchingTile(container)
+    await click(wrong)
+    await click(wrong)
+    await click(wrong)
+
+    const over = container.querySelector('.pp-over')!
+    const end = endGameButtonOf(container)
+    expect(over.compareDocumentPosition(end) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
+  it('End Game stays available in the error phase so the non-dismissable modal is never a trap (AC #4)', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((input: RequestInfo | URL) => {
+        if (String(input).endsWith('/auth/me')) {
+          return Promise.resolve(new Response(JSON.stringify({ error: 'down' }), { status: 500 }))
+        }
+        return Promise.reject(new Error('unexpected call'))
+      }),
+    )
+    const container = await renderEmbedded(vi.fn())
+
+    expect(container.querySelector('[role="alert"]')).not.toBeNull()
+    const end = endGameButtonOf(container)
+    expect(end).toBeDefined()
+    expect(end.disabled).toBe(false)
+  })
+
+  it('locks narrow-screen containment and grid geometry in PinyinPop.css (AC #1–#3)', () => {
+    const stripComments = (css: string) => css.replace(/\/\*[\s\S]*?\*\//g, '')
+    const popCss = stripComments(readFileSync(resolve(here, 'PinyinPop.css'), 'utf8'))
+    const modalCss = stripComments(readFileSync(resolve(here, '../ui/Modal.css'), 'utf8'))
+    const decl = (css: string, selector: string, prop: string) =>
+      (css.match(new RegExp(`${selector}\\s*\\{([^}]*)\\}`))?.[1] ?? '').match(
+        new RegExp(`${prop}\\s*:\\s*([^;]+);`),
+      )?.[1].trim()
+
+    // Shared modal chrome still provides the vertical scroll + horizontal clip.
+    expect(decl(modalCss, '\\.modal-panel', 'overflow-y')).toBe('auto')
+    expect(decl(modalCss, '\\.modal-panel', 'overflow-x')).toBe('clip')
+
+    expect(decl(popCss, '\\.pp', 'box-sizing')).toBe('border-box')
+    expect(decl(popCss, '\\.pp', 'width')).toBe('100%')
+    expect(decl(popCss, '\\.pp', 'min-width')).toBe('0')
+
+    expect(decl(popCss, '\\.pp-chips', 'flex-wrap')).toBe('wrap')
+    expect(decl(popCss, '\\.pp-grid', 'grid-template-columns')).toBe('repeat(4, minmax(0, 1fr))')
+    expect(decl(popCss, '\\.pp-tile', 'min-width')).toBe('0')
+
+    const scrim = '\\.modal-scrim:has\\(\\.pp\\)'
+    expect(decl(popCss, scrim, 'justify-content')).toBe('center')
+    expect(decl(popCss, scrim, 'padding')).toBe('var(--space-3)')
+    expect(decl(popCss, scrim, 'z-index')).toBe('60')
+
+    const panel = '\\.modal-panel:has\\(\\.pp\\)'
+    expect(decl(popCss, panel, 'min-width')).toBe('0')
+    expect(decl(popCss, panel, 'max-height')).toBe('calc(100dvh - 2 * var(--space-3))')
+    expect(decl(popCss, `${panel} \\.modal-body`, 'min-width')).toBe('0')
+
+    // Narrow-viewport padding budget (390px → 322px play width, ~74.5px tiles).
+    const narrow = popCss.match(/@media \(max-width: 480px\) \{([\s\S]*?)\n\}/)?.[1] ?? ''
+    expect(narrow).not.toBe('')
+    expect(decl(narrow, panel, 'padding')).toBe('var(--space-3)')
+    expect(decl(narrow, `${panel} \\.pp`, 'padding')).toBe('0')
+    expect(decl(narrow, '\\.pp-chips \\.btn', 'padding')).toBe('0 var(--space-3)')
+  })
+})
