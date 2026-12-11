@@ -124,8 +124,8 @@ describe('char-quest edge GET /next-set retakes (CYJ-93)', () => {
   it('calls Kimi with the 33%/66% caps and enforces 1 correct + 2 incorrect when Kimi echoes the prior run', async () => {
     sessionUserId = 'user-retake-pq'
     poolRows = ['一', '二', '三', '四', '五'].map((c, i) => ({ character: c, pinyin: [`p${i}`], complexity: 1 }))
-    historyRows = [{ id: 'h1', score: '1/3', result: { 一: 'y', 二: 'n', 三: 'n' } }]
-    kimiReply = '["一","五","四"]'
+    historyRows = [{ id: 'h1', score: '2/4', result: { 一: 'y', 二: 'y', 三: 'n', 四: 'n' } }]
+    kimiReply = '["一","二","三"]'
 
     const res = await handler!(request('/next-set?size=3&game=pinyin_quest'))
     expect(res.status).toBe(200)
@@ -136,8 +136,8 @@ describe('char-quest edge GET /next-set retakes (CYJ-93)', () => {
     expect(body.fallback).toBe(true)
     expect(body.based_on_sessions).toEqual(['h1'])
     const chars = body.characters.map((r: { character: string }) => r.character)
-    expect(chars.filter((c: string) => c === '一')).toHaveLength(1)
-    expect(chars.filter((c: string) => c === '二' || c === '三')).toHaveLength(2)
+    expect(chars.filter((c: string) => c === '一' || c === '二')).toHaveLength(1)
+    expect(chars.filter((c: string) => c === '三' || c === '四')).toHaveLength(2)
   })
 
   it('first-time next-set skips Kimi and returns 3 complexity-1 rows', async () => {
