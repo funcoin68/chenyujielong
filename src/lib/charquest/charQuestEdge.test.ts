@@ -34,6 +34,10 @@ let gameResultRows: { user_id: string; xp_awarded: number }[] = []
 let progressLookupStatus = 200
 let duplicateNextInsert = false
 let insertedRows: Record<string, unknown>[] = []
+let historyRows: { id: string; score: string; result: Record<string, string> }[] = []
+let poolRows: { character: string; pinyin: string[]; complexity: number }[] = []
+let kimiPrompts: string[] = []
+let kimiReply = '[]'
 
 function jsonResponse(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
@@ -47,7 +51,13 @@ async function mockFetch(input: RequestInfo | URL, init?: RequestInit): Promise<
   if (url.startsWith(`${SUPABASE_URL}/rest/v1/sessions`)) {
     return jsonResponse([{ user_id: sessionUserId, expires_at: '2999-01-01T00:00:00.000Z' }])
   }
+  if (url.startsWith(`${ENV.KIMI_BASE_URL}/v1/messages`)) {
+    const body = JSON.parse(String(init?.body)) as { messages: { content: string }[] }
+    kimiPrompts.push(body.messages[0].content)
+    return jsonResponse({ content: [{ text: kimiReply }] })
+  }
   if (url.startsWith(`${SUPABASE_URL}/rest/v1/chinese_characters`)) {
+    if (url.includes('select=character,pinyin,complexity')) return jsonResponse(poolRows)
     return jsonResponse(knownCharacters)
   }
   if (url.startsWith(`${SUPABASE_URL}/rest/v1/game_results`)) {
@@ -64,6 +74,7 @@ async function mockFetch(input: RequestInfo | URL, init?: RequestInit): Promise<
       gameResultRows.push({ user_id: String(row.user_id), xp_awarded: Number(row.xp_awarded) })
       return jsonResponse([{ id: `result-${insertedRows.length}` }], 201)
     }
+    if (url.includes('select=id,result,score')) return jsonResponse(historyRows)
     if (progressLookupStatus !== 200) return jsonResponse({ error: 'db down' }, progressLookupStatus)
     return jsonResponse(gameResultRows.filter((r) => r.user_id === sessionUserId))
   }
@@ -103,6 +114,42 @@ beforeEach(() => {
   progressLookupStatus = 200
   duplicateNextInsert = false
   insertedRows = []
+  historyRows = []
+  poolRows = []
+  kimiPrompts = []
+  kimiReply = '[]'
+})
+
+describe('char-quest edge GET /next-set retakes (CYJ-93)', () => {
+  it('calls Kimi with the 33%/66% caps and enforces 1 correct + 2 incorrect when Kimi echoes the prior run', async () => {
+    sessionUserId = 'user-retake-pq'
+    poolRows = ['一', '二', '三', '四', '五'].map((c, i) => ({ character: c, pinyin: [`p${i}`], complexity: 1 }))
+    historyRows = [{ id: 'h1', score: '1/3', result: { 一: 'y', 二: 'n', 三: 'n' } }]
+    kimiReply = '["一","五","四"]'
+
+    const res = await handler!(request('/next-set?size=3&game=pinyin_quest'))
+    expect(res.status).toBe(200)
+    const body = await res.json()
+    expect(kimiPrompts).toHaveLength(1)
+    expect(kimiPrompts[0]).toContain('at most 1')
+    expect(kimiPrompts[0]).toContain('at most 2')
+    expect(body.fallback).toBe(true)
+    expect(body.based_on_sessions).toEqual(['h1'])
+    const chars = body.characters.map((r: { character: string }) => r.character)
+    expect(chars.filter((c: string) => c === '一')).toHaveLength(1)
+    expect(chars.filter((c: string) => c === '二' || c === '三')).toHaveLength(2)
+  })
+
+  it('first-time next-set skips Kimi and returns 3 complexity-1 rows', async () => {
+    sessionUserId = 'user-first-pq'
+    poolRows = ['一', '二', '三', '四'].map((c, i) => ({ character: c, pinyin: [`p${i}`], complexity: 1 }))
+    const res = await handler!(request('/next-set?size=3&game=pinyin_quest'))
+    expect(res.status).toBe(200)
+    const body = await res.json()
+    expect(kimiPrompts).toHaveLength(0)
+    expect(body.fallback).toBe(false)
+    expect(body.characters).toHaveLength(3)
+  })
 })
 
 describe('char-quest edge GET /progress (CYJ-84 AC #6/#7)', () => {

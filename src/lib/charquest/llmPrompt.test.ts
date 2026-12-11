@@ -68,6 +68,13 @@ describe('buildNextSetPrompt (CYJ-41)', () => {
     const prompt = buildNextSetPrompt([{ sessionId: 's-0', score: '0/0', results: [] }], 10, pool)
     expect(prompt).toContain('Session 1: (no recorded outcomes) — score 0/0')
   })
+
+  it('CYJ-93: states the reinforcement caps and wrong-or-unseen priority when caps are passed', () => {
+    const prompt = buildNextSetPrompt(history, 3, pool, { maxCorrect: 1, maxWrong: 2 })
+    expect(prompt).toContain('at most 1')
+    expect(prompt).toContain('at most 2')
+    expect(prompt).toMatch(/wrong or have not seen|wrong last run or have not seen/i)
+  })
 })
 
 describe('parseLlmCharacterList (CYJ-41)', () => {

@@ -540,6 +540,125 @@ describe('CYJ-92 pinyin_quest unseen-first attempts', () => {
   })
 })
 
+describe('CYJ-93 retake reinforcement (33% correct / 66% incorrect caps)', () => {
+  const CHARS = [
+    '一', '二', '三', '四', '五', '六', '七', '八', '九', '十',
+    '人', '口', '手', '足', '目', '耳', '山', '水', '火', '木',
+    '金', '土', '日', '月',
+  ]
+  const bigPool: CharacterPoolRow[] = CHARS.map((c, i) => ({ character: c, pinyin: [`p${i}`], complexity: 1 }))
+  const rowsOf = (chars: string[]) => chars.map((character) => bigPool.find((r) => r.character === character)!)
+  const charsOf = (decision: ReturnType<typeof nextSetDecision>) => decision.body.characters.map((r) => r.character)
+  const countIn = (chars: string[], subset: string[]) => chars.filter((c) => subset.includes(c)).length
+
+  it('AC #1: pinyin_quest size=3 with ≥1 correct + ≥2 incorrect returns 1 correct + 2 incorrect even when LLM echoes all-seen', () => {
+    const correct = ['一', '二', '三']
+    const wrong = ['四', '五', '六', '七']
+    const decision = nextSetDecision({
+      history: [{ sessionId: 'r1', score: '3/7', results: [...correct.map((c) => ({ character: c, correct: true })), ...wrong.map((c) => ({ character: c, correct: false }))] }],
+      pool: bigPool,
+      size: 3,
+      llmOutput: [...correct, ...wrong],
+      game: 'pinyin_quest',
+    })
+    expect(decision.status).toBe(200)
+    expect(decision.body.fallback).toBe(true)
+    const chars = charsOf(decision)
+    expect(chars).toHaveLength(3)
+    expect(new Set(chars).size).toBe(3)
+    expect(countIn(chars, correct)).toBe(1)
+    expect(countIn(chars, wrong)).toBe(2)
+  })
+
+  it('AC #2a: short correct category (0 correct, ≥2 incorrect) fills from unseen eligible characters before other seen', () => {
+    const wrong = ['一', '二', '三']
+    const decision = nextSetDecision({
+      history: [{ sessionId: 'r1', score: '0/3', results: wrong.map((character) => ({ character, correct: false })) }],
+      pool: bigPool,
+      size: 3,
+      llmOutput: null,
+      game: 'pinyin_quest',
+    })
+    const chars = charsOf(decision)
+    expect(chars).toHaveLength(3)
+    expect(countIn(chars, wrong)).toBe(2)
+    expect(countIn(chars, CHARS.slice(3))).toBe(1)
+  })
+
+  it('AC #2b: short incorrect category (1 correct, 1 incorrect) fills unseen first, then other seen eligible rows — 3 distinct', () => {
+    // Unseen = 五, 六 (2 rows) < 3-question shortfall of 2? Here shortfall is 1:
+    // use a pool where only 1 unseen remains so the last slot comes from other seen rows.
+    const pool = rowsOf(['一', '二', '三', '四', '五'])
+    const history: SessionHistoryEntry[] = [
+      { sessionId: 'r1', score: '1/2', results: [{ character: '一', correct: true }, { character: '二', correct: false }] },
+      { sessionId: 'r2', score: '0/1', results: [{ character: '三', correct: false }] },
+    ]
+    const decision = nextSetDecision({ history, pool, size: 3, llmOutput: null, game: 'pinyin_quest' })
+    expect(decision.status).toBe(200)
+    expect(decision.body.fallback).toBe(true)
+    const chars = charsOf(decision)
+    expect(new Set(chars).size).toBe(3)
+    expect(chars).toEqual(expect.arrayContaining(['一', '二', '四']))
+  })
+
+  it('AC #3: first-time runs for all three games keep unseen-first complexity-1 selection (size=3 pinyin_quest, fallback: false)', () => {
+    const mixedPool = [...bigPool.slice(0, 3), { character: '龘', pinyin: ['dá'], complexity: 9 }]
+    for (const [game, size] of [['char_quest', 2], ['pinyin_quest', 3], ['pinyin_pop', 2]] as const) {
+      const decision = nextSetDecision({ history: [], pool: mixedPool, size, llmOutput: null, game })
+      expect(decision.body.fallback).toBe(false)
+      expect(decision.body.characters).toHaveLength(size)
+      expect(decision.body.characters.every((r) => r.complexity === 1)).toBe(true)
+    }
+  })
+
+  it('AC #4: exhausted pool (1/1 correct, 0 incorrect, all seen) still returns 3 distinct repeats and rotates; tiny pool returns whole pool', () => {
+    const smallPool = rowsOf(['一', '二', '三', '四'])
+    const history1 = [{ sessionId: 'r1', score: '1/1', results: [{ character: '一', correct: true }] }]
+    const run1 = nextSetDecision({ history: history1, pool: smallPool, size: 3, llmOutput: null, game: 'pinyin_quest' })
+    expect(run1.status).toBe(200)
+    expect(new Set(charsOf(run1)).size).toBe(3)
+
+    const history2 = [
+      { sessionId: 'r2', score: '2/3', results: [{ character: '二', correct: true }, { character: '三', correct: true }, { character: '四', correct: false }] },
+      ...history1,
+    ]
+    const run2 = nextSetDecision({ history: history2, pool: smallPool, size: 3, llmOutput: null, game: 'pinyin_quest' })
+    expect(run2.status).toBe(200)
+    expect(new Set(charsOf(run2)).size).toBe(3)
+    expect(charsOf(run2)).not.toEqual(charsOf(run1))
+
+    const tiny = nextSetDecision({ history: history1, pool: rowsOf(['一', '二']), size: 3, llmOutput: null, game: 'pinyin_quest' })
+    expect(tiny.status).toBe(200)
+    expect(charsOf(tiny)).toHaveLength(2)
+  })
+
+  it('scaled caps: 6 correct + 4 wrong yields ≤2 correct + ≤2 wrong from that run (size 10 and 16), topped up with unseen; pinyin_pop returns 16 distinct rows', () => {
+    const correct = CHARS.slice(0, 6)
+    const wrong = CHARS.slice(6, 10)
+    const history = [{ sessionId: 'r1', score: '6/10', results: [...correct.map((character) => ({ character, correct: true })), ...wrong.map((character) => ({ character, correct: false }))] }]
+    for (const [game, size] of [['char_quest', 10], ['pinyin_pop', 16]] as const) {
+      const echoed = nextSetDecision({ history, pool: bigPool, size, llmOutput: [...correct, ...wrong], game })
+      expect(echoed.body.fallback).toBe(true)
+      const chars = charsOf(echoed)
+      expect(new Set(chars).size).toBe(size)
+      expect(countIn(chars, correct)).toBeLessThanOrEqual(2)
+      expect(countIn(chars, wrong)).toBeLessThanOrEqual(2)
+      expect(countIn(chars, CHARS.slice(10))).toBeGreaterThan(0)
+    }
+  })
+
+  it('LLM set within caps passes through (fallback: false); exceeding the correct cap falls back (fallback: true)', () => {
+    const history = [{ sessionId: 'r1', score: '1/3', results: [{ character: '一', correct: true }, { character: '二', correct: false }, { character: '三', correct: false }] }]
+    const within = nextSetDecision({ history, pool: bigPool, size: 3, llmOutput: ['一', '二', '四'], game: 'pinyin_quest' })
+    expect(within.body.fallback).toBe(false)
+    expect(charsOf(within)).toEqual(['一', '二', '四'])
+
+    const overCap = nextSetDecision({ history, pool: bigPool, size: 3, llmOutput: ['一', '五', '六'], game: 'pinyin_quest' })
+    expect(overCap.body.fallback).toBe(true)
+    expect(countIn(charsOf(overCap), ['一'])).toBeLessThanOrEqual(1)
+  })
+})
+
 describe('nextSetDecision (CYJ-41)', () => {
   it('no history → deterministic complexity-1 set, empty based_on_sessions, no fallback (AC #4)', () => {
     const decision = nextSetDecision({ history: [], pool, size: 2, llmOutput: null })
