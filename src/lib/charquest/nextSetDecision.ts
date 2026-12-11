@@ -16,6 +16,12 @@
  * next set must never equal the one just completed, even when a temperature-0
  * LLM deterministically echoes it. Char Quest (the default `game`) is
  * byte-for-byte unchanged.
+ *
+ * CYJ-92: for pinyin_quest only, characters from every recorded outcome in
+ * the loaded history (correct or incorrect) are excluded while >= size unseen
+ * characters remain; when 1..size-1 unseen remain, all of them lead the set
+ * and previously seen characters fill the shortfall; when none remain, the
+ * CYJ-67 rotated full-pool set keeps attempts starting.
  */
 
 import { deterministicSet } from './deterministicSet.ts'
@@ -111,13 +117,16 @@ function responseRow(row: CharacterPoolRow): CharacterPoolRow {
  * - History + LLM output yielding >= size known, deduped characters: the
  *   LLM-derived set (LLM order preserved), fallback false (AC #5). For
  *   pinyin_pop with a fully-correct most-recent run, the LLM picks are also
- *   filtered through that run's characters (CYJ-66).
+ *   filtered through that run's characters (CYJ-66); for pinyin_quest, the
+ *   LLM picks are filtered through all seen characters in history (CYJ-92).
  * - History + missing/invalid/short LLM output: deterministic set excluding
  *   the characters from the based-on sessions, fallback true (AC #7) — never
  *   an empty or short-and-silent response. If the exclusion covers the whole
  *   pool, an unexcluded deterministic set is returned instead (repeats beat
  *   empty), rotated by the caller's recorded-outcome depth so consecutive
- *   runs never repeat the identical list (CYJ-67).
+ *   runs never repeat the identical list (CYJ-67). For pinyin_quest, a
+ *   sub-size unseen set is topped up with previously seen characters so a
+ *   full attempt always starts while any unseen character remains (CYJ-92).
  *
  * CYJ-64: every returned row carries pinyin sliced to its first entry, and
  * pool rows with an empty pinyin list are dropped up front — the client
@@ -158,6 +167,12 @@ export function nextSetDecision(args: {
     }
   }
 
+  // CYJ-92: every character recorded in the caller's loaded history, whether
+  // answered correctly ('y') or incorrectly ('n'). pinyin_quest treats both
+  // outcomes as seen so a mostly-correct and an entirely-correct run exclude
+  // the same prior questions.
+  const seenCharacters = new Set(history.flatMap((h) => h.results.map((r) => r.character)))
+
   if (llmOutput) {
     const byCharacter = new Map(pool.map((row) => [row.character, row]))
     const seen = new Set<string>()
@@ -168,6 +183,9 @@ export function nextSetDecision(args: {
       // the LLM returns them — a below-size surviving pick falls through to
       // the deterministic fallback (never a short-and-silent response).
       if (perfectExclusion?.has(character)) continue
+      // CYJ-92: pinyin_quest excludes seen characters from the LLM set too;
+      // a below-size surviving pick falls through to the deterministic branch.
+      if (game === 'pinyin_quest' && seenCharacters.has(character)) continue
       const row = byCharacter.get(character)
       if (!row) continue
       seen.add(character)
@@ -185,8 +203,7 @@ export function nextSetDecision(args: {
     }
   }
 
-  const exclude = new Set(history.flatMap((h) => h.results.map((r) => r.character)))
-  const excludedSet = deterministicSet(pool, exclude, size)
+  const excludedSet = deterministicSet(pool, seenCharacters, size)
   // CYJ-67 rotation: the pool-exhaustion reset used to return the same
   // complexity-ascending prefix on every call — the freeze behind "identical
   // questions on every run" once a caller's accumulated last-5 history covers
@@ -198,18 +215,33 @@ export function nextSetDecision(args: {
   const rotationWindow = pool.length - size + 1
   const recordedOutcomes = history.reduce((n, h) => n + h.results.length, 0)
   const rotationOffset = rotationWindow > 0 ? recordedOutcomes % rotationWindow : 0
-  // CYJ-66 pool-exhaustion guard (pinyin_pop only): a sub-size grid hard-errors
-  // the client's buildGrid, so repeats beat a short set. Degenerate-data
-  // exception only — the realistic pool is far larger than 2× size. Char Quest
-  // keeps its CYJ-41 "empty → unexcluded" rule untouched.
-  const characters =
-    game === 'pinyin_pop'
-      ? excludedSet.length >= size
+  let characters: CharacterPoolRow[]
+  if (game === 'pinyin_pop') {
+    // CYJ-66 pool-exhaustion guard (pinyin_pop only): a sub-size grid hard-errors
+    // the client's buildGrid, so repeats beat a short set. Degenerate-data
+    // exception only — the realistic pool is far larger than 2× size.
+    characters =
+      excludedSet.length >= size
         ? excludedSet
         : deterministicSet(pool, new Set(), size, rotationOffset)
-      : excludedSet.length > 0
-        ? excludedSet
-        : deterministicSet(pool, new Set(), size, rotationOffset)
+  } else if (game === 'pinyin_quest') {
+    // CYJ-92 unseen-first composition: a full unseen set when >= size remain;
+    // every unseen row followed by seen fillers when 0 < unseen < size (a
+    // pool smaller than size returns the whole pool); the CYJ-67 rotated
+    // full-pool set when every eligible row has already been seen.
+    if (excludedSet.length === size) {
+      characters = excludedSet
+    } else if (excludedSet.length > 0) {
+      const unseenCharacters = new Set(excludedSet.map((row) => row.character))
+      const fillers = deterministicSet(pool, unseenCharacters, size - excludedSet.length)
+      characters = [...excludedSet, ...fillers]
+    } else {
+      characters = deterministicSet(pool, new Set(), size, rotationOffset)
+    }
+  } else {
+    // Char Quest keeps its CYJ-41 "empty → unexcluded" rule untouched.
+    characters = excludedSet.length > 0 ? excludedSet : deterministicSet(pool, new Set(), size, rotationOffset)
+  }
   return {
     status: 200,
     body: {

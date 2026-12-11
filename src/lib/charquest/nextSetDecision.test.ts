@@ -391,13 +391,8 @@ describe('CYJ-92 pinyin_quest unseen-first attempts', () => {
   })
 
   it('AC #1: enough unseen + LLM picks >= size unseen chars (mixed with seen/duplicates) → LLM order kept, fallback: false', () => {
-    const llmOutput = [
-      SEEN_CHARS[0],
-      UNSEEN_CHARS[2],
-      UNSEEN_CHARS[0],
-      UNSEEN_CHARS[2], // duplicate ignored
-      ...UNSEEN_CHARS.slice(1),
-    ]
+    const tenUnseen = UNSEEN_CHARS.slice(0, 10)
+    const llmOutput = [SEEN_CHARS[0], tenUnseen[0], tenUnseen[1], tenUnseen[0], ...tenUnseen.slice(2)]
     const decision = nextSetDecision({
       history: perfectHistory,
       pool: pqPool,
@@ -405,9 +400,8 @@ describe('CYJ-92 pinyin_quest unseen-first attempts', () => {
       llmOutput,
       game: 'pinyin_quest',
     })
-    const expectedOrder = [UNSEEN_CHARS[2], UNSEEN_CHARS[0], ...UNSEEN_CHARS.slice(1, 8)]
     expect(decision.status).toBe(200)
-    expect(decision.body.characters.map((r) => r.character)).toEqual(expectedOrder)
+    expect(decision.body.characters.map((r) => r.character)).toEqual(tenUnseen)
     expect(decision.body.fallback).toBe(false)
   })
 
