@@ -3,6 +3,7 @@ import { useLocation, useNavigate } from 'react-router-dom'
 import { CharQuest, type QuizDirection } from './CharQuest'
 import { Modal } from '../../ui/Modal'
 import PinyinPop from '../PinyinPop'
+import WordFactory from '../WordFactory'
 
 interface Game {
   id: string
@@ -80,6 +81,23 @@ const GAMES: Game[] = [
       </svg>
     ),
   },
+  // CYJ-95: Word Factory moves to the 4th tile (between Pinyin Pop and
+  // Dictation Pro) and plays a local Chinese-word mockup in the shared Modal.
+  // Name, label, description, factory icon, and sun accent stay unchanged.
+  {
+    id: 'words',
+    name: 'Word Factory',
+    cn: '组词工厂',
+    desc: 'How many words can one character make? Fire up the word assembly line: turn 学 into 学生, 学习, 学校, 好学…',
+    skill: 'Vocabulary · Word building',
+    status: 'live',
+    accent: 'sun',
+    icon: (
+      <svg {...ICON_PROPS}>
+        <path d="M3 21V10l6 4V10l6 4V6h6v15H3Z" />
+      </svg>
+    ),
+  },
   {
     id: 'dictation',
     name: 'Dictation Pro',
@@ -108,20 +126,6 @@ const GAMES: Game[] = [
       <svg {...ICON_PROPS}>
         <path d="M12 5c-2-1.5-4.5-2-8-2v15c3.5 0 6 .5 8 2 2-1.5 4.5-2 8-2V3c-3.5 0-6 .5-8 2Z" />
         <path d="M12 5v15" />
-      </svg>
-    ),
-  },
-  {
-    id: 'words',
-    name: 'Word Factory',
-    cn: '组词工厂',
-    desc: 'How many words can one character make? Fire up the word assembly line: turn 学 into 学生, 学习, 学校, 好学…',
-    skill: 'Vocabulary · Word building',
-    status: 'soon',
-    accent: 'sun',
-    icon: (
-      <svg {...ICON_PROPS}>
-        <path d="M3 21V10l6 4V10l6 4V6h6v15H3Z" />
       </svg>
     ),
   },
@@ -167,6 +171,15 @@ export function GamePlaza({
   const closePinyinPop = () => {
     setPinyinPopOpen(false)
     if (location.pathname === '/games/pinyin-pop') navigate('/')
+  }
+  // CYJ-95: Word Factory modal — same local open + deep-link close pattern as
+  // Pinyin Pop above. Default dismissable Modal (no timer/run progress lost).
+  const [wordFactoryOpen, setWordFactoryOpen] = useState(
+    () => location.pathname === '/games/word-factory',
+  )
+  const closeWordFactory = () => {
+    setWordFactoryOpen(false)
+    if (location.pathname === '/games/word-factory') navigate('/')
   }
   // CYJ-51: either playable quiz card (CYJ-49 Pinyin Quest, CYJ-51 Char
   // Quest) mounts and auto-starts inside this section on Play; "Take a
@@ -247,6 +260,15 @@ export function GamePlaza({
               <button
                 type="button"
                 onClick={() => setPinyinPopOpen(true)}
+                disabled={!sessionReady}
+                className="push-btn lz-game-btn"
+              >
+                Play
+              </button>
+            ) : g.id === 'words' ? (
+              <button
+                type="button"
+                onClick={() => setWordFactoryOpen(true)}
                 disabled={!sessionReady}
                 className="push-btn lz-game-btn"
               >
@@ -351,6 +373,15 @@ export function GamePlaza({
           dismissable={false}
         >
           <PinyinPop embedded onExit={closePinyinPop} />
+        </Modal>
+      )}
+
+      {/* CYJ-95: the Word Factory mockup plays in the default dismissable
+          shared Modal; Play opens it in place and /games/word-factory stays
+          live as a deep link. */}
+      {wordFactoryOpen && (
+        <Modal open onClose={closeWordFactory} title="Word Factory 组词工厂">
+          <WordFactory embedded onExit={closeWordFactory} />
         </Modal>
       )}
     </section>

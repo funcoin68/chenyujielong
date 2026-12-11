@@ -25,6 +25,9 @@ export function AppRoutes() {
           played in a Modal on the landing page; the route stays as a deep
           link so a direct visit (or refresh) opens the modal. */}
       <Route path="/games/pinyin-pop" element={<Landing />} />
+      {/* CYJ-95: Word Factory 组词工厂 — flagless Game Plaza mockup in a
+          Landing Modal; the route stays live as a deep link. */}
+      <Route path="/games/word-factory" element={<Landing />} />
       {/* CYJ-77: /profile is not a route anymore — the profile is a modal on
           Landing; this catch-all serves the deep link by rendering Landing,
           which opens the modal and replaces the URL with /. */}
