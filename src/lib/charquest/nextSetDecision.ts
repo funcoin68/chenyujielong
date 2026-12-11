@@ -58,6 +58,25 @@ export function reinforcementCaps(recent: SessionHistoryEntry | undefined, size:
 }
 
 /**
+ * CYJ-94: size-10 Pinyin Quest retakes target an exact 3-correct /
+ * 7-incorrect split from `history[0]`, clamped to the categories actually
+ * present in that run (a short/missing category leaves slots for unseen then
+ * other-seen fill). Returns null for other game sizes or empty outcomes.
+ */
+export function pinyinQuestRetakeTarget(
+  recent: SessionHistoryEntry | undefined,
+  size: number,
+): ReinforcementCaps | null {
+  if (size !== 10) return null
+  const outcomes = new Map(recent?.results.map((r) => [r.character, r.correct]))
+  const correct = [...outcomes.values()].filter(Boolean).length
+  const wrong = outcomes.size - correct
+  if (correct === 0 && wrong === 0) return null
+  const maxCorrect = Math.min(3, correct)
+  return { maxCorrect, maxWrong: Math.min(7, wrong, size - maxCorrect) }
+}
+
+/**
  * Builds the PostgREST path for the caller's recent history (CYJ-45). The
  * userId is the SESSION-derived id (never client input) and the filter is
  * always user_id=eq.<caller> — this is the read-scoping boundary. The
@@ -165,7 +184,8 @@ export function nextSetDecision(args: {
   }
 
   const recent = history[0]
-  const { maxCorrect, maxWrong } = reinforcementCaps(recent, size)
+  const pinyinTarget = args.game === 'pinyin_quest' ? pinyinQuestRetakeTarget(recent, size) : null
+  const { maxCorrect, maxWrong } = pinyinTarget ?? reinforcementCaps(recent, size)
   const recentOutcomes = new Map(recent.results.map((r) => [r.character, r.correct]))
   const recentCorrect = new Set([...recentOutcomes].filter(([, ok]) => ok).map(([c]) => c))
   const recentWrong = new Set([...recentOutcomes].filter(([, ok]) => !ok).map(([c]) => c))
@@ -185,7 +205,10 @@ export function nextSetDecision(args: {
     const top = picked.slice(0, size)
     const correctCount = top.filter((r) => recentCorrect.has(r.character)).length
     const wrongCount = top.filter((r) => recentWrong.has(r.character)).length
-    if (top.length === size && correctCount <= maxCorrect && wrongCount <= maxWrong) {
+    const splitMatches = pinyinTarget
+      ? correctCount === maxCorrect && wrongCount === maxWrong
+      : correctCount <= maxCorrect && wrongCount <= maxWrong
+    if (top.length === size && splitMatches) {
       return {
         status: 200,
         body: {

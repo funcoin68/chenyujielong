@@ -619,17 +619,22 @@ describe('CYJ-94 Pinyin Quest 10-question attempts and 3/7 retakes', () => {
   it('CYJ-94 AC #4: missing incorrect category (3 correct, 0 incorrect) fills 7 unseen, or other seen when unseen run out', () => {
     const recentCorrect = ['一', '二', '三']
     const history: SessionHistoryEntry[] = [{ sessionId: 'latest', score: '3/3', results: outcomes(recentCorrect) }]
-    const unseenChars = CHARS.slice(3, 10)
-    const allUnseen = nextSetDecision({ history, pool: bigPool, size: 10, llmOutput: null, game: 'pinyin_quest' })
-    expect(allUnseen.body.fallback).toBe(true)
-    expect(countIn(charsOf(allUnseen), recentCorrect)).toBe(3)
-    expect(countIn(charsOf(allUnseen), unseenChars)).toBe(7)
-    expect(new Set(charsOf(allUnseen)).size).toBe(10)
-
-    // Only 4 unseen rows (七..十); the remaining 3 slots come from older-seen 人, 口, 手.
+    const unseenChars = ['四', '五', '六', '七', '八', '九', '十']
+    const olderSeen = ['人', '口', '手', '足']
     const olderHistory: SessionHistoryEntry[] = [
-      { sessionId: 'older', score: '4/4', results: outcomes(['人', '口', '手', '足']) },
+      { sessionId: 'older', score: '4/4', results: outcomes(olderSeen) },
     ]
+
+    const allUnseen = nextSetDecision({ history: [...history, ...olderHistory], pool: bigPool, size: 10, llmOutput: null, game: 'pinyin_quest' })
+    expect(allUnseen.body.fallback).toBe(true)
+    const allChars = charsOf(allUnseen)
+    expect(allChars).toHaveLength(10)
+    expect(new Set(allChars).size).toBe(10)
+    expect(countIn(allChars, recentCorrect)).toBe(3)
+    expect(countIn(allChars, unseenChars)).toBe(7)
+    expect(countIn(allChars, olderSeen)).toBe(0)
+
+    // Only 4 unseen rows (七..十) in the pool; the remaining 3 slots come from older-seen rows.
     const shortUnseenPool = [...bigPool.slice(0, 3), ...bigPool.slice(6, 10), ...bigPool.slice(10, 14)]
     const filled = nextSetDecision({ history: [...history, ...olderHistory], pool: shortUnseenPool, size: 10, llmOutput: null, game: 'pinyin_quest' })
     const chars = charsOf(filled)
@@ -637,7 +642,7 @@ describe('CYJ-94 Pinyin Quest 10-question attempts and 3/7 retakes', () => {
     expect(new Set(chars).size).toBe(10)
     expect(countIn(chars, recentCorrect)).toBe(3)
     expect(countIn(chars, CHARS.slice(6, 10))).toBe(4)
-    expect(countIn(chars, ['人', '口', '手'])).toBe(3)
+    expect(countIn(chars, olderSeen)).toBe(3)
   })
 })
 

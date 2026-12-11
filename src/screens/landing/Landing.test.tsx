@@ -2156,9 +2156,17 @@ describe('Quest Han characters use the Song stack (CYJ-76)', () => {
     { character: '丙', pinyin: ['bǐng'], complexity: 2 },
     { character: '丁', pinyin: ['dīng'], complexity: 2 },
   ]
+  const EXTRA_PQ_ROWS = [
+    { character: '戊', pinyin: ['wù'], complexity: 1 },
+    { character: '己', pinyin: ['jǐ'], complexity: 1 },
+    { character: '庚', pinyin: ['gēng'], complexity: 1 },
+    { character: '辛', pinyin: ['xīn'], complexity: 1 },
+    { character: '壬', pinyin: ['rén'], complexity: 1 },
+    { character: '癸', pinyin: ['guǐ'], complexity: 1 },
+  ]
   // The round deck's romanized readings, for tying Han options to the prompt
   // (signed-in autoStart rounds deal the API deck — CYJ-49 AC #4).
-  const readingOf = new Map(API_ROWS.map((r) => [r.character, r.pinyin[0]]))
+  const readingOf = new Map([...API_ROWS, ...EXTRA_PQ_ROWS].map((r) => [r.character, r.pinyin[0]]))
 
   function findButton(root: ParentNode, label: string) {
     return Array.from(root.querySelectorAll('button')).find(
@@ -2189,9 +2197,13 @@ describe('Quest Han characters use the Song stack (CYJ-76)', () => {
         return Promise.resolve(new Response(JSON.stringify({ user: USER }), { status: 200 }))
       }
       if (url.includes('/char-quest/next-set')) {
+        // CYJ-94: Pinyin Quest rounds require 10 rows; Char Quest still uses
+        // the first 4. The extra rows carry distinct readings so both
+        // directions keep 4 unambiguous options on every question.
+        const rows = url.includes('game=pinyin_quest') ? [...API_ROWS, ...EXTRA_PQ_ROWS] : API_ROWS
         return Promise.resolve(
           new Response(
-            JSON.stringify({ characters: API_ROWS, based_on_sessions: [], fallback: false }),
+            JSON.stringify({ characters: rows, based_on_sessions: [], fallback: false }),
             { status: 200 },
           ),
         )
