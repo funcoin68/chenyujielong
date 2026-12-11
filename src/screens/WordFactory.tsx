@@ -67,7 +67,7 @@ export default function WordFactory({
     <Shell className="wf">
       {!embedded && (
         <header className="wf-topbar">
-          <Link to="/" className="wf-btn wf-btn--ghost">
+          <Link to="/" className="btn btn-outline">
             ← Plaza
           </Link>
           <h1 className="wf-title">
@@ -126,7 +126,7 @@ export default function WordFactory({
       <div className="wf-controls">
         <button
           type="button"
-          className="wf-btn wf-btn--ghost"
+          className="btn btn-outline"
           onClick={undo}
           disabled={answer.length <= 1}
         >
@@ -134,7 +134,7 @@ export default function WordFactory({
         </button>
         <button
           type="button"
-          className="wf-btn wf-btn--ghost"
+          className="btn btn-outline"
           onClick={clear}
           disabled={answer.length <= 1}
         >
@@ -142,7 +142,7 @@ export default function WordFactory({
         </button>
         <button
           type="button"
-          className="wf-btn wf-btn--primary"
+          className="btn btn-primary"
           onClick={submit}
           disabled={!canSubmit(answer, length)}
         >
@@ -163,7 +163,7 @@ export default function WordFactory({
 
       {embedded && onExit && (
         <div className="wf-exit">
-          <button type="button" onClick={onExit} className="wf-btn wf-btn--ghost">
+          <button type="button" onClick={onExit} className="btn btn-outline">
             Back to plaza
           </button>
         </div>

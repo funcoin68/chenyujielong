@@ -148,52 +148,55 @@
   gap: var(--space-2);
 }
 
-/* Landing .push-btn recipe (Landing.css is .miaoyu-scoped; standalone
-   /games/word-factory needs its own copy). */
-.wf-btn {
-  --push: 4px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: var(--space-1);
-  min-height: 44px;
-  padding: 0.5rem 1.1rem;
-  font: inherit;
-  font-weight: 800;
-  font-size: 1rem;
-  border: 2px solid hsl(var(--lz-ink));
-  border-radius: 999px;
+/* ---- landing-primitive overrides (scoped to this game, PinyinPop precedent) ---- */
+
+/* .btn-primary (Submit) → .push-btn pink recipe */
+.wf .btn-primary {
   background: hsl(var(--lz-pink));
   color: hsl(var(--lz-ink));
-  box-shadow: var(--push) var(--push) 0 0 hsl(var(--lz-ink));
-  cursor: pointer;
+  border: 2px solid hsl(var(--lz-ink));
+  border-radius: 999px;
+  box-shadow: 4px 4px 0 0 hsl(var(--lz-ink));
+  font-weight: 800;
   text-decoration: none;
-  transition: transform 120ms ease-out, box-shadow 120ms ease-out,
-    background-color 120ms ease-out;
 }
 
-.wf-btn:hover:not(:disabled) {
+.wf .btn-primary:hover:not(:disabled) {
   background: hsl(317 100% 84%);
   transform: translate(2px, 2px);
   box-shadow: 2px 2px 0 0 hsl(var(--lz-ink));
 }
 
-.wf-btn:active:not(:disabled) {
-  transform: translate(var(--push), var(--push));
+.wf .btn-primary:active:not(:disabled) {
+  transform: translate(4px, 4px);
   box-shadow: 0 0 0 0 hsl(var(--lz-ink));
 }
 
-.wf-btn:disabled {
+/* .btn-outline (← Plaza / Undo / Clear / Back to plaza) → .push-btn--ghost recipe */
+.wf .btn-outline {
+  background: hsl(var(--lz-bg));
+  color: hsl(var(--lz-ink));
+  border: 2px solid hsl(var(--lz-ink));
+  border-radius: 999px;
+  box-shadow: 4px 4px 0 0 hsl(var(--lz-ink));
+  font-weight: 800;
+  text-decoration: none;
+}
+
+.wf .btn-outline:hover:not(:disabled) {
+  background: hsl(var(--lz-pink-ghost));
+  transform: translate(2px, 2px);
+  box-shadow: 2px 2px 0 0 hsl(var(--lz-ink));
+}
+
+.wf .btn-outline:active:not(:disabled) {
+  transform: translate(4px, 4px);
+  box-shadow: 0 0 0 0 hsl(var(--lz-ink));
+}
+
+.wf .btn:disabled {
   opacity: 0.45;
   cursor: not-allowed;
-}
-
-.wf-btn--ghost {
-  background: hsl(var(--lz-bg));
-}
-
-.wf-btn--ghost:hover:not(:disabled) {
-  background: hsl(var(--lz-pink-ghost));
 }
 
 .wf-feedback {
