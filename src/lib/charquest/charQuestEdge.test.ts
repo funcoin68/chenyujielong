@@ -38,6 +38,9 @@ let historyRows: { id: string; score: string; result: Record<string, string> }[]
 let poolRows: { character: string; pinyin: string[]; complexity: number }[] = []
 let kimiPrompts: string[] = []
 let kimiReply = '[]'
+let kimiStatus = 200
+let characterInsertStatus = 201
+let insertedCharacterRows: { character: string; pinyin: string[]; complexity: number }[] = []
 
 function jsonResponse(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
@@ -54,9 +57,18 @@ async function mockFetch(input: RequestInfo | URL, init?: RequestInit): Promise<
   if (url.startsWith(`${ENV.KIMI_BASE_URL}/v1/messages`)) {
     const body = JSON.parse(String(init?.body)) as { messages: { content: string }[] }
     kimiPrompts.push(body.messages[0].content)
+    if (kimiStatus !== 200) return jsonResponse({ error: 'kimi down' }, kimiStatus)
     return jsonResponse({ content: [{ text: kimiReply }] })
   }
   if (url.startsWith(`${SUPABASE_URL}/rest/v1/chinese_characters`)) {
+    if (init?.method === 'POST') {
+      if (characterInsertStatus !== 201) return jsonResponse({ error: 'insert failed' }, characterInsertStatus)
+      const rows = JSON.parse(String(init.body)) as typeof insertedCharacterRows
+      const fresh = rows.filter((r) => !poolRows.some((p) => p.character === r.character))
+      poolRows.push(...fresh)
+      insertedCharacterRows.push(...fresh)
+      return jsonResponse(fresh, 201)
+    }
     if (url.includes('select=character,pinyin,complexity')) return jsonResponse(poolRows)
     return jsonResponse(knownCharacters)
   }
@@ -118,6 +130,9 @@ beforeEach(() => {
   poolRows = []
   kimiPrompts = []
   kimiReply = '[]'
+  kimiStatus = 200
+  characterInsertStatus = 201
+  insertedCharacterRows = []
 })
 
 describe('char-quest edge GET /next-set retakes (CYJ-93)', () => {
@@ -149,6 +164,91 @@ describe('char-quest edge GET /next-set retakes (CYJ-93)', () => {
     expect(kimiPrompts).toHaveLength(0)
     expect(body.fallback).toBe(false)
     expect(body.characters).toHaveLength(3)
+  })
+})
+
+describe('char-quest edge GET /next-set 10-question Pinyin Quest (CYJ-94)', () => {
+  const POOL_CHARS = ['一', '二', '三', '四', '五', '六', '七', '八', '九', '十', '人', '口']
+  const makePool = (chars: string[], complexity = 1) =>
+    chars.map((c, i) => ({ character: c, pinyin: [`p${i}-${c}`], complexity }))
+  const generatedReply = (chars: string[], complexity = 1) =>
+    JSON.stringify(chars.map((c, i) => ({ character: c, pinyin: [`p${i}-${c}`], complexity })))
+  const charsOf = (body: { characters: { character: string }[] }) => body.characters.map((r) => r.character)
+
+  it('GET /next-set?size=10&game=pinyin_quest returns 10 rows with 3 correct + 7 incorrect from the latest stored pinyin_quest row', async () => {
+    sessionUserId = 'user-cyj94-retake'
+    poolRows = makePool(POOL_CHARS)
+    historyRows = [
+      { id: 'h2', score: '4/12', result: { 一: 'y', 二: 'y', 三: 'y', 四: 'y', 五: 'n', 六: 'n', 七: 'n', 八: 'n', 九: 'n', 十: 'n', 人: 'n', 口: 'n' } },
+      { id: 'h1', score: '1/1', result: { 手: 'y' } },
+    ]
+    kimiReply = '["一","二","三","五","六","七","八","九","十","人"]'
+
+    const res = await handler!(request('/next-set?size=10&game=pinyin_quest'))
+    expect(res.status).toBe(200)
+    const body = await res.json()
+    expect(kimiPrompts).toHaveLength(1)
+    expect(kimiPrompts[0]).toMatch(/exactly 3 characters they got right/)
+    expect(body.fallback).toBe(false)
+    expect(body.based_on_sessions).toEqual(['h2', 'h1'])
+    expect(body.characters).toHaveLength(10)
+    expect(new Set(charsOf(body)).size).toBe(10)
+    expect(charsOf(body).filter((c) => ['一', '二', '三', '四'].includes(c))).toHaveLength(3)
+    expect(charsOf(body).filter((c) => ['五', '六', '七', '八', '九', '十', '人', '口'].includes(c))).toHaveLength(7)
+  })
+
+  it('short first-time and retake pools call Kimi generation, POST new rows to /chinese_characters, and return 10 distinct questions with no repeats', async () => {
+    // First-time: only 3 complexity-1 rows (+ 2 harder rows that must not pad a beginner).
+    sessionUserId = 'user-cyj94-first'
+    poolRows = [...makePool(['一', '二', '三']), ...makePool(['学', '爱'], 4)]
+    kimiReply = generatedReply(['四', '五', '六', '七', '八', '九', '十', '人'])
+    const first = await handler!(request('/next-set?size=10&game=pinyin_quest'))
+    expect(first.status).toBe(200)
+    const firstBody = await first.json()
+    expect(kimiPrompts).toHaveLength(1)
+    expect(insertedCharacterRows).toHaveLength(7)
+    expect(firstBody.fallback).toBe(false)
+    expect(charsOf(firstBody)).toHaveLength(10)
+    expect(new Set(charsOf(firstBody)).size).toBe(10)
+    expect(firstBody.characters.every((r: { complexity: number }) => r.complexity === 1)).toBe(true)
+
+    // Retake: 4 eligible rows + 6 generated → 10 distinct rows from a single Kimi call.
+    sessionUserId = 'user-cyj94-retake-short'
+    poolRows = makePool(['一', '二', '三', '四'])
+    insertedCharacterRows = []
+    historyRows = [{ id: 'h1', score: '2/4', result: { 一: 'y', 二: 'y', 三: 'n', 四: 'n' } }]
+    kimiReply = generatedReply(['五', '六', '七', '八', '九', '十'])
+    const retake = await handler!(request('/next-set?size=10&game=pinyin_quest'))
+    expect(retake.status).toBe(200)
+    const retakeBody = await retake.json()
+    expect(kimiPrompts).toHaveLength(2)
+    expect(insertedCharacterRows).toHaveLength(6)
+    expect(retakeBody.fallback).toBe(true)
+    expect(charsOf(retakeBody)).toHaveLength(10)
+    expect(new Set(charsOf(retakeBody)).size).toBe(10)
+    expect(charsOf(retakeBody).filter((c) => ['一', '二', '三', '四'].includes(c))).toHaveLength(4)
+  })
+
+  it('Kimi generation failure, malformed generation JSON, failed character insert, or a pool still <10 after generation returns 503 (never a short 200)', async () => {
+    const fullReply = generatedReply(['三', '四', '五', '六', '七', '八', '九', '十', '人', '口'])
+    const cases: [string, string, number, number, number][] = [
+      // [user, kimiReply, kimiStatus, insertStatus, expectedInserted]
+      ['user-cyj94-fail-http', '[]', 500, 201, 0],
+      ['user-cyj94-fail-json', 'Sorry, here are some characters', 200, 201, 0],
+      ['user-cyj94-fail-insert', fullReply, 200, 500, 0],
+      ['user-cyj94-fail-short', generatedReply(['三', '四']), 200, 201, 2],
+    ]
+    for (const [user, reply, kStatus, iStatus, insertedCount] of cases) {
+      sessionUserId = user
+      poolRows = makePool(['一', '二'])
+      kimiReply = reply
+      kimiStatus = kStatus
+      characterInsertStatus = iStatus
+      const res = await handler!(request('/next-set?size=10&game=pinyin_quest'))
+      expect(res.status).toBe(503)
+      expect(await res.json()).toHaveProperty('error')
+      expect(insertedCharacterRows).toHaveLength(insertedCount)
+    }
   })
 })
 

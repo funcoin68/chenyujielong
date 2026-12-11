@@ -60,7 +60,7 @@ export const CHAR_CARDS: CharCard[] = [
 ]
 
 export const QUESTIONS_PER_ROUND = 10
-export const PINYIN_QUEST_QUESTIONS_PER_ROUND = 3
+export const PINYIN_QUEST_QUESTIONS_PER_ROUND = 10
 export const POINTS_CORRECT = 10
 
 export interface Question {

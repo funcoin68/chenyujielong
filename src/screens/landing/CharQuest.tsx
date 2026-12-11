@@ -167,6 +167,15 @@ export function CharQuest({
     void fetchNextSet(roundSize, gameType).then((result) => {
       inFlightRef.current = false
       if (result.kind === 'ok') {
+        // CYJ-94 AC #6: a short signed-in Pinyin Quest set never starts a
+        // partial attempt — surface the error phase with Retry instead.
+        if (direction === 'pinyin-to-char' && result.characters.length < roundSize) {
+          setErrorMessage(
+            `Only ${result.characters.length} questions are available right now — please retry in a moment.`,
+          )
+          setPhase('error')
+          return
+        }
         beginRound(
           direction === 'pinyin-to-char'
             ? buildReverseRoundFromCharacters(result.characters)

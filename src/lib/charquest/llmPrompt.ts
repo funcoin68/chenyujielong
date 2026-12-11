@@ -7,6 +7,7 @@
  */
 
 import type { CharacterPoolRow } from './deterministicSet.ts'
+import type { GameType } from './parseResultBody.ts'
 import type { ReinforcementCaps, SessionHistoryEntry } from './nextSetDecision.ts'
 
 /**
@@ -24,6 +25,7 @@ export function buildNextSetPrompt(
   size: number,
   pool: CharacterPoolRow[],
   caps?: ReinforcementCaps,
+  game?: GameType,
 ): string {
   const complexityByCharacter = new Map(pool.map((row) => [row.character, row.complexity]))
   const lines = history.map((session, i) => {
@@ -41,9 +43,11 @@ export function buildNextSetPrompt(
     ...lines,
     '',
     `Pick exactly ${size} Chinese characters for their next quiz: mostly characters they got wrong or have not seen, at a difficulty matching their level.`,
-    ...(caps
-      ? [`Reinforcement caps: include at most ${caps.maxCorrect} characters they got right in Session 1 and at most ${caps.maxWrong} they got wrong in Session 1; prioritize characters they got wrong last run or have not seen.`]
-      : []),
+    ...(game === 'pinyin_quest' && size === 10 && history.length > 0
+      ? ['Retake target: include exactly 3 characters they got right in Session 1 and 7 they got wrong in Session 1 (or as many as they got right/wrong if fewer than that); fill any remaining slots with unseen characters.']
+      : caps
+        ? [`Reinforcement caps: include at most ${caps.maxCorrect} characters they got right in Session 1 and at most ${caps.maxWrong} they got wrong in Session 1; prioritize characters they got wrong last run or have not seen.`]
+        : []),
     `Respond with a JSON array of exactly ${size} single characters and nothing else — no prose, no markdown, no explanation.`,
   ].join('\n')
 }

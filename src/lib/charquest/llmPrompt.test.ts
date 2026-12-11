@@ -75,6 +75,16 @@ describe('buildNextSetPrompt (CYJ-41)', () => {
     expect(prompt).toContain('at most 2')
     expect(prompt).toMatch(/wrong or have not seen|wrong last run or have not seen/i)
   })
+
+  it('CYJ-94: pinyin_quest size-10 retake prompt requests an exact 3-correct / 7-incorrect split', () => {
+    const prompt = buildNextSetPrompt(history, 10, pool, { maxCorrect: 3, maxWrong: 7 }, 'pinyin_quest')
+    expect(prompt).toMatch(/exactly 3 characters they got right in Session 1/)
+    expect(prompt).toMatch(/7 they got wrong in Session 1/)
+    expect(prompt).toMatch(/unseen/i)
+
+    const charQuestPrompt = buildNextSetPrompt(history, 10, pool, { maxCorrect: 3, maxWrong: 6 }, 'char_quest')
+    expect(charQuestPrompt).not.toContain('exactly 3 characters they got right')
+  })
 })
 
 describe('parseLlmCharacterList (CYJ-41)', () => {

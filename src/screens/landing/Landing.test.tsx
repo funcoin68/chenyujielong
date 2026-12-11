@@ -2156,9 +2156,17 @@ describe('Quest Han characters use the Song stack (CYJ-76)', () => {
     { character: '丙', pinyin: ['bǐng'], complexity: 2 },
     { character: '丁', pinyin: ['dīng'], complexity: 2 },
   ]
+  const EXTRA_PQ_ROWS = [
+    { character: '戊', pinyin: ['wù'], complexity: 1 },
+    { character: '己', pinyin: ['jǐ'], complexity: 1 },
+    { character: '庚', pinyin: ['gēng'], complexity: 1 },
+    { character: '辛', pinyin: ['xīn'], complexity: 1 },
+    { character: '壬', pinyin: ['rén'], complexity: 1 },
+    { character: '癸', pinyin: ['guǐ'], complexity: 1 },
+  ]
   // The round deck's romanized readings, for tying Han options to the prompt
   // (signed-in autoStart rounds deal the API deck — CYJ-49 AC #4).
-  const readingOf = new Map(API_ROWS.map((r) => [r.character, r.pinyin[0]]))
+  const readingOf = new Map([...API_ROWS, ...EXTRA_PQ_ROWS].map((r) => [r.character, r.pinyin[0]]))
 
   function findButton(root: ParentNode, label: string) {
     return Array.from(root.querySelectorAll('button')).find(
@@ -2189,9 +2197,13 @@ describe('Quest Han characters use the Song stack (CYJ-76)', () => {
         return Promise.resolve(new Response(JSON.stringify({ user: USER }), { status: 200 }))
       }
       if (url.includes('/char-quest/next-set')) {
+        // CYJ-94: Pinyin Quest rounds require 10 rows; Char Quest still uses
+        // the first 4. The extra rows carry distinct readings so both
+        // directions keep 4 unambiguous options on every question.
+        const rows = url.includes('game=pinyin_quest') ? [...API_ROWS, ...EXTRA_PQ_ROWS] : API_ROWS
         return Promise.resolve(
           new Response(
-            JSON.stringify({ characters: API_ROWS, based_on_sessions: [], fallback: false }),
+            JSON.stringify({ characters: rows, based_on_sessions: [], fallback: false }),
             { status: 200 },
           ),
         )
@@ -2259,11 +2271,19 @@ describe('Pinyin Quest (CYJ-49)', () => {
     avatar_url: null,
   }
   // Characters deliberately NOT in CHAR_CARDS (same discipline as CYJ-43).
+  // CYJ-94: Pinyin Quest rounds are 10 questions, so the signed-in fixture
+  // carries 10 distinct characters with distinct readings.
   const API_ROWS = [
     { character: '甲', pinyin: ['jiǎ'], complexity: 1 },
     { character: '乙', pinyin: ['yǐ'], complexity: 1 },
     { character: '丙', pinyin: ['bǐng'], complexity: 2 },
     { character: '丁', pinyin: ['dīng'], complexity: 2 },
+    { character: '戊', pinyin: ['wù'], complexity: 1 },
+    { character: '己', pinyin: ['jǐ'], complexity: 1 },
+    { character: '庚', pinyin: ['gēng'], complexity: 1 },
+    { character: '辛', pinyin: ['xīn'], complexity: 1 },
+    { character: '壬', pinyin: ['rén'], complexity: 1 },
+    { character: '癸', pinyin: ['guǐ'], complexity: 1 },
   ]
   const pinyinOf = new Map(CHAR_CARDS.map((c) => [c.char, c.pinyin]))
 
@@ -2403,6 +2423,7 @@ describe('Pinyin Quest (CYJ-49)', () => {
 
     const card = plazaQuestCard(container)!
     expect(card.classList.contains('cq-card--expanded')).toBe(true)
+    expect(card.querySelector('.cq-chip-sun .mono')?.textContent).toBe('1/10')
     const prompt = card.querySelector('.cq-char')!.textContent!
     // The prompt is a pinyin reading, not a character.
     expect([...pinyinOf.values()]).toContain(prompt)
@@ -2433,7 +2454,7 @@ describe('Pinyin Quest (CYJ-49)', () => {
       await act(async () => {
         vi.advanceTimersByTime(1000)
       })
-      expect(card.querySelector('.cq-chip-sun .mono')?.textContent).toBe('2/3')
+      expect(card.querySelector('.cq-chip-sun .mono')?.textContent).toBe('2/10')
 
       // Q2 wrong: holds past the advance window with the shared feedback UI.
       const firstPrompt = card.querySelector('.cq-char')!.textContent!
@@ -2442,7 +2463,7 @@ describe('Pinyin Quest (CYJ-49)', () => {
         vi.advanceTimersByTime(2000)
       })
       expect(card.querySelector('.cq-char')?.textContent).toBe(firstPrompt)
-      expect(card.querySelector('.cq-chip-sun .mono')?.textContent).toBe('2/3')
+      expect(card.querySelector('.cq-chip-sun .mono')?.textContent).toBe('2/10')
       const correctChar = Array.from(
         card.querySelectorAll<HTMLButtonElement>('.cq-option'),
       ).find((b) => pinyinOf.get(b.textContent ?? '') === firstPrompt)!.textContent
@@ -2453,7 +2474,7 @@ describe('Pinyin Quest (CYJ-49)', () => {
       await act(async () => {
         findButton(card, 'Next')!.click()
       })
-      expect(card.querySelector('.cq-chip-sun .mono')?.textContent).toBe('3/3')
+      expect(card.querySelector('.cq-chip-sun .mono')?.textContent).toBe('3/10')
     } finally {
       vi.useRealTimers()
     }
@@ -2471,7 +2492,7 @@ describe('Pinyin Quest (CYJ-49)', () => {
 
     vi.useFakeTimers()
     try {
-      for (let i = 0; i < 3; i++) {
+      for (let i = 0; i < 10; i++) {
         await act(async () => {
           guestCorrectOption(container).click()
           vi.advanceTimersByTime(1000)
@@ -2485,10 +2506,10 @@ describe('Pinyin Quest (CYJ-49)', () => {
     const card = plazaQuestCard(container)!
     expect(card.classList.contains('cq-card--expanded')).toBe(true)
     expect(card.querySelector('.cq-result')?.textContent).toContain('Round complete!')
-    expect(card.querySelector('.lz-modal-den')?.textContent).toBe('/30')
+    expect(card.querySelector('.lz-modal-den')?.textContent).toBe('/100')
     expect(resultCallsOf(fetchSpy)).toHaveLength(0)
     // Per-direction best score: the reverse game never touches the hero key.
-    expect(localStorage.getItem('miaoyu-pinyinquest-best')).toBe(String(3 * POINTS_CORRECT))
+    expect(localStorage.getItem('miaoyu-pinyinquest-best')).toBe(String(10 * POINTS_CORRECT))
     expect(localStorage.getItem('miaoyu-charquest-best')).toBeNull()
 
     await act(async () => {
@@ -2510,7 +2531,7 @@ describe('Pinyin Quest (CYJ-49)', () => {
     await clickPlazaPlay(container)
 
     const [requestUrl] = nextSetCallsOf(fetchSpy)[0] as unknown as [string]
-    expect(requestUrl).toBe('https://fn.example/char-quest/next-set?size=3&game=pinyin_quest')
+    expect(requestUrl).toBe('https://fn.example/char-quest/next-set?size=10&game=pinyin_quest')
 
     const card = plazaQuestCard(container)!
     vi.useFakeTimers()
@@ -2532,15 +2553,43 @@ describe('Pinyin Quest (CYJ-49)', () => {
     await flushMicrotasks()
 
     expect(card.querySelector('.cq-result')?.textContent).toContain('Round complete!')
-    expect(card.querySelector('.lz-modal-den')?.textContent).toBe('/30')
+    expect(card.querySelector('.lz-modal-den')?.textContent).toBe('/100')
     const saveCalls = resultCallsOf(fetchSpy)
     expect(saveCalls).toHaveLength(1)
     const [, init] = saveCalls[0] as unknown as [string, RequestInit]
     const body = JSON.parse(init.body as string)
     expect(body.game_type).toBe('pinyin_quest')
-    expect(body.score).toBe('4/4')
-    expect(body.result).toEqual({ 甲: 'y', 乙: 'y', 丙: 'y', 丁: 'y' })
+    expect(body.score).toBe('10/10')
+    expect(body.result).toEqual(Object.fromEntries(API_ROWS.map((r) => [r.character, 'y'])))
     expect(parseResultBody(body).ok).toBe(true)
+  })
+
+  // CYJ-94 AC #6: a short (<10) 200 set or a 503 generation failure never
+  // starts a short attempt — the quiz shows role="alert" with Retry instead.
+  it('signed-in Pinyin Quest shows role="alert" error with Retry and never renders playing options on a short set or 503', async () => {
+    for (const response of [
+      new Response(JSON.stringify({ characters: API_ROWS.slice(0, 4), based_on_sessions: [], fallback: false }), { status: 200 }),
+      new Response(JSON.stringify({ error: 'question generation failed' }), { status: 503 }),
+    ]) {
+      const fetchSpy = vi.fn((input: RequestInfo | URL) => {
+        const url = String(input)
+        if (url.endsWith('/auth/me')) {
+          return Promise.resolve(new Response(JSON.stringify({ user: CYJ49_USER }), { status: 200 }))
+        }
+        if (url.includes('/char-quest/next-set')) return Promise.resolve(response.clone())
+        return Promise.resolve(new Response('{"error":"unauthorized"}', { status: 401 }))
+      })
+      vi.stubGlobal('fetch', fetchSpy)
+      const container = await renderLanding('/')
+      await flushMicrotasks()
+      await clickPlazaPlay(container)
+
+      const card = plazaQuestCard(container)!
+      expect(card.querySelector('[role="alert"]')).not.toBeNull()
+      expect(card.querySelector('.cq-options')).toBeNull()
+      expect(findButton(card, 'Retry')).toBeDefined()
+      expect(resultCallsOf(fetchSpy)).toHaveLength(0)
+    }
   })
 
   // AC #5: confirmed end-early fires no result-save call and exits the
@@ -2615,7 +2664,7 @@ describe('Pinyin Quest (CYJ-49)', () => {
     await clickPlazaPlay(container)
     const freshCard = plazaQuestCard(container)!
     expect(freshCard.classList.contains('cq-card--expanded')).toBe(true)
-    expect(freshCard.querySelector('.cq-chip-sun .mono')?.textContent).toBe('1/3')
+    expect(freshCard.querySelector('.cq-chip-sun .mono')?.textContent).toBe('1/10')
     expect(freshCard.querySelectorAll('.cq-option')).toHaveLength(4)
   })
 
@@ -2677,7 +2726,7 @@ describe('Pinyin Quest (CYJ-49)', () => {
       await clickPlazaPlay(container)
       const card = plazaQuestCard(container)!
       expect(card.classList.contains('cq-card--expanded')).toBe(true)
-      expect(card.querySelector('.cq-chip-sun .mono')?.textContent).toBe('1/3')
+      expect(card.querySelector('.cq-chip-sun .mono')?.textContent).toBe('1/10')
       expect(card.querySelectorAll('.cq-option')).toHaveLength(4)
 
       vi.useFakeTimers()
