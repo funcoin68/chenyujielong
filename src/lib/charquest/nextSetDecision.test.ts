@@ -545,6 +545,14 @@ describe('CYJ-94 Pinyin Quest 10-question attempts and 3/7 retakes', () => {
   const countIn = (chars: string[], subset: string[]) => chars.filter((c) => subset.includes(c)).length
   const outcomes = (chars: string[], wrongAt: number[] = []) =>
     chars.map((character, i) => ({ character, correct: !wrongAt.includes(i) }))
+  const session = (sessionId: string, correct: string[], wrong: string[] = []): SessionHistoryEntry => ({
+    sessionId,
+    score: `${correct.length}/${correct.length + wrong.length}`,
+    results: [
+      ...correct.map((character) => ({ character, correct: true })),
+      ...wrong.map((character) => ({ character, correct: false })),
+    ],
+  })
 
   it('CYJ-94 AC #1: pinyin_quest first-time attempt with ≥10 complexity-1 rows returns exactly 10 distinct rows (fallback: false)', () => {
     const mixedPool = [...bigPool.slice(0, 12), { character: '龘', pinyin: ['dá'], complexity: 9 }]
@@ -560,10 +568,7 @@ describe('CYJ-94 Pinyin Quest 10-question attempts and 3/7 retakes', () => {
   it('CYJ-94 AC #2/#3: pinyin_quest size-10 retake with ≥3 correct + ≥7 incorrect in history[0] returns exactly 3 recent-correct + 7 recent-incorrect', () => {
     const recentCorrect = ['一', '二', '三', '四']
     const recentWrong = ['五', '六', '七', '八', '九', '十', '人', '口']
-    const history: SessionHistoryEntry[] = [
-      { sessionId: 'latest', score: '4/12', results: outcomes(recentCorrect).concat(outcomes(recentWrong).map((r) => ({ ...r, correct: false }))) },
-      { sessionId: 'older', score: '2/2', results: outcomes(['手', '足']) },
-    ]
+    const history = [session('latest', recentCorrect, recentWrong), session('older', ['手', '足'])]
 
     for (const llmOutput of [null, [...recentCorrect, ...recentWrong, '手', '足']]) {
       const decision = nextSetDecision({ history, pool: bigPool, size: 10, llmOutput, game: 'pinyin_quest' })
@@ -594,10 +599,7 @@ describe('CYJ-94 Pinyin Quest 10-question attempts and 3/7 retakes', () => {
   it('CYJ-94 AC #4: short correct category (1 correct, 7 incorrect) fills 2 unseen first, then other seen', () => {
     const recentCorrect = ['一']
     const recentWrong = ['二', '三', '四', '五', '六', '七', '八']
-    const history: SessionHistoryEntry[] = [
-      { sessionId: 'latest', score: '1/8', results: outcomes(recentCorrect).concat(outcomes(recentWrong).map((r) => ({ ...r, correct: false }))) },
-      { sessionId: 'older', score: '2/2', results: outcomes(['人', '口']) },
-    ]
+    const history = [session('latest', recentCorrect, recentWrong), session('older', ['人', '口'])]
     // 10 pool rows: 8 recent + 2 unseen (九, 十) → both unseen slots fill the 2 remaining.
     const unseenPool = bigPool.slice(0, 10)
     const withUnseen = nextSetDecision({ history, pool: unseenPool, size: 10, llmOutput: null, game: 'pinyin_quest' })
@@ -618,14 +620,11 @@ describe('CYJ-94 Pinyin Quest 10-question attempts and 3/7 retakes', () => {
 
   it('CYJ-94 AC #4: missing incorrect category (3 correct, 0 incorrect) fills 7 unseen, or other seen when unseen run out', () => {
     const recentCorrect = ['一', '二', '三']
-    const history: SessionHistoryEntry[] = [{ sessionId: 'latest', score: '3/3', results: outcomes(recentCorrect) }]
     const unseenChars = ['四', '五', '六', '七', '八', '九', '十']
     const olderSeen = ['人', '口', '手', '足']
-    const olderHistory: SessionHistoryEntry[] = [
-      { sessionId: 'older', score: '4/4', results: outcomes(olderSeen) },
-    ]
+    const history = [session('latest', recentCorrect), session('older', olderSeen)]
 
-    const allUnseen = nextSetDecision({ history: [...history, ...olderHistory], pool: bigPool, size: 10, llmOutput: null, game: 'pinyin_quest' })
+    const allUnseen = nextSetDecision({ history, pool: bigPool, size: 10, llmOutput: null, game: 'pinyin_quest' })
     expect(allUnseen.body.fallback).toBe(true)
     const allChars = charsOf(allUnseen)
     expect(allChars).toHaveLength(10)
@@ -636,7 +635,7 @@ describe('CYJ-94 Pinyin Quest 10-question attempts and 3/7 retakes', () => {
 
     // Only 4 unseen rows (七..十) in the pool; the remaining 3 slots come from older-seen rows.
     const shortUnseenPool = [...bigPool.slice(0, 3), ...bigPool.slice(6, 10), ...bigPool.slice(10, 14)]
-    const filled = nextSetDecision({ history: [...history, ...olderHistory], pool: shortUnseenPool, size: 10, llmOutput: null, game: 'pinyin_quest' })
+    const filled = nextSetDecision({ history, pool: shortUnseenPool, size: 10, llmOutput: null, game: 'pinyin_quest' })
     const chars = charsOf(filled)
     expect(chars).toHaveLength(10)
     expect(new Set(chars).size).toBe(10)

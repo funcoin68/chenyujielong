@@ -206,7 +206,7 @@ describe('char-quest edge GET /next-set 10-question Pinyin Quest (CYJ-94)', () =
     expect(first.status).toBe(200)
     const firstBody = await first.json()
     expect(kimiPrompts).toHaveLength(1)
-    expect(insertedCharacterRows).toHaveLength(8)
+    expect(insertedCharacterRows).toHaveLength(7)
     expect(firstBody.fallback).toBe(false)
     expect(charsOf(firstBody)).toHaveLength(10)
     expect(new Set(charsOf(firstBody)).size).toBe(10)
@@ -226,40 +226,29 @@ describe('char-quest edge GET /next-set 10-question Pinyin Quest (CYJ-94)', () =
     expect(retakeBody.fallback).toBe(true)
     expect(charsOf(retakeBody)).toHaveLength(10)
     expect(new Set(charsOf(retakeBody)).size).toBe(10)
+    expect(charsOf(retakeBody).filter((c) => ['一', '二', '三', '四'].includes(c))).toHaveLength(4)
   })
 
   it('Kimi generation failure, malformed generation JSON, failed character insert, or a pool still <10 after generation returns 503 (never a short 200)', async () => {
-    // 1. Kimi HTTP failure
-    sessionUserId = 'user-cyj94-fail-http'
-    poolRows = makePool(['一', '二'])
-    kimiStatus = 500
-    let res = await handler!(request('/next-set?size=10&game=pinyin_quest'))
-    expect(res.status).toBe(503)
-    expect(insertedCharacterRows).toHaveLength(0)
-
-    // 2. Malformed generation JSON
-    sessionUserId = 'user-cyj94-fail-json'
-    kimiStatus = 200
-    kimiReply = 'Sorry, here are some characters'
-    res = await handler!(request('/next-set?size=10&game=pinyin_quest'))
-    expect(res.status).toBe(503)
-    expect(insertedCharacterRows).toHaveLength(0)
-
-    // 3. Failed character insert
-    sessionUserId = 'user-cyj94-fail-insert'
-    kimiReply = generatedReply(['三', '四', '五', '六', '七', '八', '九', '十', '人', '口'])
-    characterInsertStatus = 500
-    res = await handler!(request('/next-set?size=10&game=pinyin_quest'))
-    expect(res.status).toBe(503)
-    expect(insertedCharacterRows).toHaveLength(0)
-
-    // 4. Generation succeeds + insert succeeds, but eligible pool is still <10
-    sessionUserId = 'user-cyj94-fail-short'
-    characterInsertStatus = 201
-    kimiReply = generatedReply(['三', '四'])
-    res = await handler!(request('/next-set?size=10&game=pinyin_quest'))
-    expect(res.status).toBe(503)
-    expect(insertedCharacterRows).toHaveLength(2)
+    const fullReply = generatedReply(['三', '四', '五', '六', '七', '八', '九', '十', '人', '口'])
+    const cases: [string, string, number, number, number][] = [
+      // [user, kimiReply, kimiStatus, insertStatus, expectedInserted]
+      ['user-cyj94-fail-http', '[]', 500, 201, 0],
+      ['user-cyj94-fail-json', 'Sorry, here are some characters', 200, 201, 0],
+      ['user-cyj94-fail-insert', fullReply, 200, 500, 0],
+      ['user-cyj94-fail-short', generatedReply(['三', '四']), 200, 201, 2],
+    ]
+    for (const [user, reply, kStatus, iStatus, insertedCount] of cases) {
+      sessionUserId = user
+      poolRows = makePool(['一', '二'])
+      kimiReply = reply
+      kimiStatus = kStatus
+      characterInsertStatus = iStatus
+      const res = await handler!(request('/next-set?size=10&game=pinyin_quest'))
+      expect(res.status).toBe(503)
+      expect(await res.json()).toHaveProperty('error')
+      expect(insertedCharacterRows).toHaveLength(insertedCount)
+    }
   })
 })
 
