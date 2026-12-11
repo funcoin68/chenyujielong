@@ -2853,7 +2853,7 @@ describe('Game Plaza Char Quest (CYJ-51)', () => {
     expect(findButton(charsCard, 'Play')).toBeDefined()
     expect(findButton(charsCard, 'Notify me')).toBeUndefined()
     // Untouched 'soon' cards still offer Notify me.
-    expect(findButton(gameCard(container, 'Word Factory'), 'Notify me')).toBeDefined()
+    expect(findButton(gameCard(container, 'Dictation Pro'), 'Notify me')).toBeDefined()
   })
 
   // CYJ-60 AC #1 + CYJ-62 AC #2: the Pinyin Pop card is live without any
@@ -3252,6 +3252,162 @@ describe('Pinyin Pop landing modal (CYJ-61)', () => {
     expect(speech.cancel).toHaveBeenCalledTimes(2)
     expect(speech.speak).toHaveBeenCalledTimes(2)
     expect(speech.utterances).toHaveLength(2)
+  })
+})
+
+// ---- CYJ-95: Word Factory moves to the 4th plaza tile and opens a local
+// Chinese-word mockup in the shared on-page modal (mirrors CYJ-61/62). ----
+
+describe('CYJ-95 Game Plaza Word Factory', () => {
+  function findButton(root: ParentNode, label: string) {
+    return Array.from(root.querySelectorAll('button')).find(
+      (b) => b.textContent?.trim() === label,
+    )
+  }
+
+  const gameCard = (container: HTMLElement, name: string) =>
+    Array.from(container.querySelectorAll('.lz-game-card')).find((c) =>
+      c.querySelector('.lz-game-name')?.textContent?.includes(name),
+    )!
+
+  const dialogOf = (container: HTMLElement) => container.querySelector('[role="dialog"]')
+
+  const urlOf = (container: HTMLElement) =>
+    container.querySelector('[data-testid="url-probe"]')!.textContent!
+
+  async function renderWithWordFactoryRoute(route: string): Promise<HTMLElement> {
+    vi.stubGlobal('localStorage', memoryStorage())
+    invalidateSessionCache()
+    if (!(globalThis.fetch as unknown as { mock?: unknown }).mock) {
+      vi.stubGlobal('fetch', defaultFetchStub())
+    }
+    const container = document.createElement('div')
+    const root = createRoot(container)
+    roots.push(root)
+    await act(async () => {
+      root.render(
+        <MemoryRouter initialEntries={[route]}>
+          <Routes>
+            <Route path="/" element={<><Landing /><UrlProbe /></>} />
+            <Route path="/games/word-factory" element={<><Landing /><UrlProbe /></>} />
+          </Routes>
+        </MemoryRouter>,
+      )
+    })
+    return container
+  }
+
+  async function clickWordFactoryPlay(container: HTMLElement) {
+    const play = findButton(gameCard(container, 'Word Factory'), 'Play')!
+    expect(play).toBeDefined()
+    await act(async () => {
+      play.click()
+      for (let i = 0; i < 10; i++) await Promise.resolve()
+    })
+  }
+
+  it('AC #1: Word Factory is the 4th tile in DOM order; all other tiles keep their relative order', async () => {
+    const container = await renderLanding('/')
+    await flushMicrotasks()
+
+    const names = Array.from(
+      container.querySelectorAll('.lz-plaza-grid > .lz-game-card .lz-game-name'),
+    ).map((n) => n.firstChild?.textContent?.trim())
+    expect(names).toEqual([
+      'Char Quest',
+      'Pinyin Quest',
+      'Pinyin Pop',
+      'Word Factory',
+      'Dictation Pro',
+      'Reading Nook',
+      'Idiom Chain',
+    ])
+  })
+
+  it('AC #2: Word Factory has a Live Play CTA; clicking it opens the mockup in a dismissable modal without navigation', async () => {
+    const container = await renderWithWordFactoryRoute('/')
+    await flushMicrotasks()
+
+    const card = gameCard(container, 'Word Factory')
+    expect(card.querySelector('.game-chip')?.textContent).toBe('Live')
+    expect(findButton(card, 'Notify me')).toBeUndefined()
+    // Other cards' actions are untouched (AC #1).
+    expect(findButton(gameCard(container, 'Char Quest'), 'Play')).toBeDefined()
+    expect(findButton(gameCard(container, 'Pinyin Quest'), 'Play')).toBeDefined()
+    expect(findButton(gameCard(container, 'Pinyin Pop'), 'Play')).toBeDefined()
+    expect(findButton(gameCard(container, 'Dictation Pro'), 'Notify me')).toBeDefined()
+    expect(findButton(gameCard(container, 'Reading Nook'), 'Notify me')).toBeDefined()
+    expect(gameCard(container, 'Idiom Chain').querySelector('a[href="/idioms"]')).not.toBeNull()
+
+    await clickWordFactoryPlay(container)
+    expect(urlOf(container)).toBe('/')
+    const dialog = dialogOf(container)
+    expect(dialog).not.toBeNull()
+    expect(dialog!.querySelector('.wf')).not.toBeNull()
+    expect(dialog!.querySelector('.wf-meaning')?.textContent).toContain('school')
+
+    // Reviewable end-to-end inside the plaza modal.
+    const candidate = (char: string) =>
+      Array.from(dialog!.querySelectorAll<HTMLButtonElement>('.wf-candidate')).find(
+        (b) => b.textContent?.trim() === char,
+      )!
+    const submit = findButton(dialog!, 'Submit')!
+    expect(submit.disabled).toBe(true)
+    await act(async () => {
+      candidate('校').click()
+      for (let i = 0; i < 5; i++) await Promise.resolve()
+    })
+    expect(submit.disabled).toBe(false)
+    await act(async () => {
+      submit.click()
+      for (let i = 0; i < 5; i++) await Promise.resolve()
+    })
+    expect(dialog!.querySelector('[role="status"]')?.textContent).toMatch(/correct|school/i)
+
+    // Default dismissable modal: the ✕ closes it and leaves the URL on /.
+    await act(async () => {
+      dialog!.querySelector<HTMLButtonElement>('.modal-close')!.click()
+      for (let i = 0; i < 5; i++) await Promise.resolve()
+    })
+    expect(dialogOf(container)).toBeNull()
+    expect(urlOf(container)).toBe('/')
+  })
+
+  it('AC #2 deep link: /games/word-factory opens the modal; Escape and backdrop close it back to /', async () => {
+    const container = await renderWithWordFactoryRoute('/games/word-factory')
+    await flushMicrotasks()
+    expect(urlOf(container)).toBe('/games/word-factory')
+    expect(dialogOf(container)).not.toBeNull()
+    expect(container.querySelector('.wf')).not.toBeNull()
+
+    await act(async () => {
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
+      for (let i = 0; i < 5; i++) await Promise.resolve()
+    })
+    expect(dialogOf(container)).toBeNull()
+    expect(urlOf(container)).toBe('/')
+
+    await clickWordFactoryPlay(container)
+    expect(dialogOf(container)).not.toBeNull()
+    await act(async () => {
+      container.querySelector<HTMLElement>('.modal-scrim')!.click()
+      for (let i = 0; i < 5; i++) await Promise.resolve()
+    })
+    expect(dialogOf(container)).toBeNull()
+    expect(urlOf(container)).toBe('/')
+  })
+
+  it('AC #2 session gating: Word Factory Play is disabled while the session check is in flight', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((input: RequestInfo | URL) => {
+        if (String(input).endsWith('/auth/me')) return new Promise<Response>(() => {})
+        return Promise.resolve(new Response(JSON.stringify({ error: 'unauthorized' }), { status: 401 }))
+      }),
+    )
+    const container = await renderWithWordFactoryRoute('/')
+    await flushMicrotasks()
+    expect(findButton(gameCard(container, 'Word Factory'), 'Play')!.disabled).toBe(true)
   })
 })
 

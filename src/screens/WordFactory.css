@@ -1,0 +1,257 @@
+/* Word Factory 组词工厂 (CYJ-95) — landing-palette mockup composing the
+   shared Modal via :has(.wf) so no other Modal consumer moves (CYJ-63/91
+   PinyinPop precedent). */
+
+.wf {
+  /* CYJ-91: border-box + min-width: 0 keep the flex column from stretching
+     past a narrow modal panel (no global box-sizing reset exists). */
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  max-width: 560px;
+  margin: 0 auto;
+  padding: var(--space-3);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.wf-topbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.wf-title {
+  margin: 0;
+  font-size: 1.35rem;
+}
+
+.wf-title span {
+  font-family: var(--font-idiom);
+}
+
+.wf-prompt {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-2);
+  text-align: center;
+}
+
+.wf-meaning {
+  margin: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  font-size: 1.15rem;
+}
+
+.wf-meaning strong {
+  color: hsl(var(--lz-pink-deep));
+}
+
+.wf-length {
+  display: inline-flex;
+  align-items: center;
+  min-height: 28px;
+  padding: 0 var(--space-3);
+  border: 2px solid hsl(var(--lz-ink));
+  border-radius: 999px;
+  background: hsl(var(--lz-bg));
+  font-family: 'Space Mono', 'Noto Sans SC', monospace;
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+.wf-slots {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.wf-slot {
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 56px;
+  height: 64px;
+  min-width: 0;
+  border: 2px dashed hsl(var(--lz-ink) / 0.4);
+  border-radius: 1rem;
+  background: hsl(var(--lz-bg));
+  font-family: var(--font-idiom);
+  font-size: 2rem;
+  line-height: 1;
+  color: hsl(var(--lz-ink));
+}
+
+.wf-slot--filled {
+  border-style: solid;
+  border-color: hsl(var(--lz-ink));
+}
+
+.wf-slot--prefilled {
+  background: hsl(var(--lz-pink-ghost));
+}
+
+.wf-bank {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--space-2);
+}
+
+.wf-candidate {
+  box-sizing: border-box;
+  width: 48px;
+  height: 48px;
+  min-width: 44px;
+  padding: 0;
+  font-family: var(--font-idiom);
+  font-size: 1.6rem;
+  line-height: 1;
+  background: hsl(var(--lz-bg));
+  color: hsl(var(--lz-ink));
+  border: 2px solid hsl(var(--lz-ink));
+  border-radius: 0.75rem;
+  cursor: pointer;
+  transition: transform 150ms var(--spring), box-shadow 150ms ease-out,
+    background-color 150ms ease-out;
+}
+
+.wf-candidate:hover:not(:disabled) {
+  transform: translateY(-2px);
+  background: hsl(var(--lz-pink-ghost));
+  box-shadow: 3px 3px 0 0 hsl(var(--lz-ink));
+}
+
+.wf-candidate:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
+.wf-candidate:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.wf-controls {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--space-2);
+}
+
+/* ---- landing-primitive overrides (scoped to this game, PinyinPop precedent) ---- */
+
+/* .btn-primary (Submit) → .push-btn pink recipe */
+.wf .btn-primary {
+  background: hsl(var(--lz-pink));
+  color: hsl(var(--lz-ink));
+  border: 2px solid hsl(var(--lz-ink));
+  border-radius: 999px;
+  box-shadow: 4px 4px 0 0 hsl(var(--lz-ink));
+  font-weight: 800;
+  text-decoration: none;
+}
+
+.wf .btn-primary:hover:not(:disabled) {
+  background: hsl(317 100% 84%);
+  transform: translate(2px, 2px);
+  box-shadow: 2px 2px 0 0 hsl(var(--lz-ink));
+}
+
+.wf .btn-primary:active:not(:disabled) {
+  transform: translate(4px, 4px);
+  box-shadow: 0 0 0 0 hsl(var(--lz-ink));
+}
+
+/* .btn-outline (← Plaza / Undo / Clear / Back to plaza) → .push-btn--ghost recipe */
+.wf .btn-outline {
+  background: hsl(var(--lz-bg));
+  color: hsl(var(--lz-ink));
+  border: 2px solid hsl(var(--lz-ink));
+  border-radius: 999px;
+  box-shadow: 4px 4px 0 0 hsl(var(--lz-ink));
+  font-weight: 800;
+  text-decoration: none;
+}
+
+.wf .btn-outline:hover:not(:disabled) {
+  background: hsl(var(--lz-pink-ghost));
+  transform: translate(2px, 2px);
+  box-shadow: 2px 2px 0 0 hsl(var(--lz-ink));
+}
+
+.wf .btn-outline:active:not(:disabled) {
+  transform: translate(4px, 4px);
+  box-shadow: 0 0 0 0 hsl(var(--lz-ink));
+}
+
+.wf .btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.wf-feedback {
+  margin: 0;
+  font-weight: 700;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+.wf-feedback--ok {
+  color: hsl(var(--lz-ink));
+}
+
+.wf-feedback--bad {
+  color: hsl(var(--lz-destructive));
+}
+
+.wf-exit {
+  display: flex;
+  justify-content: center;
+}
+
+/* ---- shared-Modal presentation, only while it holds this game ----
+   Specificity 0-2-0 beats Modal.css's 0-1-0 base .modal-scrim (flex-end) and
+   its ≥768px centering query, so the panel centers at every width. */
+
+.modal-scrim:has(.wf) {
+  align-items: center;
+  justify-content: center;
+  padding: var(--space-3);
+  /* CYJ-91: paint above Landing's fixed z-index: 50 header on short phones. */
+  z-index: 60;
+}
+
+.modal-panel:has(.wf) {
+  min-width: 0;
+  /* CYJ-91: vertical scroll budget inside the scrim's --space-3 gutter. */
+  max-height: calc(100dvh - 2 * var(--space-3));
+  background: hsl(var(--lz-bg));
+  border: 2px solid hsl(var(--lz-ink));
+  border-radius: var(--radius-modal);
+  box-shadow: 7px 7px 0 0 hsl(var(--lz-ink));
+}
+
+.modal-panel:has(.wf) .modal-body {
+  min-width: 0;
+}
+
+@media (max-width: 480px) {
+  .modal-panel:has(.wf) {
+    padding: var(--space-3);
+  }
+
+  /* Embedded modal already supplies the gutter; drop .wf's double padding. */
+  .modal-panel:has(.wf) .wf {
+    padding: 0;
+  }
+}

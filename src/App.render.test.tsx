@@ -22,6 +22,7 @@ const ROUTES = [
   '/room/demo/results',
   '/profile',
   '/games/pinyin-pop',
+  '/games/word-factory',
 ]
 
 describe('mock-up routes render without errors (AC #3)', () => {
