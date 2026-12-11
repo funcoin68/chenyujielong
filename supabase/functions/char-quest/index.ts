@@ -256,9 +256,10 @@ async function insertGeneratedCharacters(
 // The ONLY paid call in this function. Any failure — network error, timeout,
 // non-2xx, unexpected shape — returns null and the decision layer degrades
 // to the deterministic fallback (AC #7); failures are logged status-only
-// (the response body can echo request detail into logs). The LLM never
-// writes: its output is validated against chinese_characters in the decision
-// layer before use. The wire format is the Anthropic Messages API, which
+// (the response body can echo request detail into logs). Selection output is
+// checked against chinese_characters in the decision layer; CYJ-94 generation
+// output is validated in src/lib and persisted via insertGeneratedCharacters.
+// The wire format is the Anthropic Messages API, which
 // Kimi serves compatibly — `anthropic-version` below is the protocol version
 // header that endpoint expects, not Anthropic provider lock-in.
 async function callKimi(prompt: string): Promise<string | null> {

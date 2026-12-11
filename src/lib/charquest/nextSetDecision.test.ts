@@ -543,8 +543,6 @@ describe('CYJ-94 Pinyin Quest 10-question attempts and 3/7 retakes', () => {
   const bigPool: CharacterPoolRow[] = CHARS.map((c, i) => ({ character: c, pinyin: [`p${i}`], complexity: 1 }))
   const charsOf = (decision: ReturnType<typeof nextSetDecision>) => decision.body.characters.map((r) => r.character)
   const countIn = (chars: string[], subset: string[]) => chars.filter((c) => subset.includes(c)).length
-  const outcomes = (chars: string[], wrongAt: number[] = []) =>
-    chars.map((character, i) => ({ character, correct: !wrongAt.includes(i) }))
   const session = (sessionId: string, correct: string[], wrong: string[] = []): SessionHistoryEntry => ({
     sessionId,
     score: `${correct.length}/${correct.length + wrong.length}`,
