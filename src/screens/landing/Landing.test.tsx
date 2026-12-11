@@ -3667,9 +3667,11 @@ describe('CYJ-84 Your Progress learner level (flagless, CYJ-85)', () => {
     expect(bar.getAttribute('min')).toBe('0')
     expect(bar.getAttribute('max')).toBe('100')
     expect(bar.value).toBe(60)
-    // No level UI outside the learner's own Your Progress section.
+    // CYJ-89: the hero Level button also shows the label; the XP bar stays
+    // exclusively in the learner's own Your Progress panel.
+    expect(container.querySelector('.lz-hero-ctas button')?.textContent?.trim()).toBe('Level 0.6')
     expect(container.querySelectorAll('progress')).toHaveLength(1)
-    expect(container.textContent?.match(/Level 0\.6/g)).toHaveLength(1)
+    expect(container.textContent?.match(/Level 0\.6/g)).toHaveLength(2)
   })
 
   it.each(['/', '/?flags=flag-cyj-84', '/?flags=flag-cyj-84,flag-other', '/?flags=unrelated'])(
@@ -3718,4 +3720,165 @@ describe('CYJ-84 Your Progress learner level (flagless, CYJ-85)', () => {
       expect(startCalls[0]?.[0]).toBe('https://fn.example/auth/google/start')
     },
   )
+})
+
+// ---- CYJ-89: signed-in hero level button opens Profile → Your Progress ----
+
+describe('CYJ-89 signed-in hero level button & Profile Your Progress', () => {
+  const learner = { id: 'learner-1', email: 'a@b.co', display_name: 'A B', avatar_url: null }
+
+  function stubHeroProgressFetch(user: Record<string, unknown> | null, totalXp = 60) {
+    return vi.fn((input: RequestInfo | URL) => {
+      const url = String(input)
+      if (url.endsWith('/auth/me')) {
+        return Promise.resolve(
+          new Response(JSON.stringify(user ? { user } : { error: 'no session' }), {
+            status: user ? 200 : 401,
+          }),
+        )
+      }
+      if (url.includes('/char-quest/progress')) {
+        return Promise.resolve(new Response(JSON.stringify({ totalXp }), { status: 200 }))
+      }
+      return Promise.resolve(new Response(JSON.stringify({ error: 'unauthorized' }), { status: 401 }))
+    })
+  }
+
+  async function withScrollSpy(run: (scrollSpy: ReturnType<typeof vi.fn>) => Promise<void>) {
+    const original = Element.prototype.scrollIntoView
+    const scrollSpy = vi.fn()
+    Element.prototype.scrollIntoView = scrollSpy
+    try {
+      await run(scrollSpy)
+    } finally {
+      Element.prototype.scrollIntoView = original
+    }
+  }
+
+  it('AC #1: signed-in landing hero omits the Sign up copy and the Track your progress anchor', async () => {
+    vi.stubGlobal('fetch', stubHeroProgressFetch(learner, 60))
+    const container = await renderLanding('/')
+    await flushMicrotasks()
+
+    const hero = container.querySelector('.lz-hero')!
+    expect(hero.querySelector('.lz-hero-signup')).toBeNull()
+    expect(hero.textContent).not.toMatch(/Sign up —/)
+    expect(hero.querySelector('.lz-hero-ctas a[href="#progress"]')).toBeNull()
+  })
+
+  it('AC #2: signed-out landing hero keeps the Sign up copy and Track your progress anchor unchanged', async () => {
+    vi.stubGlobal('fetch', stubHeroProgressFetch(null))
+    const container = await renderLanding('/')
+    await flushMicrotasks()
+
+    const hero = container.querySelector('.lz-hero')!
+    expect(hero.querySelector('.lz-hero-signup')?.textContent).toBe(
+      'Sign up — get games that adapt to your scores.',
+    )
+    const anchor = hero.querySelector<HTMLAnchorElement>('.lz-hero-ctas a[href="#progress"]')
+    expect(anchor).not.toBeNull()
+    expect(anchor!.textContent?.trim()).toBe('Track your progress')
+    expect(hero.querySelector('.lz-hero-ctas button')).toBeNull()
+  })
+
+  it.each([
+    { xp: 0, label: 'Level 0.0' },
+    { xp: 60, label: 'Level 0.6' },
+    { xp: 99, label: 'Level 0.9' },
+    { xp: 600, label: 'Level 6.0' },
+    { xp: 640, label: 'Level 6.0' },
+  ])(
+    'AC #3: $xp XP renders an exact "$label" hero button with no bar, tier name, or XP remaining',
+    async ({ xp, label }) => {
+      vi.stubGlobal('fetch', stubHeroProgressFetch(learner, xp))
+      const container = await renderLanding('/')
+      await flushMicrotasks()
+
+      const cta = container.querySelector('.lz-hero-ctas button')
+      expect(cta).not.toBeNull()
+      expect(cta!.textContent?.trim()).toBe(label)
+      expect(cta!.querySelector('progress')).toBeNull()
+      expect(cta!.textContent).not.toMatch(/XP|Beginner|Intermediate|Advanced|Max/)
+    },
+  )
+
+  it('AC #4 & #5: clicking the hero level button opens Profile scrolled to Your Progress with no URL change', async () => {
+    await withScrollSpy(async (scrollSpy) => {
+      vi.stubGlobal('fetch', stubHeroProgressFetch(learner, 60))
+      const container = await renderLanding('/')
+      await flushMicrotasks()
+      expect(container.querySelector('[data-testid="url-probe"]')?.textContent).toBe('/')
+
+      const levelBtn = container.querySelector<HTMLButtonElement>('.lz-hero-ctas button')!
+      expect(levelBtn.textContent?.trim()).toBe('Level 0.6')
+      await act(async () => {
+        levelBtn.click()
+        for (let i = 0; i < 10; i++) await Promise.resolve()
+      })
+
+      const dialog = container.querySelector('[role="dialog"][aria-modal="true"]')!
+      expect(dialog).not.toBeNull()
+      const titleId = dialog.getAttribute('aria-labelledby')!
+      expect(dialog.querySelector(`#${CSS.escape(titleId)}`)?.textContent).toBe('Profile')
+
+      const progressSection = dialog.querySelector<HTMLElement>('#profile-progress')
+      expect(progressSection).not.toBeNull()
+      expect(progressSection!.querySelector('#profile-progress-heading')?.textContent).toBe(
+        'Your Progress',
+      )
+      expect(progressSection!.textContent).toContain('Level 0.6')
+      expect(scrollSpy).toHaveBeenCalledWith({ block: 'start' })
+      expect(scrollSpy.mock.contexts).toContain(progressSection)
+      expect(container.querySelector('[data-testid="url-probe"]')?.textContent).toBe('/')
+      expect(navCalls.urls).toEqual([])
+    })
+  })
+
+  it('opening Profile from Settings does not auto-scroll to Your Progress', async () => {
+    await withScrollSpy(async (scrollSpy) => {
+      vi.stubGlobal('fetch', stubHeroProgressFetch(learner, 60))
+      const container = await renderLanding('/')
+      await flushMicrotasks()
+
+      const settings = Array.from(container.querySelectorAll('button')).find(
+        (b) => b.textContent?.trim() === 'Settings',
+      )!
+      await act(async () => {
+        settings.click()
+        for (let i = 0; i < 10; i++) await Promise.resolve()
+      })
+      expect(container.querySelector('[role="dialog"]')).not.toBeNull()
+      expect(scrollSpy).not.toHaveBeenCalled()
+    })
+  })
+
+  it('updates the hero level label on PROGRESS_CHANGED_EVENT without duplicate progress fetches', async () => {
+    let currentXp = 60
+    const fetchSpy = vi.fn((input: RequestInfo | URL) => {
+      const url = String(input)
+      if (url.endsWith('/auth/me')) {
+        return Promise.resolve(new Response(JSON.stringify({ user: learner }), { status: 200 }))
+      }
+      if (url.includes('/char-quest/progress')) {
+        return Promise.resolve(new Response(JSON.stringify({ totalXp: currentXp }), { status: 200 }))
+      }
+      return Promise.resolve(new Response(JSON.stringify({ error: 'unauthorized' }), { status: 401 }))
+    })
+    vi.stubGlobal('fetch', fetchSpy)
+    const container = await renderLanding('/')
+    await flushMicrotasks()
+
+    const levelBtn = () => container.querySelector('.lz-hero-ctas button')
+    expect(levelBtn()?.textContent?.trim()).toBe('Level 0.6')
+    expect(
+      fetchSpy.mock.calls.filter(([url]) => String(url).includes('/char-quest/progress')),
+    ).toHaveLength(1)
+
+    currentXp = 125
+    await act(async () => {
+      window.dispatchEvent(new Event('cyj:progress-changed'))
+      for (let i = 0; i < 10; i++) await Promise.resolve()
+    })
+    expect(levelBtn()?.textContent?.trim()).toBe('Level 1.2')
+  })
 })

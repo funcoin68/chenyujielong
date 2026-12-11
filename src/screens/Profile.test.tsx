@@ -40,11 +40,15 @@ const MEI = {
   avatar_url: null as string | null,
 }
 
-/** URL-routed fetch stub: /auth/me is driven by `me`, everything else 401s. */
+/** URL-routed fetch stub: /auth/me is driven by `me`, progress returns 60 XP,
+ *  everything else 401s. */
 function urlRoutedStub(me: () => Promise<Response>) {
   return vi.fn((input: RequestInfo | URL) => {
     const url = String(input)
     if (url.endsWith('/auth/me')) return me()
+    if (url.includes('/char-quest/progress')) {
+      return Promise.resolve(new Response(JSON.stringify({ totalXp: 60 }), { status: 200 }))
+    }
     return Promise.resolve(
       new Response(JSON.stringify({ error: 'unauthorized' }), { status: 401 }),
     )
@@ -507,5 +511,67 @@ describe('CYJ-87 Profile pop-out content and controls', () => {
       'zh',
     )
     expect(localStorage.getItem('miaoyu-learning-prefs')).toBeNull()
+  })
+})
+
+describe('CYJ-89 Profile Your Progress section', () => {
+  function stubWithProgress(totalXp: number) {
+    return vi.fn((input: RequestInfo | URL) => {
+      const url = String(input)
+      if (url.endsWith('/auth/me')) {
+        return Promise.resolve(new Response(JSON.stringify({ user: MEI }), { status: 200 }))
+      }
+      if (url.includes('/char-quest/progress')) {
+        return Promise.resolve(new Response(JSON.stringify({ totalXp }), { status: 200 }))
+      }
+      return Promise.resolve(new Response(JSON.stringify({ error: 'unauthorized' }), { status: 401 }))
+    })
+  }
+
+  it('renders the live learner level panel inside Your Progress even without Landing (e.g. Lobby)', async () => {
+    vi.stubGlobal('fetch', stubWithProgress(60))
+    const container = await renderProfileHost()
+    await openProfile(container)
+    await flushMicrotasks()
+
+    const dialog = container.querySelector('[role="dialog"]')!
+    const section = dialog.querySelector('#profile-progress')!
+    expect(section).not.toBeNull()
+    expect(section.querySelector('#profile-progress-heading')?.textContent).toBe('Your Progress')
+    expect(section.textContent).toContain('Level 0.6')
+    expect(section.textContent).toContain('40 XP to Level 1')
+    expect(section.querySelector('progress')?.value).toBe(60)
+  })
+
+  it('scrollToProgress scrolls #profile-progress into view once the signed-in profile mounts', async () => {
+    const original = Element.prototype.scrollIntoView
+    const scrollSpy = vi.fn()
+    Element.prototype.scrollIntoView = scrollSpy
+    try {
+      vi.stubGlobal('fetch', stubWithProgress(120))
+      const container = document.createElement('div')
+      const root = createRoot(container)
+      roots.push(root)
+      await act(async () => {
+        root.render(
+          <MemoryRouter initialEntries={['/']}>
+            <Modal open onClose={() => {}} title="Profile">
+              <Profile onClose={() => {}} scrollToProgress />
+            </Modal>
+            <UrlProbe />
+          </MemoryRouter>,
+        )
+        for (let i = 0; i < 10; i++) await Promise.resolve()
+      })
+
+      const section = container.querySelector('#profile-progress')!
+      expect(section).not.toBeNull()
+      expect(section.textContent).toContain('Level 1.2')
+      expect(scrollSpy).toHaveBeenCalledWith({ block: 'start' })
+      expect(scrollSpy.mock.contexts).toContain(section)
+      expect(container.querySelector('[data-testid="url-probe"]')?.textContent).toBe('/')
+    } finally {
+      Element.prototype.scrollIntoView = original
+    }
   })
 })

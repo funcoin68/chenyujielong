@@ -6,6 +6,8 @@ import { saveOauthState } from '../../auth/oauthState'
 import { fetchCurrentUser, type AuthUser } from '../../auth/sessionClient'
 import { saveSessionToken } from '../../auth/sessionToken'
 import { capitalizeName } from '../../lib/capitalizeName'
+import { learnerLevelForXp } from '../../lib/progress/learnerLevel.ts'
+import { useLearnerProgress } from '../../quest/useLearnerProgress'
 import { Modal } from '../../ui/Modal'
 import Profile from '../Profile'
 import { GoogleMark } from './GoogleMark'
@@ -49,6 +51,13 @@ export default function Landing() {
   // direct visit (or refresh) initializes the modal open and the URL replaces
   // back to / (end state: Landing with the modal open).
   const [profileOpen, setProfileOpen] = useState(() => location.pathname === '/profile')
+  // CYJ-89: set only by the hero Level button so the Profile modal scrolls
+  // its Your Progress section into view; Settings opens at the top.
+  const [profileScrollToProgress, setProfileScrollToProgress] = useState(false)
+  const openProfile = (scrollToProgress = false) => {
+    setProfileScrollToProgress(scrollToProgress)
+    setProfileOpen(true)
+  }
   useEffect(() => {
     if (location.pathname === '/profile') navigate('/', { replace: true })
   }, [location.pathname, navigate])
@@ -100,6 +109,13 @@ export default function Landing() {
       ? authUser.display_name
         ? capitalizeName(authUser.display_name)
         : authUser.email
+      : null
+
+  // CYJ-89: one XP fetch shared by the hero Level button and #progress panel.
+  const progress = useLearnerProgress(sessionStatus === 'signed-in', authUser?.id ?? null)
+  const heroLevelLabel =
+    progress.state.status === 'ready'
+      ? learnerLevelForXp(progress.state.totalXp).levelLabel
       : null
 
   const onSignIn = async () => {
@@ -164,7 +180,7 @@ export default function Landing() {
                 <button
                   type="button"
                   className="push-btn"
-                  onClick={() => setProfileOpen(true)}
+                  onClick={() => openProfile()}
                 >
                   Settings
                 </button>
@@ -234,7 +250,7 @@ export default function Landing() {
                 className="push-btn"
                 onClick={() => {
                   setMenuOpen(false)
-                  setProfileOpen(true)
+                  openProfile()
                 }}
               >
                 Settings
@@ -258,7 +274,11 @@ export default function Landing() {
       <main>
         {/* CYJ-43: the session state Landing already resolved decides whether
             the hero CTA fetches the next-set API or plays the local deck. */}
-        <Hero signedIn={sessionStatus === 'signed-in'} />
+        <Hero
+          signedIn={sessionStatus === 'signed-in'}
+          levelLabel={heroLevelLabel}
+          onOpenProgress={() => openProfile(true)}
+        />
         <Marquee />
         {/* CYJ-49: the plaza's Pinyin Quest reuses Landing's resolved session
             state; the entry renders unconditionally (AC #1). */}
@@ -270,6 +290,7 @@ export default function Landing() {
         <ForParents
           signedIn={sessionStatus === 'signed-in'}
           userId={authUser?.id ?? null}
+          progress={progress}
         />
       </main>
       <Footer />
@@ -279,7 +300,11 @@ export default function Landing() {
           with no route change. */}
       {profileOpen && (
         <Modal open onClose={() => setProfileOpen(false)} title="Profile">
-          <Profile onClose={() => setProfileOpen(false)} />
+          <Profile
+            onClose={() => setProfileOpen(false)}
+            scrollToProgress={profileScrollToProgress}
+            progress={progress}
+          />
         </Modal>
       )}
     </div>
