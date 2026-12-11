@@ -1,7 +1,12 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { fetchSessionOutcome, signOutClient, type AuthUser } from '../auth/sessionClient'
 import { capitalizeName } from '../lib/capitalizeName'
+import {
+  useLearnerProgress,
+  type LearnerProgressController,
+} from '../quest/useLearnerProgress'
 import { PlayerAvatar } from '../ui/PlayerAvatar'
+import { LearnerLevelPanel } from './landing/LearnerLevelPanel'
 import './Profile.css'
 
 const PREFS_KEY = 'miaoyu-learning-prefs'
@@ -47,11 +52,28 @@ type ProfilePhase =
  * the signed-out phase closes the modal (the host screen is already
  * underneath), sign-out returns there via onClose, and the page chrome is
  * gone — the Modal supplies the title and close affordance. */
-export default function Profile({ onClose }: { onClose: () => void }) {
+export default function Profile({
+  onClose,
+  scrollToProgress = false,
+  progress: progressProp,
+}: {
+  onClose: () => void
+  /** CYJ-89: set by Landing's hero Level button to scroll Your Progress
+   *  into view once the signed-in profile mounts (no route change). */
+  scrollToProgress?: boolean
+  /** CYJ-89: Landing passes its shared XP state; Lobby lets Profile fetch. */
+  progress?: LearnerProgressController
+}) {
   const [state, setState] = useState<ProfilePhase>({ phase: 'loading' })
   // Bumping retryCount re-runs the mount lookup (the AC #4 retry control).
   const [retryCount, setRetryCount] = useState(0)
   const [prefs, setPrefs] = useState<LearningPrefs>(readPrefs)
+  const progressSectionRef = useRef<HTMLElement>(null)
+  const ownProgress = useLearnerProgress(
+    state.phase === 'signed-in' && !progressProp,
+    state.phase === 'signed-in' ? state.user.id : null,
+  )
+  const progress = progressProp ?? ownProgress
 
   const updatePrefs = (key: 'goal' | 'skill', value: string) => {
     setPrefs((prev) => {
@@ -83,6 +105,14 @@ export default function Profile({ onClose }: { onClose: () => void }) {
   useEffect(() => {
     if (state.phase === 'signed-out') onClose()
   }, [state.phase, onClose])
+
+  // CYJ-89: scroll Your Progress inside the modal panel after the signed-in
+  // content mounts — never via navigation or a URL hash.
+  useEffect(() => {
+    if (scrollToProgress && state.phase === 'signed-in') {
+      progressSectionRef.current?.scrollIntoView({ block: 'start' })
+    }
+  }, [scrollToProgress, state.phase])
 
   // AC #1: nothing — not fixture-shaped skeletons — renders before the
   // session resolves.
@@ -126,6 +156,17 @@ export default function Profile({ onClose }: { onClose: () => void }) {
           <p className="profile-name">{displayName}</p>
           <p className="profile-meta">{user.email}</p>
         </div>
+      </section>
+
+      <section
+        id="profile-progress"
+        ref={progressSectionRef}
+        aria-labelledby="profile-progress-heading"
+      >
+        <h2 id="profile-progress-heading" className="profile-section-title">
+          Your Progress
+        </h2>
+        <LearnerLevelPanel state={progress.state} onRetry={progress.refresh} />
       </section>
 
       <section aria-labelledby="profile-settings-heading">

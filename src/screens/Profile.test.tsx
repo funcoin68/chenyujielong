@@ -40,11 +40,15 @@ const MEI = {
   avatar_url: null as string | null,
 }
 
-/** URL-routed fetch stub: /auth/me is driven by `me`, everything else 401s. */
+/** URL-routed fetch stub: /auth/me is driven by `me`, progress returns 60 XP,
+ *  everything else 401s. */
 function urlRoutedStub(me: () => Promise<Response>) {
   return vi.fn((input: RequestInfo | URL) => {
     const url = String(input)
     if (url.endsWith('/auth/me')) return me()
+    if (url.includes('/char-quest/progress')) {
+      return Promise.resolve(new Response(JSON.stringify({ totalXp: 60 }), { status: 200 }))
+    }
     return Promise.resolve(
       new Response(JSON.stringify({ error: 'unauthorized' }), { status: 401 }),
     )

@@ -1,6 +1,14 @@
 import { CharQuest } from './CharQuest'
 
-export function Hero({ signedIn }: { signedIn: boolean }) {
+export function Hero({
+  signedIn,
+  levelLabel = null,
+  onOpenProgress,
+}: {
+  signedIn: boolean
+  levelLabel?: string | null
+  onOpenProgress?: () => void
+}) {
   return (
     <section id="play" className="lz-hero">
       <div className="lz-hero-bgword" aria-hidden="true">
@@ -18,17 +26,29 @@ export function Hero({ signedIn }: { signedIn: boolean }) {
           <p className="lz-lede">
             Characters, pinyin, dictation, idioms — daily Chinese practice you’ll
             actually look forward to.{' '}
-            <strong className="lz-hero-signup">
-              Sign up — get games that adapt to your scores.
-            </strong>
+            {!signedIn && (
+              <strong className="lz-hero-signup">
+                Sign up — get games that adapt to your scores.
+              </strong>
+            )}
           </p>
           <div className="lz-hero-ctas">
             <a href="#games" className="push-btn push-btn--lg">
               Explore the Games
             </a>
-            <a href="#progress" className="push-btn push-btn--ghost push-btn--lg">
-              Track your progress
-            </a>
+            {signedIn ? (
+              <button
+                type="button"
+                className="push-btn push-btn--ghost push-btn--lg"
+                onClick={onOpenProgress}
+              >
+                Level {levelLabel ?? '…'}
+              </button>
+            ) : (
+              <a href="#progress" className="push-btn push-btn--ghost push-btn--lg">
+                Track your progress
+              </a>
+            )}
           </div>
           <dl className="lz-hero-stats">
             <div>

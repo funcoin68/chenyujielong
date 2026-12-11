@@ -300,3 +300,143 @@
   margin: 0;
   color: hsl(var(--lz-destructive));
 }
+
+/* ---- CYJ-89: shared LearnerLevelPanel inside Profile ----
+   Landing's modal already sits under .miaoyu; Lobby's avatar modal does not,
+   so mirror the CYJ-84 level-card recipe under .profile using --lz-* tokens
+   only (locked by tokens.test.ts). */
+.profile {
+  --lz-sun: 55 100% 62%;
+}
+
+.profile .game-card {
+  border: 2px solid hsl(var(--lz-ink));
+  border-radius: 1.4rem;
+  background: hsl(var(--lz-bg));
+  box-shadow: 7px 7px 0 0 hsl(var(--lz-ink));
+}
+
+.profile .lz-panel {
+  padding: 1.5rem;
+  min-width: 0;
+}
+
+.profile .lz-panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.5rem 0.75rem;
+}
+
+.profile .lz-h3 {
+  margin: 0;
+  font-size: 1.5rem;
+  font-weight: 900;
+  letter-spacing: -0.01em;
+}
+
+.profile .game-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  border: 2px solid hsl(var(--lz-ink));
+  border-radius: 999px;
+  padding: 0.25rem 0.85rem;
+  font-size: 0.78rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.profile .lz-level-badge {
+  background: hsl(var(--lz-pink));
+  color: hsl(var(--lz-ink));
+}
+
+.profile .lz-level-badge--max {
+  background: hsl(var(--lz-sun));
+  color: hsl(var(--lz-ink));
+}
+
+.profile .lz-level-status,
+.profile .lz-level-error {
+  margin: 1.25rem 0 0;
+  font-size: 14px;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.profile .lz-level-error p {
+  margin: 0;
+}
+
+.profile .lz-level-retry {
+  margin-top: 0.75rem;
+  padding: 0.4rem 1.1rem;
+  font-size: 0.9rem;
+}
+
+.profile .lz-level-body {
+  margin-top: 1.25rem;
+  display: grid;
+  gap: 0.75rem;
+  min-width: 0;
+  background: hsl(var(--lz-bg));
+  color: hsl(var(--lz-ink));
+}
+
+.profile .lz-level-bar {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  height: 1.25rem;
+  appearance: none;
+  border: 2px solid hsl(var(--lz-ink));
+  border-radius: 999px;
+  background: hsl(var(--lz-bg));
+  overflow: hidden;
+}
+
+.profile .lz-level-bar::-webkit-progress-bar {
+  background: hsl(var(--lz-bg));
+  border-radius: 999px;
+}
+
+.profile .lz-level-bar::-webkit-progress-value {
+  background: hsl(var(--lz-pink-deep));
+  border-radius: 999px;
+}
+
+.profile .lz-level-bar::-moz-progress-bar {
+  background: hsl(var(--lz-pink-deep));
+  border-radius: 999px;
+}
+
+.profile .lz-level-meta {
+  display: grid;
+  gap: 0.25rem;
+  min-width: 0;
+  font-size: 14px;
+  font-weight: 900;
+  overflow-wrap: anywhere;
+  background: hsl(var(--lz-bg));
+  color: hsl(var(--lz-ink));
+}
+
+.profile .lz-level-helper {
+  background: hsl(var(--lz-bg));
+  color: hsl(var(--lz-ink-soft));
+}
+
+.profile .lz-level-helper--max {
+  background: hsl(var(--lz-bg));
+  color: hsl(var(--lz-ink));
+}
+
+.profile .lz-panel-note {
+  margin: 1.25rem 0 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: hsl(var(--lz-ink-soft));
+}
