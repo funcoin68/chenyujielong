@@ -406,12 +406,14 @@ describe('Profile pop-out layout and theme tokens (CYJ-87)', () => {
     expect(scrim).toMatch(/align-items\s*:\s*center/)
     expect(scrim).toMatch(/justify-content\s*:\s*center/)
     expect(scrim).toMatch(/padding\s*:\s*var\(--space-3\)/)
+    expect(scrim).toMatch(/z-index\s*:\s*60/)
 
     const panel = cssRule(profileCss, '.modal-panel:has(.profile)')
     expect(panel).toMatch(/box-sizing\s*:\s*border-box/)
     expect(panel).toContain('background: hsl(var(--lz-bg))')
     expect(panel).toContain('border: 2px solid hsl(var(--lz-ink))')
     expect(panel).toMatch(/border-radius\s*:\s*var\(--radius-modal\)/)
+    expect(panel).toMatch(/overflow-y\s*:\s*hidden/)
     expect(panel).toMatch(/overflow-x\s*:\s*clip/)
 
     const title = cssRule(profileCss, '.modal-panel:has(.profile) .modal-title')
@@ -421,6 +423,47 @@ describe('Profile pop-out layout and theme tokens (CYJ-87)', () => {
     const close = cssRule(profileCss, '.modal-panel:has(.profile) .modal-close')
     expect(close).toMatch(/flex\s*:\s*none/)
     expect(close).toContain('color: hsl(var(--lz-ink))')
+  })
+
+  // CYJ-90: Landing's .lz-header is fixed at z-index: 50 and 66px tall (4rem
+  // inner + 2px bottom border). The Profile pop-out must paint above it,
+  // anchor below it on Landing, and keep the close control pinned while
+  // .modal-body scrolls. jsdom applies no stylesheets, so this locks the
+  // geometry at the CSS-source level (same idiom as CYJ-87 above).
+  it('Profile modal clears Landing’s fixed header and pins the close control (CYJ-90)', () => {
+    const header = landingRule('.miaoyu .lz-header')
+    expect(header).toMatch(/position\s*:\s*fixed/)
+    expect(header).toMatch(/z-index\s*:\s*50/)
+    expect(header).toMatch(/border-bottom\s*:\s*2px\s+solid/)
+    const headerInner = landingRule('.miaoyu .lz-header-inner')
+    expect(headerInner).toMatch(/height\s*:\s*4rem/)
+
+    // Landing: top edge starts below the 66px header plus the space-3 gap.
+    const landingScrim = cssRule(profileCss, '.miaoyu .modal-scrim:has(.profile)')
+    expect(landingScrim).toMatch(/align-items\s*:\s*flex-start/)
+    expect(landingScrim).toMatch(
+      /padding-top\s*:\s*calc\(4rem\s*\+\s*2px\s*\+\s*var\(--space-3\)\)/,
+    )
+
+    const panel = cssRule(profileCss, '.modal-panel:has(.profile)')
+    expect(panel).toMatch(/max-height\s*:\s*calc\(100dvh\s*-\s*2\s*\*\s*var\(--space-3\)\)/)
+    expect(panel).toMatch(/overflow-y\s*:\s*hidden/)
+    expect(panel).toMatch(/overflow-x\s*:\s*clip/)
+
+    const landingPanel = cssRule(profileCss, '.miaoyu .modal-panel:has(.profile)')
+    expect(landingPanel).toMatch(
+      /max-height\s*:\s*calc\(100dvh\s*-\s*4rem\s*-\s*2px\s*-\s*2\s*\*\s*var\(--space-3\)\)/,
+    )
+
+    // Pinned header + scrollable body split.
+    const modalHeader = cssRule(profileCss, '.modal-panel:has(.profile) .modal-header')
+    expect(modalHeader).toMatch(/flex\s*:\s*none/)
+
+    const modalBody = cssRule(profileCss, '.modal-panel:has(.profile) .modal-body')
+    expect(modalBody).toMatch(/flex\s*:\s*1\s+1\s+auto/)
+    expect(modalBody).toMatch(/min-height\s*:\s*0/)
+    expect(modalBody).toMatch(/overflow-y\s*:\s*auto/)
+    expect(modalBody).toMatch(/overflow-x\s*:\s*clip/)
   })
 
   it('Profile.css introduces no raw hex, rgb, or literal HSL color palette', () => {
