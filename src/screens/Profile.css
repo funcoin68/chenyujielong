@@ -343,9 +343,17 @@
   border: 2px solid hsl(var(--lz-ink));
   border-radius: 999px;
   padding: 0.25rem 0.85rem;
+  font-family: 'Space Mono', 'Noto Sans SC', monospace;
   font-size: 0.78rem;
   font-weight: 700;
+  letter-spacing: 0.02em;
+  background: hsl(var(--lz-bg));
   white-space: nowrap;
+}
+
+.profile .mono {
+  font-family: 'Space Mono', 'Noto Sans SC', monospace;
+  font-variant-numeric: tabular-nums;
 }
 
 .profile .lz-level-badge {
