@@ -7,7 +7,7 @@
  */
 
 import type { CharacterPoolRow } from './deterministicSet.ts'
-import type { SessionHistoryEntry } from './nextSetDecision.ts'
+import type { ReinforcementCaps, SessionHistoryEntry } from './nextSetDecision.ts'
 
 /**
  * Builds the next-set prompt: the caller's recent per-character outcomes
@@ -23,6 +23,7 @@ export function buildNextSetPrompt(
   history: SessionHistoryEntry[],
   size: number,
   pool: CharacterPoolRow[],
+  caps?: ReinforcementCaps,
 ): string {
   const complexityByCharacter = new Map(pool.map((row) => [row.character, row.complexity]))
   const lines = history.map((session, i) => {
@@ -40,6 +41,9 @@ export function buildNextSetPrompt(
     ...lines,
     '',
     `Pick exactly ${size} Chinese characters for their next quiz: mostly characters they got wrong or have not seen, at a difficulty matching their level.`,
+    ...(caps
+      ? [`Reinforcement caps: include at most ${caps.maxCorrect} characters they got right in Session 1 and at most ${caps.maxWrong} they got wrong in Session 1; prioritize characters they got wrong last run or have not seen.`]
+      : []),
     `Respond with a JSON array of exactly ${size} single characters and nothing else — no prose, no markdown, no explanation.`,
   ].join('\n')
 }

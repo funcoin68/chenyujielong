@@ -9,7 +9,7 @@ import type { GameType } from '../../../src/lib/charquest/parseResultBody.ts'
 import { recordResultDecision, gameResultInsertRow, clampResultTimestamp } from '../../../src/lib/charquest/recordResultDecision.ts'
 import { awardXpDecision, sumXpAwarded } from '../../../src/lib/charquest/awardXpDecision.ts'
 import type { XpAward } from '../../../src/lib/charquest/awardXpDecision.ts'
-import { nextSetDecision, recentSessionsPath, gameResultRowToHistoryEntry } from '../../../src/lib/charquest/nextSetDecision.ts'
+import { nextSetDecision, recentSessionsPath, gameResultRowToHistoryEntry, reinforcementCaps } from '../../../src/lib/charquest/nextSetDecision.ts'
 import type { GameResultRow, SessionHistoryEntry } from '../../../src/lib/charquest/nextSetDecision.ts'
 import type { CharacterPoolRow } from '../../../src/lib/charquest/deterministicSet.ts'
 import { buildNextSetPrompt, parseLlmCharacterList } from '../../../src/lib/charquest/llmPrompt.ts'
@@ -402,8 +402,8 @@ const MAX_SET_SIZE = 50
 
 // GET /next-set: the adaptive question set (AC #4/#5/#7). No history →
 // deterministic complexity-1 set (no LLM call). With history → the LLM picks
-// from the caller's last 5 sessions; any LLM failure degrades to the
-// deterministic set with fallback: true — never an empty or silent response.
+// under the CYJ-93 33%/66% previous-run caps; any LLM failure or over-cap
+// reply degrades to the deterministic fallback with fallback: true.
 async function handleNextSet(req: Request): Promise<Response> {
   const headers = withCors(new Headers())
 
@@ -465,7 +465,7 @@ async function handleNextSet(req: Request): Promise<Response> {
 
   let llmOutput: string[] | null = null
   if (history.sessions.length > 0) {
-    const raw = await callKimi(buildNextSetPrompt(history.sessions, size, pool.pool))
+    const raw = await callKimi(buildNextSetPrompt(history.sessions, size, pool.pool, reinforcementCaps(history.sessions[0], size)))
     llmOutput = raw === null ? null : parseLlmCharacterList(raw)
   }
 

@@ -2433,7 +2433,7 @@ describe('Pinyin Quest (CYJ-49)', () => {
       await act(async () => {
         vi.advanceTimersByTime(1000)
       })
-      expect(card.querySelector('.cq-chip-sun .mono')?.textContent).toBe('2/10')
+      expect(card.querySelector('.cq-chip-sun .mono')?.textContent).toBe('2/3')
 
       // Q2 wrong: holds past the advance window with the shared feedback UI.
       const firstPrompt = card.querySelector('.cq-char')!.textContent!
@@ -2442,7 +2442,7 @@ describe('Pinyin Quest (CYJ-49)', () => {
         vi.advanceTimersByTime(2000)
       })
       expect(card.querySelector('.cq-char')?.textContent).toBe(firstPrompt)
-      expect(card.querySelector('.cq-chip-sun .mono')?.textContent).toBe('2/10')
+      expect(card.querySelector('.cq-chip-sun .mono')?.textContent).toBe('2/3')
       const correctChar = Array.from(
         card.querySelectorAll<HTMLButtonElement>('.cq-option'),
       ).find((b) => pinyinOf.get(b.textContent ?? '') === firstPrompt)!.textContent
@@ -2453,7 +2453,7 @@ describe('Pinyin Quest (CYJ-49)', () => {
       await act(async () => {
         findButton(card, 'Next')!.click()
       })
-      expect(card.querySelector('.cq-chip-sun .mono')?.textContent).toBe('3/10')
+      expect(card.querySelector('.cq-chip-sun .mono')?.textContent).toBe('3/3')
     } finally {
       vi.useRealTimers()
     }
@@ -2471,7 +2471,7 @@ describe('Pinyin Quest (CYJ-49)', () => {
 
     vi.useFakeTimers()
     try {
-      for (let i = 0; i < QUESTIONS_PER_ROUND; i++) {
+      for (let i = 0; i < 3; i++) {
         await act(async () => {
           guestCorrectOption(container).click()
           vi.advanceTimersByTime(1000)
@@ -2485,9 +2485,10 @@ describe('Pinyin Quest (CYJ-49)', () => {
     const card = plazaQuestCard(container)!
     expect(card.classList.contains('cq-card--expanded')).toBe(true)
     expect(card.querySelector('.cq-result')?.textContent).toContain('Round complete!')
+    expect(card.querySelector('.lz-modal-den')?.textContent).toBe('/30')
     expect(resultCallsOf(fetchSpy)).toHaveLength(0)
     // Per-direction best score: the reverse game never touches the hero key.
-    expect(localStorage.getItem('miaoyu-pinyinquest-best')).toBe(String(10 * POINTS_CORRECT))
+    expect(localStorage.getItem('miaoyu-pinyinquest-best')).toBe(String(3 * POINTS_CORRECT))
     expect(localStorage.getItem('miaoyu-charquest-best')).toBeNull()
 
     await act(async () => {
@@ -2509,7 +2510,7 @@ describe('Pinyin Quest (CYJ-49)', () => {
     await clickPlazaPlay(container)
 
     const [requestUrl] = nextSetCallsOf(fetchSpy)[0] as unknown as [string]
-    expect(requestUrl).toBe('https://fn.example/char-quest/next-set?size=10&game=pinyin_quest')
+    expect(requestUrl).toBe('https://fn.example/char-quest/next-set?size=3&game=pinyin_quest')
 
     const card = plazaQuestCard(container)!
     vi.useFakeTimers()
@@ -2531,6 +2532,7 @@ describe('Pinyin Quest (CYJ-49)', () => {
     await flushMicrotasks()
 
     expect(card.querySelector('.cq-result')?.textContent).toContain('Round complete!')
+    expect(card.querySelector('.lz-modal-den')?.textContent).toBe('/30')
     const saveCalls = resultCallsOf(fetchSpy)
     expect(saveCalls).toHaveLength(1)
     const [, init] = saveCalls[0] as unknown as [string, RequestInit]
@@ -2613,7 +2615,7 @@ describe('Pinyin Quest (CYJ-49)', () => {
     await clickPlazaPlay(container)
     const freshCard = plazaQuestCard(container)!
     expect(freshCard.classList.contains('cq-card--expanded')).toBe(true)
-    expect(freshCard.querySelector('.cq-chip-sun .mono')?.textContent).toBe('1/10')
+    expect(freshCard.querySelector('.cq-chip-sun .mono')?.textContent).toBe('1/3')
     expect(freshCard.querySelectorAll('.cq-option')).toHaveLength(4)
   })
 
@@ -2675,7 +2677,7 @@ describe('Pinyin Quest (CYJ-49)', () => {
       await clickPlazaPlay(container)
       const card = plazaQuestCard(container)!
       expect(card.classList.contains('cq-card--expanded')).toBe(true)
-      expect(card.querySelector('.cq-chip-sun .mono')?.textContent).toBe('1/10')
+      expect(card.querySelector('.cq-chip-sun .mono')?.textContent).toBe('1/3')
       expect(card.querySelectorAll('.cq-option')).toHaveLength(4)
 
       vi.useFakeTimers()

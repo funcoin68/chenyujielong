@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react'
 import {
+  PINYIN_QUEST_QUESTIONS_PER_ROUND,
   POINTS_CORRECT,
   QUESTIONS_PER_ROUND,
   buildRound,
@@ -104,6 +105,7 @@ export function CharQuest({
   const [saveError, setSaveError] = useState('')
   const [best, setBest] = useState<number>(() => readBest(BEST_KEYS[direction]))
   const gameType = GAME_TYPE_BY_DIRECTION[direction]
+  const roundSize = direction === 'pinyin-to-char' ? PINYIN_QUEST_QUESTIONS_PER_ROUND : QUESTIONS_PER_ROUND
   // CYJ-43 AC #5: an in-flight next-set request dedupes repeat CTA clicks —
   // state alone can't, because a same-tick double click lands before the
   // re-render that hides the button.
@@ -153,7 +155,7 @@ export function CharQuest({
     }
     if (!signedIn) {
       // Guests keep the local deck with zero network calls (AC #3).
-      beginRound(direction === 'pinyin-to-char' ? buildReverseRound() : buildRound())
+      beginRound(direction === 'pinyin-to-char' ? buildReverseRound(roundSize) : buildRound())
       return
     }
     // Signed-in: transition immediately (AC #1), then play exactly the
@@ -162,7 +164,7 @@ export function CharQuest({
     // fetch; the local deck is never silently substituted (AC #4).
     inFlightRef.current = true
     setPhase('loading')
-    void fetchNextSet(QUESTIONS_PER_ROUND, gameType).then((result) => {
+    void fetchNextSet(roundSize, gameType).then((result) => {
       inFlightRef.current = false
       if (result.kind === 'ok') {
         beginRound(
@@ -179,7 +181,7 @@ export function CharQuest({
         setPhase('error')
       }
     })
-  }, [signedIn, direction, gameType])
+  }, [signedIn, direction, gameType, roundSize])
 
   // CYJ-49: the Game Plaza entry launches the quiz directly on mount — no
   // second click on the idle card's Start button. The ref keeps StrictMode's
@@ -377,7 +379,7 @@ export function CharQuest({
         <div className="game-chip cq-chip-sun">
           <span className="game-chip-label">Q</span>
           <span className="mono" aria-live="polite">
-            {phase === 'playing' ? `${index + 1}/${round.length || 10}` : '10'}
+            {phase === 'playing' ? `${index + 1}/${round.length || roundSize}` : `${roundSize}`}
           </span>
         </div>
         <div className="game-chip" aria-label={`Score ${score}`}>
@@ -404,7 +406,7 @@ export function CharQuest({
               {direction === 'pinyin-to-char'
                 ? 'Read the pinyin, pick the right character.'
                 : 'Look at the character, pick the right pinyin.'}{' '}
-              <strong>10 questions a round</strong> — 5 in a row earns confetti!
+              <strong>{roundSize} questions a round</strong> — 5 in a row earns confetti!
             </p>
             <p className="cq-idle-meta mono">5000+ flashcards · the deck keeps growing</p>
             <button type="button" onClick={start} className="push-btn cq-start">
@@ -550,7 +552,7 @@ export function CharQuest({
             <p className="lz-modal-kicker mono">Round complete!</p>
             <p className="lz-modal-score">
               {score}
-              <span className="lz-modal-den">/100</span>
+              <span className="lz-modal-den">/{roundSize * POINTS_CORRECT}</span>
             </p>
             <p className="lz-modal-line">
               {correctCount} of {round.length} correct
