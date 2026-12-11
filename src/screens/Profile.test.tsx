@@ -575,3 +575,58 @@ describe('CYJ-89 Profile Your Progress section', () => {
     }
   })
 })
+
+describe('CYJ-90 Profile pop-out scrolling and pinned close', () => {
+  it('scrolling the Profile body reveals Sign out while the close control dismisses without navigation', async () => {
+    vi.stubGlobal('fetch', signedInStub())
+    const container = await renderProfileHost()
+    await openProfile(container)
+    await flushMicrotasks()
+
+    const dialog = container.querySelector('[role="dialog"]')!
+    const header = dialog.querySelector('.modal-header')!
+    const body = dialog.querySelector<HTMLElement>('.modal-body')!
+    const close = header.querySelector<HTMLButtonElement>('.modal-close')!
+
+    // The close control lives in the pinned header outside the scrollable
+    // body, so scrolling long content can never carry it out of view.
+    expect(header.querySelector('.modal-title')?.textContent).toBe('Profile')
+    expect(body.contains(header)).toBe(false)
+    expect(body.contains(close)).toBe(false)
+    expect(body.querySelector('#profile-progress')?.textContent).toContain('Level 0.6')
+    const signOut = Array.from(body.querySelectorAll('button')).find(
+      (b) => b.textContent?.trim() === 'Sign out',
+    )
+    expect(signOut).toBeDefined()
+
+    // Scrolling the body leaves the panel itself and the pinned header untouched.
+    await act(async () => {
+      body.scrollTop = 1000
+      body.dispatchEvent(new Event('scroll', { bubbles: true }))
+    })
+    expect(body.scrollTop).toBe(1000)
+    expect(dialog.scrollTop).toBe(0)
+    expect(close.disabled).toBe(false)
+    expect(container.querySelector('[role="dialog"]')).not.toBeNull()
+
+    // Existing settings selection state and Your Progress content are intact.
+    const goalGroup = body.querySelector('[aria-label="Practice goal"]')!
+    const idioms = Array.from(goalGroup.querySelectorAll('button')).find(
+      (b) => b.textContent?.trim() === 'Idioms',
+    )!
+    await act(async () => {
+      idioms.click()
+      for (let i = 0; i < 5; i++) await Promise.resolve()
+    })
+    expect(idioms.getAttribute('aria-pressed')).toBe('true')
+    expect(body.querySelector('#profile-progress-heading')?.textContent).toBe('Your Progress')
+
+    // Dismissal via the pinned ✕ closes the dialog without navigating.
+    await act(async () => {
+      close.click()
+      for (let i = 0; i < 5; i++) await Promise.resolve()
+    })
+    expect(container.querySelector('[role="dialog"]')).toBeNull()
+    expect(container.querySelector('[data-testid="url-probe"]')?.textContent).toBe('/')
+  })
+})
