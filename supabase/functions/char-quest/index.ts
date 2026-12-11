@@ -9,10 +9,11 @@ import type { GameType } from '../../../src/lib/charquest/parseResultBody.ts'
 import { recordResultDecision, gameResultInsertRow, clampResultTimestamp } from '../../../src/lib/charquest/recordResultDecision.ts'
 import { awardXpDecision, sumXpAwarded } from '../../../src/lib/charquest/awardXpDecision.ts'
 import type { XpAward } from '../../../src/lib/charquest/awardXpDecision.ts'
-import { nextSetDecision, recentSessionsPath, gameResultRowToHistoryEntry, reinforcementCaps } from '../../../src/lib/charquest/nextSetDecision.ts'
+import { nextSetDecision, recentSessionsPath, gameResultRowToHistoryEntry, reinforcementCaps, pinyinQuestRetakeTarget } from '../../../src/lib/charquest/nextSetDecision.ts'
 import type { GameResultRow, SessionHistoryEntry } from '../../../src/lib/charquest/nextSetDecision.ts'
 import type { CharacterPoolRow } from '../../../src/lib/charquest/deterministicSet.ts'
 import { buildNextSetPrompt, parseLlmCharacterList } from '../../../src/lib/charquest/llmPrompt.ts'
+import { buildQuestionGenerationPrompt, parseGeneratedQuestions } from '../../../src/lib/charquest/questionGeneration.ts'
 import { resolveUserId } from '../../../src/lib/auth/session.ts'
 
 // CYJ-41 AC #8: missing config must be a loud cold-start error, not a silent
@@ -232,6 +233,24 @@ async function selectCharacterPool(): Promise<{ ok: true; pool: CharacterPoolRow
     return { ok: false }
   }
   return { ok: true, pool: (await res.json()) as CharacterPoolRow[] }
+}
+
+// CYJ-94 AC #5: persist validated LLM-generated dictionary rows. Concurrent
+// learners generating the same character are deduped by the PK; the returned
+// representation holds only the rows this call actually inserted.
+async function insertGeneratedCharacters(
+  rows: CharacterPoolRow[],
+): Promise<{ ok: true; inserted: CharacterPoolRow[] } | { ok: false }> {
+  const res = await rest('/chinese_characters', {
+    method: 'POST',
+    headers: { Prefer: 'resolution=ignore-duplicates,return=representation' },
+    body: JSON.stringify(rows),
+  })
+  if (!res.ok) {
+    console.error(`char-quest: generated character insert failed: HTTP ${res.status}`)
+    return { ok: false }
+  }
+  return { ok: true, inserted: (await res.json()) as CharacterPoolRow[] }
 }
 
 // The ONLY paid call in this function. Any failure — network error, timeout,
@@ -456,20 +475,68 @@ async function handleNextSet(req: Request): Promise<Response> {
   if (!pool.ok) {
     return json({ error: 'character pool lookup failed' }, 500, headers)
   }
-  if (pool.pool.length === 0) {
+  if (pool.pool.length === 0 && gameType !== 'pinyin_quest') {
     // AC #7's "never an empty response" is absolute: an empty dictionary is a
     // server misconfiguration — a loud 500 (rule 12), never a silent 200 with
-    // characters: [].
+    // characters: []. Pinyin Quest instead tries LLM pool refill below.
     return json({ error: 'character pool is empty' }, 500, headers)
   }
 
+  const eligibleCount = (rows: CharacterPoolRow[]) =>
+    rows.filter(
+      (r) =>
+        r.pinyin.length > 0 &&
+        (gameType !== 'pinyin_quest' || history.sessions.length > 0 || r.complexity === 1),
+    ).length
+
+  // CYJ-94 AC #5/#6: refill a short Pinyin Quest pool once via Kimi, persist
+  // the new rows, and fail loudly (503) if the eligible pool is still < size.
+  let poolRows = pool.pool
+  let generated = false
+  if (gameType === 'pinyin_quest' && eligibleCount(poolRows) < size) {
+    generated = true
+    const needed = size - eligibleCount(poolRows)
+    const complexity = history.sessions.length === 0 ? 1 : undefined
+    const raw = await callKimi(
+      buildQuestionGenerationPrompt(poolRows.map((r) => r.character), needed, complexity ?? 1),
+    )
+    if (raw === null) {
+      return json({ error: 'question generation failed' }, 503, headers)
+    }
+    const newRows = parseGeneratedQuestions(
+      raw,
+      new Set(poolRows.map((r) => r.character)),
+      needed,
+      complexity,
+    )
+    if (newRows === null) {
+      return json({ error: 'question generation returned invalid questions' }, 503, headers)
+    }
+    if (newRows.length > 0) {
+      const inserted = await insertGeneratedCharacters(newRows)
+      if (!inserted.ok) {
+        return json({ error: 'generated questions could not be saved' }, 503, headers)
+      }
+      poolRows = [...poolRows, ...inserted.inserted]
+    }
+    const eligible = eligibleCount(poolRows)
+    if (eligible < size) {
+      return json({ error: `only ${eligible} of ${size} questions are available` }, 503, headers)
+    }
+  }
+
   let llmOutput: string[] | null = null
-  if (history.sessions.length > 0) {
-    const raw = await callKimi(buildNextSetPrompt(history.sessions, size, pool.pool, reinforcementCaps(history.sessions[0], size)))
+  if (!generated && history.sessions.length > 0) {
+    // When generation already ran, compose deterministically from the
+    // augmented pool so the request costs at most one Kimi round trip.
+    const caps =
+      (gameType === 'pinyin_quest' ? pinyinQuestRetakeTarget(history.sessions[0], size) : null) ??
+      reinforcementCaps(history.sessions[0], size)
+    const raw = await callKimi(buildNextSetPrompt(history.sessions, size, poolRows, caps, gameType))
     llmOutput = raw === null ? null : parseLlmCharacterList(raw)
   }
 
-  const decision = nextSetDecision({ history: history.sessions, pool: pool.pool, size, llmOutput, game: gameType })
+  const decision = nextSetDecision({ history: history.sessions, pool: poolRows, size, llmOutput, game: gameType })
   return json(decision.body, decision.status, headers)
 }
 
