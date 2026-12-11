@@ -316,17 +316,6 @@ export default function PinyinPop({
         >
           Hint ×{hintsLeft}
         </button>
-        {/* CYJ-62: End Game quits the run via onExit without touching phase,
-            so the phase==='over' save effect cannot fire — nothing persists.
-            Visible in all phases, including 'over' (where it simply closes,
-            consistent with the finished save). CYJ-74: the tap routes through
-            the confirmation dialog below; only its 确认 ("End game") actually
-            quits. */}
-        {embedded && onExit && (
-          <button type="button" onClick={() => setConfirmEndOpen(true)} className="btn btn-outline">
-            End Game
-          </button>
-        )}
       </div>
 
       {phase === 'boot' && (
@@ -467,6 +456,21 @@ export default function PinyinPop({
               </Link>
             )}
           </div>
+        </div>
+      )}
+
+      {/* CYJ-62/CYJ-91: End Game sits below the play area so the top status
+          row fits a 390px modal without horizontal overflow. Quits the run
+          via onExit without touching phase, so the phase==='over' save effect
+          cannot fire — nothing persists. Kept visible in all phases (boot,
+          loading, error, playing, over) so the non-dismissable embedded modal
+          can never trap the user on a load error. CYJ-74: the tap routes
+          through the confirmation dialog below; only 确认 ("End game") quits. */}
+      {embedded && onExit && (
+        <div className="pp-end">
+          <button type="button" onClick={() => setConfirmEndOpen(true)} className="btn btn-outline">
+            End Game
+          </button>
         </div>
       )}
 

@@ -9,6 +9,11 @@
    other Modal consumer moves). Layout/animation rules are untouched. */
 
 .pp {
+  /* CYJ-91: border-box + min-width: 0 keep the flex column from stretching
+     past a narrow modal panel (no global box-sizing reset exists). */
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
   max-width: 560px;
   margin: 0 auto;
   padding: var(--space-3);
@@ -34,6 +39,7 @@
 
 .pp-chips {
   display: flex;
+  flex-wrap: wrap;
   gap: var(--space-2);
 }
 
@@ -136,12 +142,15 @@
 
 .pp-grid {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  /* CYJ-91: minmax(0, 1fr) lets tracks shrink below tile min-content so all
+     four columns stay inside a 390px viewport instead of clipping column 4. */
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: var(--space-2);
 }
 
 /* CYJ-63: .cq-option (Landing.css) — font/idiom face and transitions kept */
 .pp-tile {
+  min-width: 0;
   aspect-ratio: 1;
   font-family: var(--font-idiom);
   font-size: 2rem;
@@ -237,6 +246,12 @@
   align-items: center;
 }
 
+/* CYJ-91: End Game sits below the play/over area. */
+.pp-end {
+  display: flex;
+  justify-content: center;
+}
+
 /* ---- CYJ-63: landing-primitive overrides (scoped to this game) ---- */
 
 /* .chip → .game-chip (Landing.css): white pill, 2px ink border, Space Mono */
@@ -306,14 +321,41 @@
 
 .modal-scrim:has(.pp) {
   align-items: center;
+  justify-content: center;
+  padding: var(--space-3);
+  /* CYJ-91: paint above Landing's fixed z-index: 50 header on short phones. */
+  z-index: 60;
 }
 
 /* .game-card surface (Landing.css): white card, 2px ink border, hard shadow */
 .modal-panel:has(.pp) {
+  min-width: 0;
+  /* CYJ-91: vertical scroll budget inside the scrim's --space-3 gutter. */
+  max-height: calc(100dvh - 2 * var(--space-3));
   background: hsl(var(--lz-bg));
   border: 2px solid hsl(var(--lz-ink));
   border-radius: var(--radius-modal);
   box-shadow: 7px 7px 0 0 hsl(var(--lz-ink));
+}
+
+.modal-panel:has(.pp) .modal-body {
+  min-width: 0;
+}
+
+@media (max-width: 480px) {
+  .modal-panel:has(.pp) {
+    padding: var(--space-3);
+  }
+
+  /* Embedded modal already supplies the gutter; drop .pp's double padding.
+     Standalone /games/pinyin-pop keeps its outer padding. */
+  .modal-panel:has(.pp) .pp {
+    padding: 0;
+  }
+
+  .pp-chips .btn {
+    padding: 0 var(--space-3);
+  }
 }
 
 @keyframes pp-shake {

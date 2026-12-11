@@ -1092,8 +1092,9 @@ describe('PinyinPop narrow-screen layout (CYJ-91)', () => {
   })
 
   it('locks narrow-screen containment and grid geometry in PinyinPop.css (AC #1–#3)', () => {
-    const popCss = readFileSync(resolve(here, 'PinyinPop.css'), 'utf8')
-    const modalCss = readFileSync(resolve(here, '../ui/Modal.css'), 'utf8')
+    const stripComments = (css: string) => css.replace(/\/\*[\s\S]*?\*\//g, '')
+    const popCss = stripComments(readFileSync(resolve(here, 'PinyinPop.css'), 'utf8'))
+    const modalCss = stripComments(readFileSync(resolve(here, '../ui/Modal.css'), 'utf8'))
     const decl = (css: string, selector: string, prop: string) =>
       (css.match(new RegExp(`${selector}\\s*\\{([^}]*)\\}`))?.[1] ?? '').match(
         new RegExp(`${prop}\\s*:\\s*([^;]+);`),
