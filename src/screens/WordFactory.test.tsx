@@ -8,7 +8,7 @@ import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import WordFactory from './WordFactory'
-import { WORD_FACTORY_FIXTURE } from '../lib/wordFactory'
+import { WORD_FACTORY_DECK } from '../lib/wordFactory'
 import { memoryStorage } from '../auth/memoryStorage'
 
 const here = dirname(fileURLToPath(import.meta.url))
@@ -60,6 +60,41 @@ const controlButton = (container: HTMLElement, label: string) =>
     (b) => b.textContent?.trim() === label,
   )!
 
+const targetOf = (container: HTMLElement) => {
+  const meaning = container.querySelector('.wf-meaning strong')?.textContent?.trim()
+  const entry = WORD_FACTORY_DECK.find((item) => item.meaning === meaning)
+  if (!entry) throw new Error(`Unknown Word Factory meaning: ${meaning}`)
+  return entry
+}
+
+async function submitAnswer(container: HTMLElement, correct: boolean) {
+  const target = targetOf(container)
+  const remainder = Array.from(target.word)[1]
+  const char = correct
+    ? remainder
+    : target.candidates.find((c) => c !== remainder)!
+  await click(candidateButton(container, char))
+  await click(submitOrThrow(container, 'Submit'))
+}
+
+const advanceLabel = (questionNumber: number) =>
+  questionNumber < 10 ? 'Next question' : 'See results'
+
+async function playFullRun(container: HTMLElement, correctQuestions: number) {
+  const seen = new Set<string>()
+  for (let q = 1; q <= 10; q++) {
+    expect(container.querySelector('.wf-progress')?.textContent).toMatch(
+      new RegExp(`Question ${q} of 10`),
+    )
+    const target = targetOf(container)
+    expect(seen.has(target.word)).toBe(false)
+    seen.add(target.word)
+    await submitAnswer(container, q <= correctQuestions)
+    await click(submitOrThrow(container, advanceLabel(q)))
+  }
+  expect(seen.size).toBe(10)
+}
+
 afterEach(async () => {
   await act(async () => {
     for (const root of roots.splice(0)) root.unmount()
@@ -68,35 +103,43 @@ afterEach(async () => {
   vi.restoreAllMocks()
 })
 
-describe('Word Factory mockup (CYJ-95)', () => {
-  it('renders English meaning, character length, pre-filled first slot, and CJK-only candidate bank (AC #3)', async () => {
+describe('Word Factory 10-question run (CYJ-95 / CYJ-96)', () => {
+  it('renders English meaning, character length, pre-filled first slot, and CJK-only candidate bank (AC #2)', async () => {
     const container = await renderGame()
     const root = container.querySelector('.wf')!
     expect(root).not.toBeNull()
+    expect(container.querySelector('.wf-progress')?.textContent).toMatch(/Question 1 of 10/)
 
-    expect(root.querySelector('.wf-meaning')?.textContent).toContain(WORD_FACTORY_FIXTURE.meaning)
+    const target = targetOf(container)
+    expect(root.querySelector('.wf-meaning')?.textContent).toContain(target.meaning)
     expect(root.querySelector('.wf-length')?.textContent?.trim()).toBe('2 characters')
 
     const slots = slotsOf(container)
     expect(slots).toHaveLength(2)
-    expect(slots[0]).toBe('学')
+    expect(slots[0]).toBe(target.word[0])
     expect(slots[1]).toBe('')
 
     const candidates = Array.from(container.querySelectorAll<HTMLButtonElement>('.wf-candidate'))
     const labels = candidates.map((b) => b.textContent?.trim())
-    expect(labels).toEqual(['校', '生', '习', '师', '友', '天'])
+    expect(labels).toHaveLength(target.candidates.length)
+    expect(labels).toEqual(expect.arrayContaining([...target.candidates]))
     // No English-letter answer options and no countdown timer.
     for (const label of labels) expect(label).toMatch(/^[㐀-䶿一-鿿]$/)
     expect(root.textContent).not.toMatch(/\d+:\d{2}|seconds?\s*left|time\s*remaining/i)
   })
 
-  it('appends candidates to the next empty slot, disables full bank, and Undo/Clear keep slot 1 (AC #4)', async () => {
+  it('appends candidates to the next empty slot, disables full bank, and Undo/Clear keep slot 1 (AC #2)', async () => {
     const container = await renderGame()
+    const firstChar = slotsOf(container)[0]
     const submit = controlButton(container, 'Submit')!
     expect(submit.disabled).toBe(true)
 
-    await click(candidateButton(container, '生'))
-    expect(slotsOf(container)).toEqual(['学', '生'])
+    const target = targetOf(container)
+    const remainder = Array.from(target.word)[1]
+    const distractor = target.candidates.find((c) => c !== remainder)!
+
+    await click(candidateButton(container, distractor))
+    expect(slotsOf(container)).toEqual([firstChar, distractor])
     expect(submit.disabled).toBe(false)
     for (const btn of container.querySelectorAll<HTMLButtonElement>('.wf-candidate')) {
       expect(btn.disabled).toBe(true)
@@ -104,51 +147,140 @@ describe('Word Factory mockup (CYJ-95)', () => {
 
     // Undo removes only the most recently picked candidate.
     await click(controlButton(container, 'Undo')!)
-    expect(slotsOf(container)).toEqual(['学', ''])
+    expect(slotsOf(container)).toEqual([firstChar, ''])
     expect(submit.disabled).toBe(true)
-    expect(candidateButton(container, '生').disabled).toBe(false)
+    expect(candidateButton(container, distractor).disabled).toBe(false)
 
-    await click(candidateButton(container, '友'))
+    await click(candidateButton(container, remainder))
     await click(controlButton(container, 'Clear')!)
-    expect(slotsOf(container)).toEqual(['学', ''])
+    expect(slotsOf(container)).toEqual([firstChar, ''])
     // Undo at the pre-filled first character never clears slot 1.
     await click(controlButton(container, 'Undo')!)
-    expect(slotsOf(container)).toEqual(['学', ''])
+    expect(slotsOf(container)).toEqual([firstChar, ''])
   })
 
-  it('wrong submission shows inline role=alert and stays editable; fixing it succeeds with role=status (AC #5)', async () => {
+  it('locks in one scored attempt per question: wrong answer shows inline feedback, then Next advances with a fresh pre-filled answer (AC #1, #2)', async () => {
     const container = await renderGame()
+    const first = targetOf(container)
     const submit = controlButton(container, 'Submit')!
     expect(submit.disabled).toBe(true)
     await click(submit)
     expect(container.querySelector('[role="alert"]')).toBeNull()
     expect(container.querySelector('[role="status"]')).toBeNull()
 
-    await click(candidateButton(container, '生'))
-    expect(submit.disabled).toBe(false)
-    await click(submit)
-
+    await submitAnswer(container, false)
     const alert = container.querySelector('[role="alert"]')
     expect(alert).not.toBeNull()
-    expect(alert!.textContent).toMatch(/incorrect|not quite|try again/i)
+    expect(alert!.textContent).toMatch(/incorrect|not quite/i)
     expect(container.querySelector('[role="status"]')).toBeNull()
-    // Round stays editable after an incorrect submission.
-    expect(slotsOf(container)).toEqual(['学', '生'])
-    expect(submit.disabled).toBe(false)
-    expect(candidateButton(container, '生').disabled).toBe(true)
+    // Answer is locked after submitting: no retry on the same question.
+    expect(controlButton(container, 'Submit')!.disabled).toBe(true)
+    expect(controlButton(container, 'Undo')!.disabled).toBe(true)
+    expect(controlButton(container, 'Clear')!.disabled).toBe(true)
 
-    await click(controlButton(container, 'Undo')!)
+    await click(submitOrThrow(container, 'Next question'))
     expect(container.querySelector('[role="alert"]')).toBeNull()
-    await click(candidateButton(container, '校'))
-    await click(submit)
+    expect(container.querySelector('.wf-progress')?.textContent).toMatch(/Question 2 of 10/)
+    const second = targetOf(container)
+    expect(second.word).not.toBe(first.word)
+    expect(slotsOf(container)).toEqual([second.word[0], ''])
 
+    await submitAnswer(container, true)
     const status = container.querySelector('[role="status"]')
     expect(status).not.toBeNull()
-    expect(status!.textContent).toMatch(/correct|school/i)
+    expect(status!.textContent).toMatch(/correct/i)
     expect(container.querySelector('[role="alert"]')).toBeNull()
   })
 
-  it('makes zero backend calls and zero storage writes during a full play-through (AC #6)', async () => {
+  it('presents exactly 10 questions and shows 7 of 10 correct after a 7-right / 3-wrong run (AC #1, #3)', async () => {
+    const container = await renderGame()
+    await playFullRun(container, 7)
+
+    expect(container.querySelector('.wf-slots')).toBeNull()
+    expect(container.querySelector('.wf-score')?.textContent).toMatch(/7\s*\/\s*10/)
+    expect(container.querySelector('.wf-results')?.textContent).toMatch(/7 of 10 correct/)
+    expect(controlButton(container, 'Play Again')).toBeDefined()
+    expect(container.querySelector('a[href="/"]')?.textContent).toMatch(/Return to Game Plaza/)
+  })
+
+  it('Play Again starts a fresh 10-question run with reset answers and score (AC #4)', async () => {
+    const container = await renderGame()
+    await playFullRun(container, 4)
+    expect(container.querySelector('.wf-results')?.textContent).toMatch(/4 of 10 correct/)
+
+    await click(controlButton(container, 'Play Again')!)
+    expect(container.querySelector('.wf-results')).toBeNull()
+    expect(container.querySelector('.wf-progress')?.textContent).toMatch(/Question 1 of 10/)
+    const first = targetOf(container)
+    expect(slotsOf(container)).toEqual([first.word[0], ''])
+    expect(controlButton(container, 'Submit')!.disabled).toBe(true)
+
+    // Score was reset: a perfect second run reports 10 of 10 correct.
+    await playFullRun(container, 10)
+    expect(container.querySelector('.wf-results')?.textContent).toMatch(/10 of 10 correct/)
+  })
+
+  it('Return to Game Plaza calls onExit when embedded and links to / when standalone (AC #4)', async () => {
+    const standalone = await renderGame()
+    await playFullRun(standalone, 8)
+    const homeLink = standalone.querySelector<HTMLAnchorElement>('a[href="/"]')!
+    expect(homeLink.textContent).toMatch(/Return to Game Plaza/)
+
+    const onExit = vi.fn()
+    const embedded = await renderGame(true, onExit)
+    expect(embedded.querySelector('main')).toBeNull()
+    await playFullRun(embedded, 9)
+    expect(onExit).not.toHaveBeenCalled()
+    await click(controlButton(embedded, 'Return to Game Plaza')!)
+    expect(onExit).toHaveBeenCalledTimes(1)
+  })
+
+  it('End Game opens a confirmation dialog without exiting; Cancel keeps question, answer, and score unchanged (AC #5, #6)', async () => {
+    const onExit = vi.fn()
+    const container = await renderGame(true, onExit)
+    // Get to Question 2 with 1 correct answer, then assemble a partial answer.
+    await submitAnswer(container, true)
+    await click(submitOrThrow(container, 'Next question'))
+    const second = targetOf(container)
+    const distractor = second.candidates.find((c) => c !== Array.from(second.word)[1])!
+    await click(candidateButton(container, distractor))
+
+    await click(controlButton(container, 'End Game')!)
+    expect(onExit).not.toHaveBeenCalled()
+    const dialog = container.querySelector('[role="dialog"]')!
+    expect(dialog).not.toBeNull()
+
+    // Mutations behind the scrim are frozen even via direct handler calls.
+    await click(candidateButton(container, Array.from(second.word)[1]))
+    await click(controlButton(container, 'Submit')!)
+    expect(controlButton(container, 'Next question')!).toBeDefined()
+
+    await click(controlButton(dialog, 'Keep playing')!)
+    expect(container.querySelector('[role="dialog"]')).toBeNull()
+    expect(onExit).not.toHaveBeenCalled()
+    expect(container.querySelector('.wf-progress')?.textContent).toMatch(/Question 2 of 10/)
+    expect(slotsOf(container)).toEqual([second.word[0], distractor])
+
+    // Subsequent picks and submit still work on the resumed question.
+    await click(controlButton(container, 'Undo')!)
+    await click(candidateButton(container, Array.from(second.word)[1]))
+    await click(controlButton(container, 'Submit')!)
+    expect(container.querySelector('[role="status"]')?.textContent).toMatch(/correct/i)
+  })
+
+  it('confirming End Game exits once without showing results (AC #7)', async () => {
+    const onExit = vi.fn()
+    const container = await renderGame(true, onExit)
+    await submitAnswer(container, true)
+    await click(controlButton(container, 'End Game')!)
+
+    const dialog = container.querySelector('[role="dialog"]')!
+    await click(controlButton(dialog, 'End game')!)
+    expect(onExit).toHaveBeenCalledTimes(1)
+    expect(container.querySelector('.wf-results')).toBeNull()
+  })
+
+  it('makes zero backend calls and zero storage writes for guest and signed-in runs that complete, replay, or exit early (AC #8)', async () => {
     const fetchSpy = vi.fn(() => Promise.reject(new Error('network not allowed')))
     const storage = memoryStorage()
     const setItemSpy = vi.spyOn(storage, 'setItem')
@@ -157,26 +289,20 @@ describe('Word Factory mockup (CYJ-95)', () => {
     vi.stubGlobal('localStorage', storage)
     vi.stubGlobal('sessionStorage', { ...memoryStorage(), setItem: sessionStorageSpy })
 
-    const container = await renderGame()
-    await click(candidateButton(container, '天'))
-    await click(submitOrThrow(container, 'Submit'))
-    await click(controlButton(container, 'Undo')!)
-    await click(candidateButton(container, '校'))
-    await click(submitOrThrow(container, 'Submit'))
-    expect(container.querySelector('[role="status"]')).not.toBeNull()
+    const guest = await renderGame()
+    await playFullRun(guest, 6)
+    await click(controlButton(guest, 'Play Again')!)
+    await playFullRun(guest, 8)
+
+    const signedIn = await renderGame(true, vi.fn())
+    await submitAnswer(signedIn, true)
+    await click(controlButton(signedIn, 'End Game')!)
+    await click(controlButton(signedIn.querySelector('[role="dialog"]')!, 'End game')!)
 
     expect(fetchSpy).not.toHaveBeenCalled()
     expect(setItemSpy).not.toHaveBeenCalled()
     expect(sessionStorageSpy).not.toHaveBeenCalled()
     expect(storage.length).toBe(0)
-  })
-
-  it('embedded Back to plaza calls onExit and uses a div shell instead of a second <main>', async () => {
-    const onExit = vi.fn()
-    const container = await renderGame(true, onExit)
-    expect(container.querySelector('main')).toBeNull()
-    await click(controlButton(container, 'Back to plaza')!)
-    expect(onExit).toHaveBeenCalledTimes(1)
   })
 
   it('locks narrow-screen containment and wrapping geometry in WordFactory.css (AC #7)', () => {
