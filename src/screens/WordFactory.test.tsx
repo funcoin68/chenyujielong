@@ -249,7 +249,7 @@ describe('Word Factory 10-question run (CYJ-95 / CYJ-96)', () => {
 
     await click(controlButton(container, 'End Game')!)
     expect(onExit).not.toHaveBeenCalled()
-    const dialog = container.querySelector('[role="dialog"]')!
+    const dialog = container.querySelector<HTMLElement>('[role="dialog"]')!
     expect(dialog).not.toBeNull()
 
     // Mutations behind the scrim are frozen even via direct handler calls.
@@ -277,7 +277,7 @@ describe('Word Factory 10-question run (CYJ-95 / CYJ-96)', () => {
     await submitAnswer(container, true)
     await click(controlButton(container, 'End Game')!)
 
-    const dialog = container.querySelector('[role="dialog"]')!
+    const dialog = container.querySelector<HTMLElement>('[role="dialog"]')!
     await click(controlButton(dialog, 'End game')!)
     expect(onExit).toHaveBeenCalledTimes(1)
     expect(container.querySelector('.wf-results')).toBeNull()
@@ -300,7 +300,7 @@ describe('Word Factory 10-question run (CYJ-95 / CYJ-96)', () => {
     const signedIn = await renderGame(true, vi.fn())
     await submitAnswer(signedIn, true)
     await click(controlButton(signedIn, 'End Game')!)
-    await click(controlButton(signedIn.querySelector('[role="dialog"]')!, 'End game')!)
+    await click(controlButton(signedIn.querySelector<HTMLElement>('[role="dialog"]')!, 'End game')!)
 
     expect(fetchSpy).not.toHaveBeenCalled()
     expect(setItemSpy).not.toHaveBeenCalled()
