@@ -2,7 +2,7 @@
 <!-- GENERATED FILE — do not edit by hand. Narrative sections come from
      docs/agent/pack-curated.md; mechanical sections from git. Regenerate:
      python scripts/build_context_pack.py (nightly workflow opens the PR). -->
-<!-- source commit: 9779a5e · generated: 2026-12-10 · pack owner: funcoin68 -->
+<!-- source commit: ea7b907 · generated: 2026-12-12 · pack owner: funcoin68 -->
 
 ## 0. Mission
 成语接龙 (Chinese idiom-chain) multiplayer web game — players take turns
@@ -12,9 +12,9 @@ infrastructure (scripts/, .github/workflows/) lives in the same repo as the
 game. Keep game code and pipeline code conceptually separate.
 
 ## 1. Module map
-- `src/lib/` (52 files) — Shared rule primitives (Deno Edge Function + Vitest both import). activeRoom.test.ts, activeRoom.ts, capitalizeName.test.ts, capitalizeName.ts, chain.test.ts, chain.ts, charQuest.test.ts, charQuest.ts … (+44)
+- `src/lib/` (61 files) — Shared rule primitives (Deno Edge Function + Vitest both import). activeRoom.test.ts, activeRoom.ts, awardXpDecision.test.ts, awardXpDecision.ts, capitalizeName.test.ts, capitalizeName.ts, chain.test.ts, chain.ts … (+53)
 - `src/lib/auth/` (8 files) — Google OAuth flow + session logic (shared Deno + Vitest, CYJ-7). edgeCallback.test.ts, flow.test.ts, flow.ts, googleIdToken.test.ts, googleIdToken.ts, session.test.ts, session.ts, sessionResolutionShared.test.ts
-- `src/screens/` (37 files) — Route-level screens (spec §3). AuthCallback.css, AuthCallback.test.tsx, AuthCallback.tsx, CharQuest.tsx, Footer.tsx, ForParents.tsx, GamePlaza.tsx, Gameplay.css … (+29)
+- `src/screens/` (43 files) — Route-level screens (spec §3). AuthCallback.css, AuthCallback.test.tsx, AuthCallback.tsx, CharQuest.tsx, Footer.tsx, ForParents.test.tsx, ForParents.tsx, GamePlaza.tsx … (+35)
 - `src/ui/` (14 files) — Reusable components (one CSS per component). ChainView.css, ChainView.tsx, CodeInput.css, CodeInput.tsx, IdiomTile.css, IdiomTile.test.tsx, IdiomTile.tsx, Modal.css … (+6)
 - `src/mock/` (1 files) — Fixture data — the entire current 'backend'. data.ts
 - `supabase/functions/` (5 files) — Edge Functions (Deno; transport-only, rules in src/lib). README.md, index.ts, index.ts, index.ts, index.ts
@@ -60,7 +60,7 @@ apply (CLAUDE.md). Planned entities NOT yet migrated: rooms, players, moves.
 Trust the mechanical migrations list below over this prose.
 
 ### Migrations on disk (mechanical — regenerated every run; trust this over any prose above)
-- `supabase/migrations/` — 9 file(s): `20261122000000_auth_users_sessions.sql`, `20261123000000_rooms.sql`, `20261123000001_session_cap.sql`, `20261124000000_room_players.sql`, `20261208000000_chinese_characters.sql`, `20261208123732_char_quest.sql`, `20261208200000_game_results.sql`, `20261209022538_pinyin_quest_enum.sql`, `20261209120000_pinyin_pop_enum.sql`
+- `supabase/migrations/` — 10 file(s): `20261122000000_auth_users_sessions.sql`, `20261123000000_rooms.sql`, `20261123000001_session_cap.sql`, `20261124000000_room_players.sql`, `20261208000000_chinese_characters.sql`, `20261208123732_char_quest.sql`, `20261208200000_game_results.sql`, `20261209022538_pinyin_quest_enum.sql`, `20261209120000_pinyin_pop_enum.sql`, `20261210200000_learner_xp.sql`
 
 ## 4. API / interface contracts
 - POST /functions/v1/validate-move — body {previousIdiom: string, move: string}.
@@ -111,25 +111,25 @@ Trust the mechanical migrations list below over this prose.
 
 ## 7. Hotspots & ownership
 App code (most-changed first, last 90d — high churn = review carefully, keep tests close):
-- `src/screens/landing/Landing.test.tsx` — 37 commits
+- `src/screens/landing/Landing.test.tsx` — 53 commits
 - `src/screens/Lobby.tsx` — 23 commits
 - `src/screens/Lobby.test.tsx` — 21 commits
+- `src/lib/charquest/nextSetDecision.test.ts` — 20 commits
+- `src/screens/landing/Landing.css` — 19 commits
+- `src/screens/landing/CharQuest.tsx` — 17 commits
 - `supabase/functions/room-authority/index.ts` — 17 commits
-- `src/screens/landing/Landing.css` — 13 commits
-- `src/screens/landing/CharQuest.tsx` — 12 commits
-- `src/lib/charquest/nextSetDecision.test.ts` — 12 commits
-- `src/screens/PinyinPop.test.tsx` — 11 commits
-- `supabase/functions/char-quest/index.ts` — 11 commits
+- `supabase/functions/char-quest/index.ts` — 16 commits
+- `src/screens/PinyinPop.test.tsx` — 15 commits
+- `src/screens/landing/Landing.tsx` — 15 commits
+- `src/lib/charquest/nextSetDecision.ts` — 13 commits
+- `src/screens/landing/GamePlaza.tsx` — 12 commits
+- `src/tokens.test.ts` — 12 commits
+- `src/App.render.test.tsx` — 11 commits
 - `src/screens/Landing.tsx` — 11 commits
-- `src/rooms/roomClient.ts` — 11 commits
-- `src/screens/landing/Landing.tsx` — 10 commits
-- `src/App.render.test.tsx` — 10 commits
-- `src/screens/landing/GamePlaza.tsx` — 10 commits
-- `src/lib/charquest/nextSetDecision.ts` — 10 commits
 
 Pipeline infrastructure (churn here = pipeline debugging, not app risk):
+- `docs/agent/onboarding-pack.md` — 11 commits
 - `.github/workflows/stage5-implement.yml` — 11 commits
-- `docs/agent/onboarding-pack.md` — 10 commits
 - `scripts/post_proposal.py` — 9 commits
 - `.github/workflows/stage7-fix.yml` — 9 commits
 - `.github/workflows/stage8b-qa-evidence.yml` — 9 commits
@@ -137,26 +137,26 @@ Pipeline infrastructure (churn here = pipeline debugging, not app risk):
 Ownership: single service `idiom-game` (repo-registry.yaml), owner funcoin68, risk tier 3. `.github/workflows/` is human-owned — workflow diffs from an agent are auto-reverted.
 
 ## 8. Recent decisions (rolling, last 90 days, from git log)
-- 2026-12-10 — CYJ-78 checkpoint 2: relabel over-screen plaza control as Take a break
-- 2026-12-10 — CYJ-78 checkpoint 1: failing-first test — over-screen Take a break pill (AC #1/#2/#3)
-- 2026-12-10 — CYJ-77 checkpoint 2: profile becomes a modal — implementation
-- 2026-12-10 — CYJ-77 checkpoint 1: failing-first tests — profile becomes a modal
-- 2026-12-10 — CYJ-76 checkpoint 2: switch --font-idiom to system Song stack; direction-conditional Song for Quest Han characters
-- 2026-12-10 — CYJ-76 checkpoint 1: failing-first tests — Song stack lock + quest Han modifier classes
-- 2026-12-10 — CYJ-75: back --font-idiom with Ma Shan Zheng 楷书 webfont
-- 2026-12-10 — CYJ-74: two-step end-game confirmation for Pinyin Pop (CYJ-47 mirror)
-- 2026-12-09 — CYJ-72 checkpoint 2: lead --font-idiom with KaiTi/STKaiti 楷书 stack
-- 2026-12-09 — CYJ-72 checkpoint 1: failing-first font tests — KaiTi/STKaiti 楷书 stack lock
-- 2026-12-09 — fix #49: stage3-respond evidence parity + ::error:: annotations on post_proposal FATALs
-- 2026-12-09 — CYJ-73: Profile theme parity with Landing visual language
-- 2026-12-09 — CYJ-71: non-dismissable Pinyin Pop modal — Modal gains dismissable prop (default true), GamePlaza opts out
-- 2026-12-09 — CYJ-71 checkpoint 1: failing-first tests — Pinyin Pop modal no-close/escape/backdrop pins
-- 2026-12-09 — CYJ-69 checkpoint 2: matched tiles stay green and inert
-- 2026-12-09 — CYJ-70: rework landing hero lede to promote sign-up with adaptive games
-- 2026-12-09 — CYJ-69 checkpoint 1: failing-first tests — matched tiles stay green and inert
-- 2026-12-09 — agent: address review comments (round 2)
-- 2026-12-09 — CYJ-68 checkpoint 3: Landing modal speaker test asserts the matching character (CYJ-61 AC #6/#7)
-- 2026-12-09 — CYJ-68 checkpoint 2: speaker speaks the matching character (pinyin-string fallback on empty grid)
+- 2026-12-11 — agent: address review comments (round 3)
+- 2026-12-11 — agent: address review comments (round 1)
+- 2026-12-11 — CYJ-95 checkpoint 2: reorder Word Factory + local Chinese-word modal mockup
+- 2026-12-11 — CYJ-95 checkpoint 1: failing-first tests — 4th plaza tile + Word Factory modal mockup
+- 2026-12-11 — CYJ-94 checkpoint 5: drop unused test helper and update callKimi comment for generation path
+- 2026-12-11 — CYJ-94 checkpoint 4: fix generation count assertion and tighten CYJ-94 test fixtures
+- 2026-12-11 — CYJ-94 checkpoint 3: short-pool question generation + persistence in char-quest next-set
+- 2026-12-11 — CYJ-94 checkpoint 2: 10-question Pinyin Quest rounds, 3/7 retake target, client short-set error guard
+- 2026-12-11 — CYJ-94 checkpoint 1: failing-first tests — 10-question Pinyin Quest, 3/7 retakes, short-pool generation + loud errors
+- 2026-12-11 — CYJ-93 checkpoint 2: 33%/66% retake reinforcement caps + 3-question Pinyin Quest
+- 2026-12-11 — CYJ-93 checkpoint 1: failing-first tests — retake reinforcement caps, 3-question Pinyin Quest, edge Kimi contract
+- 2026-12-11 — CYJ-92 checkpoint 2: unseen-first Pinyin Quest next-set selection
+- 2026-12-11 — CYJ-92 checkpoint 1: failing-first tests — pinyin_quest unseen-first attempts
+- 2026-12-11 — CYJ-91 checkpoint 2: contain Pinyin Pop at 390px + move End Game below play area
+- 2026-12-11 — CYJ-91 checkpoint 1: failing-first tests — narrow-screen containment + End Game below play area
+- 2026-12-11 — CYJ-90 checkpoint 2: anchor Profile pop-out below Landing header and pin close control
+- 2026-12-11 — CYJ-90 checkpoint 1: failing-first tests — header clearance + pinned profile modal header
+- 2026-12-11 — agent: address review comments (round 1)
+- 2026-12-11 — CYJ-89 checkpoint 2: signed-in hero level button + shared progress panel in Profile
+- 2026-12-11 — CYJ-89 checkpoint 1: failing-first tests — signed-in hero level button + Profile Your Progress scroll
 
 ## 9. Open risks / known debt
 - Persistence exists for AUTH only (users/sessions): game state is still
