@@ -12,6 +12,7 @@ import { invalidateSessionCache } from '../../auth/sessionClient'
 import { SESSION_TOKEN_KEY } from '../../auth/sessionToken'
 import { memoryStorage } from '../../auth/memoryStorage'
 import { CHAR_CARDS, buildQuestion, buildRound, buildRoundFromCharacters, POINTS_CORRECT, QUESTIONS_PER_ROUND } from '../../lib/charQuest'
+import { WORD_FACTORY_DECK } from '../../lib/wordFactory'
 import { parseResultBody } from '../../lib/charquest/parseResultBody'
 
 // The functions URL + anon key are baked at build time; tests provide both so
@@ -3324,7 +3325,7 @@ describe('CYJ-95 Game Plaza Word Factory', () => {
     ])
   })
 
-  it('AC #2: Word Factory has a Live Play CTA; clicking it opens the mockup in a dismissable modal without navigation', async () => {
+  it('AC #2: Word Factory Play opens the locked game modal; End Game → confirm exits to /', async () => {
     const container = await renderWithWordFactoryRoute('/')
     await flushMicrotasks()
 
@@ -3341,56 +3342,117 @@ describe('CYJ-95 Game Plaza Word Factory', () => {
 
     await clickWordFactoryPlay(container)
     expect(urlOf(container)).toBe('/')
-    const dialog = dialogOf(container)
+    const dialog = dialogOf(container)!
     expect(dialog).not.toBeNull()
-    expect(dialog!.querySelector('.wf')).not.toBeNull()
-    expect(dialog!.querySelector('.wf-meaning')?.textContent).toContain('school')
+    expect(dialog.querySelector('.wf')).not.toBeNull()
+    expect(WORD_FACTORY_DECK.map((item) => item.meaning)).toContain(
+      dialog.querySelector('.wf-meaning strong')?.textContent?.trim(),
+    )
 
-    // Reviewable end-to-end inside the plaza modal.
-    const candidate = (char: string) =>
-      Array.from(dialog!.querySelectorAll<HTMLButtonElement>('.wf-candidate')).find(
-        (b) => b.textContent?.trim() === char,
-      )!
-    const submit = findButton(dialog!, 'Submit')!
-    expect(submit.disabled).toBe(true)
+    // CYJ-96: the outer game modal is locked — no ✕, and backdrop click does not dismiss it.
+    expect(dialog.querySelector('.modal-close')).toBeNull()
     await act(async () => {
-      candidate('校').click()
+      container.querySelector<HTMLElement>('.modal-scrim')!.click()
       for (let i = 0; i < 5; i++) await Promise.resolve()
     })
-    expect(submit.disabled).toBe(false)
+    expect(dialogOf(container)).not.toBeNull()
+
+    // CYJ-96: End Game opens the confirmation dialog; confirming closes the modal on /.
     await act(async () => {
-      submit.click()
+      findButton(dialog, 'End Game')!.click()
       for (let i = 0; i < 5; i++) await Promise.resolve()
     })
-    expect(dialog!.querySelector('[role="status"]')?.textContent).toMatch(/correct|school/i)
-
-    // Default dismissable modal: the ✕ closes it and leaves the URL on /.
+    const dialogs = container.querySelectorAll<HTMLElement>('[role="dialog"]')
+    expect(dialogs).toHaveLength(2)
     await act(async () => {
-      dialog!.querySelector<HTMLButtonElement>('.modal-close')!.click()
+      findButton(dialogs[1], 'End game')!.click()
       for (let i = 0; i < 5; i++) await Promise.resolve()
     })
     expect(dialogOf(container)).toBeNull()
     expect(urlOf(container)).toBe('/')
   })
 
-  it('AC #2 deep link: /games/word-factory opens the modal; Escape and backdrop close it back to /', async () => {
+  it('AC #2 deep link: /games/word-factory locks Escape/backdrop; End Game → Cancel resumes, confirm returns to /', async () => {
     const container = await renderWithWordFactoryRoute('/games/word-factory')
     await flushMicrotasks()
     expect(urlOf(container)).toBe('/games/word-factory')
-    expect(dialogOf(container)).not.toBeNull()
-    expect(container.querySelector('.wf')).not.toBeNull()
+    const outer = dialogOf(container)!
+    expect(outer).not.toBeNull()
+    expect(outer.querySelector('.wf')).not.toBeNull()
+    expect(outer.querySelector('.modal-close')).toBeNull()
 
     await act(async () => {
       document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
       for (let i = 0; i < 5; i++) await Promise.resolve()
     })
-    expect(dialogOf(container)).toBeNull()
-    expect(urlOf(container)).toBe('/')
-
-    await clickWordFactoryPlay(container)
     expect(dialogOf(container)).not.toBeNull()
+    expect(urlOf(container)).toBe('/games/word-factory')
+
     await act(async () => {
       container.querySelector<HTMLElement>('.modal-scrim')!.click()
+      for (let i = 0; i < 5; i++) await Promise.resolve()
+    })
+    expect(dialogOf(container)).not.toBeNull()
+    expect(urlOf(container)).toBe('/games/word-factory')
+
+    // End Game → Cancel closes only the confirmation dialog and keeps the run.
+    await act(async () => {
+      findButton(outer, 'End Game')!.click()
+      for (let i = 0; i < 5; i++) await Promise.resolve()
+    })
+    let dialogs = container.querySelectorAll<HTMLElement>('[role="dialog"]')
+    expect(dialogs).toHaveLength(2)
+    await act(async () => {
+      findButton(dialogs[1], 'Keep playing')!.click()
+      for (let i = 0; i < 5; i++) await Promise.resolve()
+    })
+    expect(container.querySelectorAll('[role="dialog"]')).toHaveLength(1)
+    expect(container.querySelector('.wf-progress')?.textContent).toMatch(/Question 1 of 10/)
+    expect(urlOf(container)).toBe('/games/word-factory')
+
+    // End Game → confirm returns to the landing route.
+    await act(async () => {
+      findButton(outer, 'End Game')!.click()
+      for (let i = 0; i < 5; i++) await Promise.resolve()
+    })
+    dialogs = container.querySelectorAll<HTMLElement>('[role="dialog"]')
+    await act(async () => {
+      findButton(dialogs[1], 'End game')!.click()
+      for (let i = 0; i < 5; i++) await Promise.resolve()
+    })
+    expect(dialogOf(container)).toBeNull()
+    expect(urlOf(container)).toBe('/')
+  })
+
+  it('end-to-end plaza run: 10 questions → results → Return to Game Plaza closes the modal', async () => {
+    const container = await renderWithWordFactoryRoute('/')
+    await flushMicrotasks()
+    await clickWordFactoryPlay(container)
+    const dialog = dialogOf(container)!
+
+    for (let q = 1; q <= 10; q++) {
+      const meaning = dialog.querySelector('.wf-meaning strong')?.textContent?.trim()
+      const entry = WORD_FACTORY_DECK.find((item) => item.meaning === meaning)!
+      const remainder = Array.from(entry.word)[1]
+      await act(async () => {
+        Array.from(dialog.querySelectorAll<HTMLButtonElement>('.wf-candidate'))
+          .find((b) => b.textContent?.trim() === remainder)!
+          .click()
+        for (let i = 0; i < 5; i++) await Promise.resolve()
+      })
+      await act(async () => {
+        findButton(dialog, 'Submit')!.click()
+        for (let i = 0; i < 5; i++) await Promise.resolve()
+      })
+      await act(async () => {
+        findButton(dialog, q < 10 ? 'Next question' : 'See results')!.click()
+        for (let i = 0; i < 5; i++) await Promise.resolve()
+      })
+    }
+
+    expect(dialog.querySelector('.wf-results')?.textContent).toMatch(/10 of 10 correct/)
+    await act(async () => {
+      findButton(dialog, 'Return to Game Plaza')!.click()
       for (let i = 0; i < 5; i++) await Promise.resolve()
     })
     expect(dialogOf(container)).toBeNull()

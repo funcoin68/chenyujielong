@@ -1,7 +1,10 @@
 import { describe, it, expect } from 'vitest'
 import {
+  WORD_FACTORY_DECK,
   WORD_FACTORY_FIXTURE,
+  WORD_FACTORY_QUESTIONS_PER_RUN,
   appendCandidate,
+  buildWordFactoryRun,
   canSubmit,
   clearAnswer,
   createAnswer,
@@ -76,5 +79,62 @@ describe('CYJ-95 Word Factory fixture & pure answer helpers', () => {
     expect(isCorrectAnswer(['学'], '学校')).toBe(false)
     expect(isCorrectAnswer(['学', '校', '生'], '学校')).toBe(false)
     expect(isCorrectAnswer([], '学校')).toBe(false)
+  })
+})
+
+describe('CYJ-96 Word Factory deck & 10-question run builder', () => {
+  it('deck holds >= 10 unique multi-character CJK words with valid candidate banks', () => {
+    expect(WORD_FACTORY_QUESTIONS_PER_RUN).toBe(10)
+    expect(WORD_FACTORY_DECK[0]).toEqual(WORD_FACTORY_FIXTURE)
+    expect(WORD_FACTORY_DECK.length).toBeGreaterThanOrEqual(WORD_FACTORY_QUESTIONS_PER_RUN)
+
+    const words = WORD_FACTORY_DECK.map((entry) => entry.word)
+    expect(new Set(words).size).toBe(words.length)
+    const meanings = WORD_FACTORY_DECK.map((entry) => entry.meaning)
+    expect(new Set(meanings).size).toBe(meanings.length)
+
+    for (const entry of WORD_FACTORY_DECK) {
+      const chars = Array.from(entry.word)
+      expect(entry.word).toMatch(CJK_RE)
+      expect(chars.length).toBeGreaterThanOrEqual(2)
+      expect(entry.meaning.trim()).not.toBe('')
+      expect(new Set(entry.candidates).size).toBe(entry.candidates.length)
+      for (const candidate of entry.candidates) {
+        expect(candidate).toMatch(CJK_RE)
+      }
+      // Every character after the pre-filled first character must be pickable.
+      for (const remainder of chars.slice(1)) {
+        expect(entry.candidates).toContain(remainder)
+      }
+      expect(entry.candidates.some((c) => !chars.includes(c))).toBe(true)
+    }
+  })
+
+  it('buildWordFactoryRun draws exactly 10 unique questions without mutating the deck', () => {
+    const deckSnapshot = WORD_FACTORY_DECK.map((entry) => ({
+      ...entry,
+      candidates: [...entry.candidates],
+    }))
+    let seed = 42
+    const seededRand = () => {
+      seed = (seed * 1664525 + 1013904223) % 4294967296
+      return seed / 4294967296
+    }
+
+    const run = buildWordFactoryRun(WORD_FACTORY_DECK, seededRand)
+    expect(run).toHaveLength(WORD_FACTORY_QUESTIONS_PER_RUN)
+    expect(new Set(run.map((q) => q.word)).size).toBe(WORD_FACTORY_QUESTIONS_PER_RUN)
+    for (const q of run) {
+      expect(q.candidates).toContain(Array.from(q.word)[1])
+    }
+    expect(WORD_FACTORY_DECK).toEqual(deckSnapshot)
+  })
+
+  it('buildWordFactoryRun fails visibly on an undersized or duplicate deck (rule 12)', () => {
+    const undersized = WORD_FACTORY_DECK.slice(0, WORD_FACTORY_QUESTIONS_PER_RUN - 1)
+    expect(() => buildWordFactoryRun(undersized, () => 0.5)).toThrow(/10/)
+    // Duplicate words do not pad a short deck into a 10-question run.
+    const paddedWithDuplicates = [...undersized, { ...undersized[0] }]
+    expect(() => buildWordFactoryRun(paddedWithDuplicates, () => 0.5)).toThrow(/10/)
   })
 })
