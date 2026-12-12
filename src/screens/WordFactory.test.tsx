@@ -173,8 +173,8 @@ describe('Word Factory 10-question run (CYJ-95 / CYJ-96)', () => {
     expect(alert).not.toBeNull()
     expect(alert!.textContent).toMatch(/incorrect|not quite/i)
     expect(container.querySelector('[role="status"]')).toBeNull()
-    // Answer is locked after submitting: no retry on the same question.
-    expect(controlButton(container, 'Submit')!.disabled).toBe(true)
+    // Answer is locked after submitting: Submit swaps to Next, and Undo/Clear disable.
+    expect(controlButton(container, 'Submit')).toBeUndefined()
     expect(controlButton(container, 'Undo')!.disabled).toBe(true)
     expect(controlButton(container, 'Clear')!.disabled).toBe(true)
 
@@ -200,7 +200,9 @@ describe('Word Factory 10-question run (CYJ-95 / CYJ-96)', () => {
     expect(container.querySelector('.wf-score')?.textContent).toMatch(/7\s*\/\s*10/)
     expect(container.querySelector('.wf-results')?.textContent).toMatch(/7 of 10 correct/)
     expect(controlButton(container, 'Play Again')).toBeDefined()
-    expect(container.querySelector('a[href="/"]')?.textContent).toMatch(/Return to Game Plaza/)
+    expect(container.querySelector('.wf-results a[href="/"]')?.textContent).toMatch(
+      /Return to Game Plaza/,
+    )
   })
 
   it('Play Again starts a fresh 10-question run with reset answers and score (AC #4)', async () => {
@@ -223,7 +225,7 @@ describe('Word Factory 10-question run (CYJ-95 / CYJ-96)', () => {
   it('Return to Game Plaza calls onExit when embedded and links to / when standalone (AC #4)', async () => {
     const standalone = await renderGame()
     await playFullRun(standalone, 8)
-    const homeLink = standalone.querySelector<HTMLAnchorElement>('a[href="/"]')!
+    const homeLink = standalone.querySelector<HTMLAnchorElement>('.wf-results a[href="/"]')!
     expect(homeLink.textContent).toMatch(/Return to Game Plaza/)
 
     const onExit = vi.fn()
@@ -252,8 +254,9 @@ describe('Word Factory 10-question run (CYJ-95 / CYJ-96)', () => {
 
     // Mutations behind the scrim are frozen even via direct handler calls.
     await click(candidateButton(container, Array.from(second.word)[1]))
-    await click(controlButton(container, 'Submit')!)
-    expect(controlButton(container, 'Next question')!).toBeDefined()
+    expect(slotsOf(container)).toEqual([second.word[0], distractor])
+    expect(controlButton(container, 'Submit')!.disabled).toBe(true)
+    expect(controlButton(container, 'Next question')).toBeUndefined()
 
     await click(controlButton(dialog, 'Keep playing')!)
     expect(container.querySelector('[role="dialog"]')).toBeNull()
@@ -328,6 +331,7 @@ describe('Word Factory 10-question run (CYJ-95 / CYJ-96)', () => {
     expect(decl(wfCss, '\\.wf-candidate', 'box-sizing')).toBe('border-box')
     expect(decl(wfCss, '\\.wf-candidate', 'min-width')).toBe('44px')
     expect(decl(wfCss, '\\.wf-controls', 'flex-wrap')).toBe('wrap')
+    expect(decl(wfCss, '\\.wf-actions', 'flex-wrap')).toBe('wrap')
 
     const scrim = '\\.modal-scrim:has\\(\\.wf\\)'
     expect(decl(wfCss, scrim, 'justify-content')).toBe('center')

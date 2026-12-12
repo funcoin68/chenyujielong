@@ -3345,7 +3345,9 @@ describe('CYJ-95 Game Plaza Word Factory', () => {
     const dialog = dialogOf(container)!
     expect(dialog).not.toBeNull()
     expect(dialog.querySelector('.wf')).not.toBeNull()
-    expect(dialog.querySelector('.wf-meaning')?.textContent).toContain(WORD_FACTORY_DECK[0].meaning)
+    expect(WORD_FACTORY_DECK.map((item) => item.meaning)).toContain(
+      dialog.querySelector('.wf-meaning strong')?.textContent?.trim(),
+    )
 
     // CYJ-96: the outer game modal is locked — no ✕, and backdrop click does not dismiss it.
     expect(dialog.querySelector('.modal-close')).toBeNull()

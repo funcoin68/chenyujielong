@@ -32,6 +32,15 @@
   font-family: var(--font-idiom);
 }
 
+.wf-progress {
+  margin: 0;
+  text-align: center;
+  font-family: 'Space Mono', 'Noto Sans SC', monospace;
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: hsl(var(--lz-ink) / 0.75);
+}
+
 .wf-prompt {
   display: flex;
   flex-direction: column;
@@ -172,7 +181,7 @@
   box-shadow: 0 0 0 0 hsl(var(--lz-ink));
 }
 
-/* .btn-outline (← Plaza / Undo / Clear / Back to plaza) → .push-btn--ghost recipe */
+/* .btn-outline (← Plaza / Undo / Clear / End Game / Return to Game Plaza) → .push-btn--ghost recipe */
 .wf .btn-outline {
   background: hsl(var(--lz-bg));
   color: hsl(var(--lz-ink));
@@ -214,9 +223,45 @@
   color: hsl(var(--lz-destructive));
 }
 
-.wf-exit {
+.wf-end {
   display: flex;
   justify-content: center;
+}
+
+.wf-results {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-3) 0;
+  text-align: center;
+}
+
+.wf-results-kicker,
+.wf-results-line {
+  margin: 0;
+  font-weight: 700;
+}
+
+.wf-results-kicker {
+  color: hsl(var(--lz-pink-deep));
+  font-size: 1.15rem;
+}
+
+.wf-score {
+  margin: 0;
+  font-family: 'Space Mono', 'Noto Sans SC', monospace;
+  font-size: 2.5rem;
+  font-weight: 800;
+  line-height: 1.1;
+}
+
+.wf-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
 }
 
 /* ---- shared-Modal presentation, only while it holds this game ----

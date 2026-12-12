@@ -172,8 +172,9 @@ export function GamePlaza({
     setPinyinPopOpen(false)
     if (location.pathname === '/games/pinyin-pop') navigate('/')
   }
-  // CYJ-95: Word Factory modal — same local open + deep-link close pattern as
-  // Pinyin Pop above. Default dismissable Modal (no timer/run progress lost).
+  // CYJ-95/CYJ-96: Word Factory modal — same local open + deep-link close
+  // pattern as Pinyin Pop above. Locked (dismissable={false}): mid-run exits
+  // route through the in-game End Game confirmation.
   const [wordFactoryOpen, setWordFactoryOpen] = useState(
     () => location.pathname === '/games/word-factory',
   )
@@ -376,11 +377,17 @@ export function GamePlaza({
         </Modal>
       )}
 
-      {/* CYJ-95: the Word Factory mockup plays in the default dismissable
-          shared Modal; Play opens it in place and /games/word-factory stays
-          live as a deep link. */}
+      {/* CYJ-95/CYJ-96: the Word Factory run plays in a non-dismissable shared
+          Modal (CYJ-71 Pinyin Pop pattern) so accidental ✕/Esc/backdrop taps
+          cannot discard a 10-question run; End Game routes through Word
+          Factory's confirmation dialog before calling closeWordFactory. */}
       {wordFactoryOpen && (
-        <Modal open onClose={closeWordFactory} title="Word Factory 组词工厂">
+        <Modal
+          open
+          onClose={closeWordFactory}
+          title="Word Factory 组词工厂"
+          dismissable={false}
+        >
           <WordFactory embedded onExit={closeWordFactory} />
         </Modal>
       )}
