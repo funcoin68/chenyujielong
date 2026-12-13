@@ -367,7 +367,7 @@ interface SignedInOptions {
 }
 
 function stubSignedInFetch(opts: SignedInOptions = {}) {
-  const spy = vi.fn((input: RequestInfo | URL) => {
+  const spy = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input)
     if (url.endsWith('/auth/me')) {
       return Promise.resolve(new Response(JSON.stringify({ user: USER }), { status: 200 }))
@@ -394,7 +394,7 @@ function stubSignedInFetch(opts: SignedInOptions = {}) {
         ),
       )
     }
-    return Promise.reject(new Error(`unexpected fetch: ${url}`))
+    return Promise.reject(new Error(`unexpected fetch: ${url} ${init?.method ?? 'GET'}`))
   })
   vi.stubGlobal('fetch', spy)
   return spy

@@ -54,8 +54,8 @@ export function buildDictationSet(
   }
   const decision = nextSetDecision({
     history: flattenDictationHistory(rows),
-    pool,
-    eligibleComplexities,
+    pool: [...pool],
+    eligibleComplexities: [...eligibleComplexities],
     size: 10,
     rand,
   })
