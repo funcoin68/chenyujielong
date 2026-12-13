@@ -29,7 +29,7 @@ export type WordSetDecision = {
 }
 
 const DEFAULT_SIZE = 10
-export const REINFORCEMENT_TARGET = 4
+const REINFORCEMENT_TARGET = 4
 const byCodePoint = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0)
 
 /** PostgREST path for the caller's answer history — always scoped to the session user_id. */
