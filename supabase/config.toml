@@ -21,3 +21,6 @@ verify_jwt = false
 [functions.word-factory]
 # Session-cookie auth via the shared resolver (same rationale as char-quest).
 verify_jwt = false
+[functions.dictation-pro]
+# Session-cookie auth via the shared resolver (same rationale as word-factory).
+verify_jwt = false
