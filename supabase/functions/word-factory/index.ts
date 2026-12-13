@@ -5,7 +5,7 @@ import { resolveUserId } from '../../../src/lib/auth/session.ts'
 import { awardXpDecision, sumXpAwarded, type XpAward } from '../../../src/lib/charquest/awardXpDecision.ts'
 import { gameResultInsertRow } from '../../../src/lib/charquest/recordResultDecision.ts'
 import { eligibleComplexitiesForXp } from '../../../src/lib/wordfactory/eligibility.ts'
-import { nextSetDecision, wordHistoryPath } from '../../../src/lib/wordfactory/nextSetDecision.ts'
+import { nextSetDecision, selectWordFactoryReinforcement, wordHistoryPath } from '../../../src/lib/wordfactory/nextSetDecision.ts'
 import type { WordAnswerHistoryRow, WordFactoryWordRow } from '../../../src/lib/wordfactory/nextSetDecision.ts'
 import { buildNextSetPrompt, parseLlmWordList } from '../../../src/lib/wordfactory/llmPrompt.ts'
 import { parseResultBody } from '../../../src/lib/wordfactory/parseResultBody.ts'
@@ -217,19 +217,23 @@ async function handleNextSet(req: Request): Promise<Response> {
 
   // No history → deterministic complexity-1 draw with NO paid LLM call.
   let llmOutput: string[] | null = null
+  let reinforcementPool: WordFactoryWordRow[] | undefined
   if (history.length > 0) {
     const eligiblePool = pool.filter((r) => eligibleComplexities.includes(r.complexity))
-    // history is answered_at-desc (wordHistoryPath): first row per eligible word is its latest outcome.
-    const eligibleWords = new Set(eligiblePool.map((r) => r.word))
-    const latest = new Map<string, WordAnswerHistoryRow>()
-    for (const r of history) {
-      if (eligibleWords.has(r.word) && !latest.has(r.word)) latest.set(r.word, r)
-    }
-    const reinforcementTarget = Math.min(2, size, [...latest.values()].filter((r) => !r.correct).length)
-    const raw = await callKimi(buildNextSetPrompt(history, eligiblePool, size, reinforcementTarget))
+    // CYJ-102: sample the 4-word reinforcement pool once so the Kimi prompt,
+    // validator, and deterministic fallback all agree on the exact same words.
+    reinforcementPool = selectWordFactoryReinforcement({
+      history,
+      pool,
+      eligibleComplexities,
+      target: size,
+    })
+    const raw = await callKimi(
+      buildNextSetPrompt(history, eligiblePool, size, reinforcementPool.map((r) => r.word)),
+    )
     llmOutput = raw === null ? null : parseLlmWordList(raw)
   }
-  const decision = nextSetDecision({ history, pool, eligibleComplexities, size, llmOutput })
+  const decision = nextSetDecision({ history, pool, eligibleComplexities, size, llmOutput, reinforcementPool })
   return json(decision.body, decision.status, headers)
 }
 

@@ -1,7 +1,7 @@
 /**
  * CYJ-99: executes the REAL supabase/functions/word-factory/index.ts under
  * Node (Deno.env / Deno.serve stubbed, PostgREST + Kimi fetch routed by URL)
- * to verify auth isolation, eligibility, 2+8 selection, Kimi fallback, and
+ * to verify auth isolation, eligibility, 4+6 selection, Kimi fallback, and
  * single-batch round recording feeding subsequent next-sets.
  */
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -146,37 +146,54 @@ describe('CYJ-99 word-factory edge auth + selection + recording', () => {
     expect(body.questions.every((q: { word: string }) => poolRows.find((p) => p.word === q.word)!.complexity === 1)).toBe(true)
   })
 
-  it('calls Kimi with history, accepts a valid 2+8 reply, and falls back cleanly on Kimi failure', async () => {
+  it('calls Kimi with history, accepts a valid 4+6 reply, and falls back cleanly on Kimi failure', async () => {
     gameResultRows = [{ user_id: 'user-1', xp_awarded: 120 }] // eligible [1, 2]
+    answerRows = [1, 2, 3, 4].map((n) => ({
+      user_id: 'user-1',
+      word: w(n),
+      correct: false,
+      answered_at: `2026-12-${10 + n}T00:00:00Z`,
+    }))
+    const rand = vi.spyOn(Math, 'random').mockReturnValue(0)
+    try {
+      // Fisher-Yates (rand=0) over [w1..w4] (or reversed DB order) samples all 4.
+      const unseen = poolRows.slice(4, 10).map((x) => x.word)
+      kimiReply = JSON.stringify([w(1), w(2), w(3), w(4), ...unseen])
+      const ok = await handler!(request('/next-set'))
+      const okBody = await ok.json()
+      expect(kimiPrompts).toHaveLength(1)
+      expect(kimiPrompts[0]).toContain('Include these 4 reinforcement words')
+      expect(okBody.fallback).toBe(false)
+      expect(new Set(okBody.questions.slice(0, 4).map((q: { word: string }) => q.word))).toEqual(
+        new Set([w(1), w(2), w(3), w(4)]),
+      )
+      expect(okBody.questions.slice(4).map((q: { word: string }) => q.word)).toEqual(unseen)
+
+      kimiStatus = 500
+      const fallback = await handler!(request('/next-set'))
+      const fbBody = await fallback.json()
+      expect(fbBody.fallback).toBe(true)
+      expect(fbBody.questions).toHaveLength(10)
+      expect(new Set(fbBody.questions.slice(0, 4).map((q: { word: string }) => q.word))).toEqual(
+        new Set([w(1), w(2), w(3), w(4)]),
+      )
+    } finally {
+      rand.mockRestore()
+    }
+  })
+
+  it('clamps the reinforcement target to eligible seen history and accepts a 2+8 reply', async () => {
     answerRows = [
       { user_id: 'user-1', word: w(1), correct: false, answered_at: '2026-12-10T00:00:00Z' },
-      { user_id: 'user-1', word: w(2), correct: false, answered_at: '2026-12-11T00:00:00Z' },
+      { user_id: 'user-1', word: w(2), correct: true, answered_at: '2026-12-09T00:00:00Z' },
     ]
     const unseen = poolRows.slice(2, 10).map((x) => x.word)
     kimiReply = JSON.stringify([w(1), w(2), ...unseen])
-    const ok = await handler!(request('/next-set'))
-    const okBody = await ok.json()
-    expect(kimiPrompts).toHaveLength(1)
-    expect(okBody.fallback).toBe(false)
-    expect(okBody.questions.map((q: { word: string }) => q.word)).toEqual([w(1), w(2), ...unseen])
-
-    kimiStatus = 500
-    const fallback = await handler!(request('/next-set'))
-    const fbBody = await fallback.json()
-    expect(fbBody.fallback).toBe(true)
-    expect(fbBody.questions).toHaveLength(10)
-    expect(fbBody.questions.map((q: { word: string }) => q.word).slice(0, 2)).toEqual([w(1), w(2)])
-  })
-
-  it('clamps the reinforcement target to the eligible wrong pool and accepts a 1+9 reply', async () => {
-    answerRows = [{ user_id: 'user-1', word: w(1), correct: false, answered_at: '2026-12-10T00:00:00Z' }]
-    const unseen = poolRows.slice(1, 10).map((x) => x.word)
-    kimiReply = JSON.stringify([w(1), ...unseen])
     const res = await handler!(request('/next-set'))
     const body = await res.json()
-    expect(kimiPrompts[0]).toContain('Include exactly 1 of the words they got wrong')
+    expect(kimiPrompts[0]).toContain('Include these 2 reinforcement words')
     expect(body.fallback).toBe(false)
-    expect(body.questions.map((q: { word: string }) => q.word)).toEqual([w(1), ...unseen])
+    expect(body.questions.map((q: { word: string }) => q.word)).toEqual([w(1), w(2), ...unseen])
   })
 
   it('records a 10-word run in ONE batch insert with session user_id, saves game_results + XP, then reinforces those mistakes', async () => {
@@ -208,7 +225,13 @@ describe('CYJ-99 word-factory edge auth + selection + recording', () => {
     kimiReply = '[]' // invalid LLM reply → deterministic fallback uses recorded outcomes
     const next = await handler!(request('/next-set'))
     const words = (await next.json()).questions.map((q: { word: string }) => q.word)
-    expect(words.slice(0, 2)).toEqual([w(1), w(2)])
+    const seenBefore = new Set(poolRows.slice(0, 10).map((p) => p.word))
+    expect(words).toHaveLength(10)
+    expect(new Set(words).size).toBe(10)
+    expect(words).toContain(w(1))
+    expect(words).toContain(w(2))
+    expect(words.filter((word: string) => seenBefore.has(word))).toHaveLength(4)
+    expect(words.filter((word: string) => !seenBefore.has(word))).toHaveLength(6)
   })
 
   it('prices complexity-2 and complexity-3 word sets at 25 and 40 XP (CYJ-100)', async () => {
