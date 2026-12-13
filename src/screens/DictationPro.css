@@ -1,0 +1,316 @@
+/* Dictation Pro 听写小达人 (CYJ-104) — landing-palette mockup composing the
+   shared Modal via :has(.dp) so no other Modal consumer moves (CYJ-95 Word
+   Factory precedent). */
+
+.dp {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  max-width: 560px;
+  margin: 0 auto;
+  padding: var(--space-3);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.dp-topbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.dp-title {
+  margin: 0;
+  font-size: 1.35rem;
+}
+
+.dp-title span {
+  font-family: var(--font-idiom);
+}
+
+.dp-progress {
+  margin: 0;
+  text-align: center;
+  font-family: 'Space Mono', 'Noto Sans SC', monospace;
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: hsl(var(--lz-ink) / 0.75);
+}
+
+.dp-prompt {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+}
+
+.dp-length {
+  display: inline-flex;
+  align-items: center;
+  min-height: 28px;
+  padding: 0 var(--space-3);
+  border: 2px solid hsl(var(--lz-ink));
+  border-radius: 999px;
+  background: hsl(var(--lz-bg));
+  font-family: 'Space Mono', 'Noto Sans SC', monospace;
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+.dp-slots {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.dp-slot {
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 56px;
+  height: 64px;
+  min-width: 0;
+  border: 2px dashed hsl(var(--lz-ink) / 0.4);
+  border-radius: 1rem;
+  background: hsl(var(--lz-bg));
+  font-family: var(--font-idiom);
+  font-size: 2rem;
+  line-height: 1;
+  color: hsl(var(--lz-ink));
+}
+
+.dp-slot--filled {
+  border-style: solid;
+  border-color: hsl(var(--lz-ink));
+}
+
+.dp-bank {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--space-2);
+}
+
+.dp-candidate {
+  box-sizing: border-box;
+  width: 48px;
+  height: 48px;
+  min-width: 44px;
+  padding: 0;
+  font-family: var(--font-idiom);
+  font-size: 1.6rem;
+  line-height: 1;
+  background: hsl(var(--lz-bg));
+  color: hsl(var(--lz-ink));
+  border: 2px solid hsl(var(--lz-ink));
+  border-radius: 0.75rem;
+  cursor: pointer;
+  transition: transform 150ms var(--spring), box-shadow 150ms ease-out,
+    background-color 150ms ease-out;
+}
+
+.dp-candidate:hover:not(:disabled) {
+  transform: translateY(-2px);
+  background: hsl(var(--lz-pink-ghost));
+  box-shadow: 3px 3px 0 0 hsl(var(--lz-ink));
+}
+
+.dp-candidate:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
+.dp-candidate:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.dp-controls {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--space-2);
+}
+
+/* ---- landing-primitive overrides (scoped to this game, Word Factory precedent) ---- */
+
+.dp .btn-primary {
+  background: hsl(var(--lz-pink));
+  color: hsl(var(--lz-ink));
+  border: 2px solid hsl(var(--lz-ink));
+  border-radius: 999px;
+  box-shadow: 4px 4px 0 0 hsl(var(--lz-ink));
+  font-weight: 800;
+  text-decoration: none;
+}
+
+.dp .btn-primary:hover:not(:disabled) {
+  background: hsl(var(--lz-pink-ghost));
+  transform: translate(2px, 2px);
+  box-shadow: 2px 2px 0 0 hsl(var(--lz-ink));
+}
+
+.dp .btn-primary:active:not(:disabled) {
+  transform: translate(4px, 4px);
+  box-shadow: 0 0 0 0 hsl(var(--lz-ink));
+}
+
+.dp .btn-outline {
+  background: hsl(var(--lz-bg));
+  color: hsl(var(--lz-ink));
+  border: 2px solid hsl(var(--lz-ink));
+  border-radius: 999px;
+  box-shadow: 4px 4px 0 0 hsl(var(--lz-ink));
+  font-weight: 800;
+  text-decoration: none;
+}
+
+.dp .btn-outline:hover:not(:disabled) {
+  background: hsl(var(--lz-pink-ghost));
+  transform: translate(2px, 2px);
+  box-shadow: 2px 2px 0 0 hsl(var(--lz-ink));
+}
+
+.dp .btn-outline:active:not(:disabled) {
+  transform: translate(4px, 4px);
+  box-shadow: 0 0 0 0 hsl(var(--lz-ink));
+}
+
+.dp .btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.dp-feedback {
+  margin: 0;
+  font-weight: 700;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+.dp-speak {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  background: hsl(var(--lz-bg));
+  color: hsl(var(--lz-ink));
+  border: 2px solid hsl(var(--lz-ink));
+  border-radius: 50%;
+  cursor: pointer;
+  transition: transform 150ms var(--spring), box-shadow 150ms ease-out,
+    background-color 150ms ease-out;
+}
+
+.dp-speak:hover {
+  transform: translateY(-2px);
+  background: hsl(var(--lz-pink-ghost));
+  box-shadow: 4px 4px 0 0 hsl(var(--lz-ink));
+}
+
+.dp-speak svg {
+  width: 22px;
+  height: 22px;
+}
+
+.dp-feedback--ok {
+  color: hsl(var(--lz-ink));
+}
+
+.dp-feedback--bad {
+  color: hsl(var(--lz-destructive));
+}
+
+.dp-feedback--reveal {
+  color: hsl(var(--lz-pink-deep));
+}
+
+.dp-end {
+  display: flex;
+  justify-content: center;
+}
+
+.dp-results {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-3) 0;
+  text-align: center;
+}
+
+.dp-results-kicker,
+.dp-results-line {
+  margin: 0;
+  font-weight: 700;
+}
+
+.dp-results-kicker {
+  color: hsl(var(--lz-pink-deep));
+  font-size: 1.15rem;
+}
+
+.dp-score {
+  margin: 0;
+  font-family: 'Space Mono', 'Noto Sans SC', monospace;
+  font-size: 2.5rem;
+  font-weight: 800;
+  line-height: 1.1;
+}
+
+.dp-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+}
+
+/* ---- shared-Modal presentation, only while it holds this game ---- */
+
+.modal-scrim:has(.dp) {
+  align-items: center;
+  justify-content: center;
+  padding: var(--space-3);
+  z-index: 60;
+}
+
+.modal-panel:has(.dp) {
+  min-width: 0;
+  max-height: calc(100dvh - 2 * var(--space-3));
+  background: hsl(var(--lz-bg));
+  border: 2px solid hsl(var(--lz-ink));
+  border-radius: var(--radius-modal);
+  box-shadow: 7px 7px 0 0 hsl(var(--lz-ink));
+}
+
+.modal-panel:has(.dp) .modal-body {
+  min-width: 0;
+}
+
+@media (max-width: 480px) {
+  .modal-panel:has(.dp) {
+    padding: var(--space-3);
+  }
+
+  .modal-panel:has(.dp) .dp {
+    padding: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dp-candidate,
+  .dp-speak {
+    transition: none;
+  }
+}

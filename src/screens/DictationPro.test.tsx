@@ -96,6 +96,14 @@ const progressOf = (container: HTMLElement) => container.querySelector('.dp-prog
 const slotsOf = (container: HTMLElement) =>
   Array.from(container.querySelectorAll<HTMLElement>('.dp-slot')).map((s) => s.textContent ?? '')
 
+// Asserts the prompt, answer slots, and feedback never expose the target word.
+// (Whole-container textContent can coincidentally join adjacent shuffled bank tiles.)
+function expectTargetHidden(container: HTMLElement, word: string) {
+  expect(container.querySelector('.dp-prompt')?.textContent ?? '').not.toContain(word)
+  expect(slotsOf(container).join('')).not.toBe(word)
+  expect(container.querySelector('.dp-feedback')?.textContent ?? '').not.toContain(word)
+}
+
 const bankButtons = (container: HTMLElement) =>
   Array.from(container.querySelectorAll<HTMLButtonElement>('.dp-candidate'))
 
@@ -137,7 +145,7 @@ describe('CYJ-104 Dictation Pro mock listening game', () => {
     const target = targetOf(container)
 
     expect(progressOf(container)).toContain('Question 1 of 10')
-    expect(container.textContent).not.toContain(target.word)
+    expectTargetHidden(container, target.word)
     expect(slotsOf(container)).toEqual(Array.from(target.word).map(() => ''))
     expect(container.querySelector('.dp-length')?.textContent).toBe(
       `${Array.from(target.word).length} characters`,
@@ -165,17 +173,18 @@ describe('CYJ-104 Dictation Pro mock listening game', () => {
       await click(bankButtons(container).find((b) => b.textContent?.trim() === char)!)
     }
     expect(slotsOf(container)).toEqual([...chars].reverse())
+    expectTargetHidden(container, target.word)
     // Once full, bank tiles are disabled so extra clicks cannot append.
     for (const tile of bankButtons(container)) expect(tile.disabled).toBe(true)
 
     await click(button(container, 'Undo'))
-    expect(slotsOf(container)).toEqual([...chars].reverse().slice(0, -1))
+    expect(slotsOf(container)).toEqual([...chars].reverse().slice(0, -1).concat(''))
     await click(button(container, 'Clear'))
     expect(slotsOf(container)).toEqual(chars.map(() => ''))
 
     await pickWord(container, target.word)
     expect(slotsOf(container)).toEqual(chars)
-    expect(container.textContent).not.toContain(target.word)
+    expect(container.querySelector('.dp-prompt')?.textContent).not.toContain(target.word)
   })
 
   it('1st and 2nd wrong submissions show retry alert without revealing the target and allow a correct retry', async () => {
@@ -190,7 +199,7 @@ describe('CYJ-104 Dictation Pro mock listening game', () => {
       await submit(container)
       const alert = container.querySelector('[role="alert"]')
       expect(alert?.textContent).toContain(`Not quite — try again. Attempt ${attempt} of 3.`)
-      expect(container.textContent).not.toContain(target.word)
+      expectTargetHidden(container, target.word)
       expect(progressOf(container)).toContain('Question 1 of 10')
       expect(slotsOf(container)).toEqual(chars.map(() => ''))
       expect(button(container, 'Submit').disabled).toBe(true)
@@ -296,7 +305,8 @@ describe('CYJ-104 Dictation Pro mock listening game', () => {
     }
     await click(button(container, 'See results'))
 
-    expect(container.querySelector('.dp-results')?.textContent).toContain('9 / 10 correct')
+    expect(container.querySelector('.dp-score')?.textContent).toBe('9 / 10')
+    expect(container.querySelector('.dp-results-line')?.textContent).toBe('9 of 10 correct')
     expect(container.textContent).not.toContain('Question 11')
     expect(fetchSpy).not.toHaveBeenCalled()
 
@@ -321,7 +331,8 @@ describe('CYJ-104 Dictation Pro mock listening game', () => {
       await submit(container)
       await advanceMs(DICTATION_ADVANCE_MS)
     }
-    expect(container.querySelector('.dp-results')?.textContent).toContain('10 / 10 correct')
+    expect(container.querySelector('.dp-score')?.textContent).toBe('10 / 10')
+    expect(container.querySelector('.dp-results-line')?.textContent).toBe('10 of 10 correct')
     expect(fetchSpy).not.toHaveBeenCalled()
   })
 })
