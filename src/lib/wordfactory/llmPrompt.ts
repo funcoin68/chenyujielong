@@ -6,6 +6,7 @@
 import type { WordAnswerHistoryRow, WordFactoryWordRow } from './nextSetDecision.ts'
 
 const MAX_PROMPT_WORDS = 60
+const MAX_REINFORCEMENT_SHORTLIST = 20
 
 export function buildNextSetPrompt(
   history: WordAnswerHistoryRow[],
@@ -23,8 +24,13 @@ export function buildNextSetPrompt(
     if (!prev || r.answered_at > prev.answered_at) latest.set(r.word, r)
   }
   const seen = new Set(history.map((r) => r.word))
+  // Reserve shortlist room for the unseen words nextSetDecision requires.
+  const reinforcementCap = Math.min(
+    MAX_REINFORCEMENT_SHORTLIST,
+    Math.max(reinforcementTarget, MAX_PROMPT_WORDS - (size - reinforcementTarget)),
+  )
   const shortlist = [
-    ...eligiblePool.filter((w) => latest.get(w.word)?.correct === false),
+    ...eligiblePool.filter((w) => latest.get(w.word)?.correct === false).slice(0, reinforcementCap),
     ...eligiblePool.filter((w) => !seen.has(w.word)),
     ...eligiblePool.filter((w) => latest.get(w.word)?.correct === true),
   ]

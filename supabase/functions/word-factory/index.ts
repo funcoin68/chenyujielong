@@ -185,7 +185,13 @@ async function handleNextSet(req: Request): Promise<Response> {
   let llmOutput: string[] | null = null
   if (history.length > 0) {
     const eligiblePool = pool.filter((r) => eligibleComplexities.includes(r.complexity))
-    const reinforcementTarget = Math.min(2, size)
+    // history is answered_at-desc (wordHistoryPath): first row per eligible word is its latest outcome.
+    const eligibleWords = new Set(eligiblePool.map((r) => r.word))
+    const latest = new Map<string, WordAnswerHistoryRow>()
+    for (const r of history) {
+      if (eligibleWords.has(r.word) && !latest.has(r.word)) latest.set(r.word, r)
+    }
+    const reinforcementTarget = Math.min(2, size, [...latest.values()].filter((r) => !r.correct).length)
     const raw = await callKimi(buildNextSetPrompt(history, eligiblePool, size, reinforcementTarget))
     llmOutput = raw === null ? null : parseLlmWordList(raw)
   }

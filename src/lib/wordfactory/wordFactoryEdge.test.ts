@@ -156,6 +156,17 @@ describe('CYJ-99 word-factory edge auth + selection + recording', () => {
     expect(fbBody.questions.map((q: { word: string }) => q.word).slice(0, 2)).toEqual([w(1), w(2)])
   })
 
+  it('clamps the reinforcement target to the eligible wrong pool and accepts a 1+9 reply', async () => {
+    answerRows = [{ user_id: 'user-1', word: w(1), correct: false, answered_at: '2026-12-10T00:00:00Z' }]
+    const unseen = poolRows.slice(1, 10).map((x) => x.word)
+    kimiReply = JSON.stringify([w(1), ...unseen])
+    const res = await handler!(request('/next-set'))
+    const body = await res.json()
+    expect(kimiPrompts[0]).toContain('Include exactly 1 of the words they got wrong')
+    expect(body.fallback).toBe(false)
+    expect(body.questions.map((q: { word: string }) => q.word)).toEqual([w(1), ...unseen])
+  })
+
   it('records a 10-word run in ONE batch insert with session user_id, then reinforces those mistakes', async () => {
     const result = Object.fromEntries(poolRows.slice(0, 10).map((x, i) => [x.word, i < 2 ? 'n' : 'y']))
     const post = await handler!(resultRequest({ timestamp: '2026-12-13T10:00:00Z', result, score: '8/10' }))
