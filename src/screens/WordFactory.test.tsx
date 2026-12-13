@@ -1,6 +1,6 @@
 /// <reference types="node" />
 // @vitest-environment jsdom
-import { describe, it, expect, vi, afterEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -8,14 +8,97 @@ import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import WordFactory from './WordFactory'
-import { WORD_FACTORY_DECK } from '../lib/wordFactory'
+import {
+  WORD_FACTORY_DECK,
+  type WordFactoryFixture,
+} from '../lib/wordFactory'
+import { saveSessionToken } from '../auth/sessionToken'
 import { memoryStorage } from '../auth/memoryStorage'
+
+// Same convention as PinyinPop.test.tsx: the functions URL is baked at build
+// time, so tests provide one.
+vi.mock('../config', () => ({ FUNCTIONS_URL: 'https://fn.example', SUPABASE_ANON_KEY: 'anon-key' }))
 
 const here = dirname(fileURLToPath(import.meta.url))
 
 ;(globalThis as unknown as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true
 
 const roots: Root[] = []
+
+const USER = { id: 'u-1', email: 'kid@example.com', display_name: 'Kid', avatar_url: null }
+
+// 10 server questions with meanings distinct from WORD_FACTORY_DECK (and a
+// 3-character opener) so a silent mock substitution can never pass (AC #2).
+const API_SET: WordFactoryFixture[] = [
+  { word: '打电话', meaning: 'api: make a phone call', candidates: ['电', '话', '打', '少', '普'] },
+  ...WORD_FACTORY_DECK.slice(1, 10).map((q) => ({
+    word: q.word,
+    meaning: `api: ${q.meaning}`,
+    candidates: [...q.candidates],
+  })),
+]
+
+interface FetchOptions {
+  signedIn?: boolean
+  authStatus?: number
+  setStatus?: number
+  saveStatus?: number
+  questions?: WordFactoryFixture[]
+  saveBody?: Record<string, unknown>
+}
+
+function stubFetch(opts: FetchOptions = {}) {
+  const {
+    signedIn = false,
+    authStatus = signedIn ? 200 : 401,
+    setStatus = 200,
+    saveStatus = 201,
+    questions = API_SET,
+    saveBody = { recorded: 10, sessionId: 'gr-1', xpAwarded: 25, totalXp: 25 },
+  } = opts
+  const spy = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(input)
+    if (url.endsWith('/auth/me')) {
+      return Promise.resolve(
+        authStatus === 200
+          ? new Response(JSON.stringify({ user: USER }), { status: 200 })
+          : new Response(JSON.stringify({ error: 'no session' }), { status: authStatus }),
+      )
+    }
+    if (url.includes('/word-factory/next-set')) {
+      return Promise.resolve(
+        new Response(
+          JSON.stringify(
+            setStatus === 200
+              ? { questions, fallback: false }
+              : { error: 'word pool lookup failed' },
+          ),
+          { status: setStatus },
+        ),
+      )
+    }
+    if (url.includes('/word-factory/result')) {
+      const status = typeof saveStatus === 'number' ? saveStatus : 201
+      return Promise.resolve(
+        new Response(
+          JSON.stringify(status === 201 ? saveBody : { error: 'result recording failed' }),
+          { status },
+        ),
+      )
+    }
+    return Promise.reject(new Error(`unexpected fetch: ${url} ${init?.method ?? 'GET'}`))
+  })
+  vi.stubGlobal('fetch', spy)
+  return spy
+}
+
+const wordFactoryCalls = (spy: ReturnType<typeof stubFetch>, suffix: string) =>
+  spy.mock.calls.filter(([input]) => String(input).includes(`/word-factory/${suffix}`))
+
+beforeEach(() => {
+  vi.stubGlobal('localStorage', memoryStorage())
+  stubFetch()
+})
 
 async function flush() {
   await act(async () => {
@@ -60,20 +143,25 @@ const controlButton = (container: HTMLElement, label: string) =>
     (b) => b.textContent?.trim() === label,
   )!
 
-const targetOf = (container: HTMLElement) => {
+const targetOf = (container: HTMLElement, deck: readonly WordFactoryFixture[] = WORD_FACTORY_DECK) => {
   const meaning = container.querySelector('.wf-meaning strong')?.textContent?.trim()
-  const entry = WORD_FACTORY_DECK.find((item) => item.meaning === meaning)
+  const entry = deck.find((item) => item.meaning === meaning)
   if (!entry) throw new Error(`Unknown Word Factory meaning: ${meaning}`)
   return entry
 }
 
-async function submitAnswer(container: HTMLElement, correct: boolean) {
-  const target = targetOf(container)
-  const remainder = Array.from(target.word)[1]
-  const char = correct
+async function submitAnswer(
+  container: HTMLElement,
+  correct: boolean,
+  deck: readonly WordFactoryFixture[] = WORD_FACTORY_DECK,
+) {
+  const target = targetOf(container, deck)
+  const remainder = Array.from(target.word).slice(1)
+  const wrongLast = target.candidates.find((c) => !Array.from(target.word).includes(c))!
+  const picks = correct
     ? remainder
-    : target.candidates.find((c) => c !== remainder)!
-  await click(candidateButton(container, char))
+    : [...remainder.slice(0, -1), wrongLast]
+  for (const char of picks) await click(candidateButton(container, char))
   await click(submitOrThrow(container, 'Submit'))
 }
 
@@ -284,12 +372,11 @@ describe('Word Factory 10-question run (CYJ-95 / CYJ-96)', () => {
     expect(container.querySelector('.wf-results')).toBeNull()
   })
 
-  it('makes zero backend calls and zero storage writes for guest and signed-in runs that complete, replay, or exit early (AC #8)', async () => {
-    const fetchSpy = vi.fn(() => Promise.reject(new Error('network not allowed')))
+  it('makes zero authenticated Word Factory API calls and zero storage writes for guest runs that complete, replay, or exit early (AC #1, #6, #8)', async () => {
+    const fetchSpy = stubFetch({ signedIn: false })
     const storage = memoryStorage()
     const setItemSpy = vi.spyOn(storage, 'setItem')
     const sessionStorageSpy = vi.fn()
-    vi.stubGlobal('fetch', fetchSpy)
     vi.stubGlobal('localStorage', storage)
     vi.stubGlobal('sessionStorage', { ...memoryStorage(), setItem: sessionStorageSpy })
 
@@ -298,12 +385,18 @@ describe('Word Factory 10-question run (CYJ-95 / CYJ-96)', () => {
     await click(controlButton(guest, 'Play Again')!)
     await playFullRun(guest, 8)
 
-    const signedIn = await renderGame(true, vi.fn())
-    await submitAnswer(signedIn, true)
-    await click(controlButton(signedIn, 'End Game')!)
-    await click(controlButton(signedIn.querySelector<HTMLElement>('[role="dialog"]')!, 'End game')!)
+    const onExit = vi.fn()
+    const embeddedGuest = await renderGame(true, onExit)
+    await submitAnswer(embeddedGuest, true)
+    await click(controlButton(embeddedGuest, 'End Game')!)
+    await click(controlButton(embeddedGuest.querySelector<HTMLElement>('[role="dialog"]')!, 'End game')!)
+    expect(onExit).toHaveBeenCalledTimes(1)
 
-    expect(fetchSpy).not.toHaveBeenCalled()
+    const calledUrls = fetchSpy.mock.calls.map(([input]) => String(input))
+    expect(calledUrls.length).toBeGreaterThan(0)
+    expect(calledUrls.every((url) => url.endsWith('/auth/me'))).toBe(true)
+    expect(wordFactoryCalls(fetchSpy, 'next-set')).toHaveLength(0)
+    expect(wordFactoryCalls(fetchSpy, 'result')).toHaveLength(0)
     expect(setItemSpy).not.toHaveBeenCalled()
     expect(sessionStorageSpy).not.toHaveBeenCalled()
     expect(storage.length).toBe(0)
@@ -521,3 +614,205 @@ function submitOrThrow(container: HTMLElement, label: string): HTMLButtonElement
   if (!btn) throw new Error(`Missing button ${label}`)
   return btn
 }
+
+describe('Word Factory backend wiring (CYJ-100)', () => {
+  async function playApiRun(container: HTMLElement, correctQuestions: number) {
+    for (let q = 1; q <= 10; q++) {
+      expect(container.querySelector('.wf-progress')?.textContent).toMatch(
+        new RegExp(`Question ${q} of 10`),
+      )
+      await submitAnswer(container, q <= correctQuestions, API_SET)
+      await click(submitOrThrow(container, advanceLabel(q)))
+    }
+  }
+
+  it('signed-in start fetches /next-set and renders the API questions in returned order, never the mock deck (AC #2)', async () => {
+    saveSessionToken('tok-1')
+    const fetchSpy = stubFetch({ signedIn: true })
+    const container = await renderGame()
+
+    expect(container.querySelector('.wf-meaning strong')?.textContent).toBe('api: make a phone call')
+    expect(container.querySelector('.wf-length')?.textContent).toBe('3 characters')
+    expect(slotsOf(container)).toEqual(['打', '', ''])
+    expect(wordFactoryCalls(fetchSpy, 'next-set')).toHaveLength(1)
+    const [url, init] = wordFactoryCalls(fetchSpy, 'next-set')[0] as unknown as [string, RequestInit]
+    expect(url).toBe('https://fn.example/word-factory/next-set?size=10')
+    expect(new Headers(init.headers).get('x-cyj-session')).toBe('tok-1')
+    expect(wordFactoryCalls(fetchSpy, 'result')).toHaveLength(0)
+  })
+
+  it('signed-in submit grades locally with Correct / Not quite feedback and submits all outcomes in one batch after Q10 (AC #3)', async () => {
+    const fetchSpy = stubFetch({ signedIn: true })
+    const container = await renderGame()
+    await playApiRun(container, 7)
+
+    expect(wordFactoryCalls(fetchSpy, 'result')).toHaveLength(1)
+    const [, init] = wordFactoryCalls(fetchSpy, 'result')[0] as unknown as [string, RequestInit]
+    const body = JSON.parse(init.body as string)
+    expect(body).not.toHaveProperty('game_type')
+    expect(body.score).toBe('7/10')
+    expect(Object.keys(body.result)).toHaveLength(10)
+    for (let i = 0; i < 10; i++) {
+      expect(body.result[API_SET[i].word]).toBe(i < 7 ? 'y' : 'n')
+    }
+    expect(typeof body.timestamp).toBe('string')
+  })
+
+  it('signed-in correct answers auto-advance at 2000 ms while incorrect answers hold for manual Next (AC #4)', async () => {
+    vi.useFakeTimers()
+    try {
+      stubFetch({ signedIn: true })
+      const container = await renderGame()
+      await submitAnswer(container, true, API_SET)
+      expect(container.querySelector('[role="status"]')?.textContent).toMatch(/correct/i)
+      await act(async () => { await vi.advanceTimersByTimeAsync(1999) })
+      expect(container.querySelector('.wf-progress')?.textContent).toMatch(/Question 1 of 10/)
+      await act(async () => { await vi.advanceTimersByTimeAsync(1) })
+      expect(container.querySelector('.wf-progress')?.textContent).toMatch(/Question 2 of 10/)
+
+      const second = targetOf(container, API_SET)
+      await submitAnswer(container, false, API_SET)
+      expect(container.querySelector('[role="alert"]')?.textContent).toMatch(/not quite/i)
+      await act(async () => { await vi.advanceTimersByTimeAsync(5000) })
+      expect(container.querySelector('.wf-progress')?.textContent).toMatch(/Question 2 of 10/)
+      expect(targetOf(container, API_SET).word).toBe(second.word)
+
+      await click(submitOrThrow(container, 'Next question'))
+      expect(container.querySelector('.wf-progress')?.textContent).toMatch(/Question 3 of 10/)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('signed-in completion saves once and shows saved + XP only after a 2xx response; Play Again fetches a fresh set (AC #5)', async () => {
+    const fetchSpy = stubFetch({ signedIn: true })
+    const container = await renderGame()
+    await playApiRun(container, 8)
+
+    expect(wordFactoryCalls(fetchSpy, 'result')).toHaveLength(1)
+    expect(container.querySelector('.wf-score')?.textContent).toMatch(/8\s*\/\s*10/)
+    expect(container.querySelector('.wf-save-status')?.textContent).toMatch(/saved.*\+25 XP/i)
+
+    await click(controlButton(container, 'Play Again')!)
+    expect(wordFactoryCalls(fetchSpy, 'next-set')).toHaveLength(2)
+    expect(container.querySelector('.wf-results')).toBeNull()
+    expect(container.querySelector('.wf-progress')?.textContent).toMatch(/Question 1 of 10/)
+  })
+
+  it('signed-in failed save (500 / 401 / network) shows an error + Retry save, never a false saved state (AC #7)', async () => {
+    const fetchSpy = vi.fn((input: RequestInfo | URL) => {
+      const url = String(input)
+      if (url.endsWith('/auth/me')) {
+        return Promise.resolve(new Response(JSON.stringify({ user: USER }), { status: 200 }))
+      }
+      if (url.includes('/word-factory/next-set')) {
+        return Promise.resolve(new Response(JSON.stringify({ questions: API_SET }), { status: 200 }))
+      }
+      if (url.includes('/word-factory/result')) {
+        const attempt = wordFactoryCalls(fetchSpy, 'result').length
+        return Promise.resolve(
+          new Response(JSON.stringify(attempt === 1 ? { error: 'result recording failed' } : { recorded: 10, xpAwarded: 25 }), {
+            status: attempt === 1 ? 500 : 201,
+          }),
+        )
+      }
+      return Promise.reject(new Error(`unexpected ${url}`))
+    })
+    vi.stubGlobal('fetch', fetchSpy)
+    const container = await renderGame()
+    await playApiRun(container, 6)
+
+    expect(wordFactoryCalls(fetchSpy, 'result')).toHaveLength(1)
+    expect(container.querySelector('.wf-save-status')).toBeNull()
+    const saveError = container.querySelector('.wf-save-error [role="alert"]')
+    expect(saveError?.textContent).toMatch(/result recording failed/)
+
+    await click(controlButton(container, 'Retry save')!)
+    expect(wordFactoryCalls(fetchSpy, 'result')).toHaveLength(2)
+    expect(container.querySelector('.wf-save-error')).toBeNull()
+    expect(container.querySelector('.wf-save-status')?.textContent).toMatch(/saved.*\+25 XP/i)
+  })
+
+  it('signed-in End Game mid-run persists nothing and awards no XP (AC #6)', async () => {
+    const fetchSpy = stubFetch({ signedIn: true })
+    const onExit = vi.fn()
+    const container = await renderGame(true, onExit)
+    await submitAnswer(container, true, API_SET)
+    await click(submitOrThrow(container, 'Next question'))
+    await submitAnswer(container, false, API_SET)
+
+    await click(controlButton(container, 'End Game')!)
+    const dialog = container.querySelector<HTMLElement>('[role="dialog"]')!
+    await click(controlButton(dialog, 'End game')!)
+    expect(onExit).toHaveBeenCalledTimes(1)
+    expect(container.querySelector('.wf-results')).toBeNull()
+    expect(wordFactoryCalls(fetchSpy, 'result')).toHaveLength(0)
+  })
+
+  it('session lookup failure shows role=alert + Retry without entering the guest deck; Retry recovers (AC #7)', async () => {
+    const fetchSpy = stubFetch({ signedIn: true, authStatus: 500 })
+    const container = await renderGame()
+
+    expect(container.querySelector('.wf-slots')).toBeNull()
+    expect(container.querySelector('[role="alert"]')).not.toBeNull()
+    expect(wordFactoryCalls(fetchSpy, 'next-set')).toHaveLength(0)
+
+    fetchSpy.mockImplementation((input: RequestInfo | URL) => {
+      const url = String(input)
+      if (url.endsWith('/auth/me')) {
+        return Promise.resolve(new Response(JSON.stringify({ user: USER }), { status: 200 }))
+      }
+      return Promise.resolve(new Response(JSON.stringify({ questions: API_SET }), { status: 200 }))
+    })
+    await click(controlButton(container, 'Retry')!)
+    expect(container.querySelector('.wf-meaning strong')?.textContent).toBe('api: make a phone call')
+    expect(wordFactoryCalls(fetchSpy, 'next-set')).toHaveLength(1)
+  })
+
+  it.each([
+    ['HTTP 500', { setStatus: 500 }],
+    ['401 expired session', { setStatus: 401 }],
+    ['short 9-question pool', { questions: API_SET.slice(0, 9) }],
+  ])('next-set failure (%s) shows a visible error + Retry, never substitutes mock data, and End Game stays reachable (AC #7)', async (_label, opts) => {
+    const onExit = vi.fn()
+    const fetchSpy = stubFetch({ signedIn: true, ...opts })
+    const container = await renderGame(true, onExit)
+    expect(fetchSpy).toHaveBeenCalled()
+
+    expect(container.querySelector('.wf-slots')).toBeNull()
+    expect(container.querySelector('[role="alert"]')?.textContent).toBeTruthy()
+    expect(wordFactoryCalls(fetchSpy, 'result')).toHaveLength(0)
+
+    // The locked GamePlaza modal is escapable even in the error phase.
+    await click(controlButton(container, 'End Game')!)
+    const dialog = container.querySelector<HTMLElement>('[role="dialog"]')!
+    await click(controlButton(dialog, 'End game')!)
+    expect(onExit).toHaveBeenCalledTimes(1)
+  })
+
+  it('Retry after a transient next-set failure reloads the signed-in API set (AC #7)', async () => {
+    let failSet = true
+    const fetchSpy = vi.fn((input: RequestInfo | URL) => {
+      const url = String(input)
+      if (url.endsWith('/auth/me')) {
+        return Promise.resolve(new Response(JSON.stringify({ user: USER }), { status: 200 }))
+      }
+      if (url.includes('/word-factory/next-set')) {
+        return Promise.resolve(
+          new Response(JSON.stringify(failSet ? { error: 'word pool lookup failed' } : { questions: API_SET }), {
+            status: failSet ? 500 : 200,
+          }),
+        )
+      }
+      return Promise.reject(new Error(`unexpected ${url}`))
+    })
+    vi.stubGlobal('fetch', fetchSpy)
+    const container = await renderGame()
+    expect(container.querySelector('[role="alert"]')?.textContent).toMatch(/word pool lookup failed/)
+
+    failSet = false
+    await click(controlButton(container, 'Retry')!)
+    expect(wordFactoryCalls(fetchSpy, 'next-set')).toHaveLength(2)
+    expect(container.querySelector('.wf-meaning strong')?.textContent).toBe('api: make a phone call')
+  })
+})

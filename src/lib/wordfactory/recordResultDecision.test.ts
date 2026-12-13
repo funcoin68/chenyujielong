@@ -16,11 +16,34 @@ describe('CYJ-99 Word Factory record-result decision (AC #6)', () => {
     expect(rows.find((r) => r.word === '词语一')).toMatchObject({ correct: false })
   })
 
-  it('maps unknown words → 400, insert failure → 500, success → 201 with no XP fields', () => {
+  it('maps unknown words → 400, insert failure → 500, success → 201 with recorded count', () => {
     expect(recordResultDecision({ unknownWords: ['不存在'], recorded: null }).status).toBe(400)
     expect(recordResultDecision({ unknownWords: [], recorded: null }).status).toBe(500)
     const ok = recordResultDecision({ unknownWords: [], recorded: 10 })
     expect(ok.status).toBe(201)
     expect(ok.body).toEqual({ recorded: 10 })
+  })
+
+  it('includes sessionId / xpAwarded / totalXp when the game_results insert awarded XP (CYJ-100)', () => {
+    const ok = recordResultDecision({
+      unknownWords: [],
+      recorded: 10,
+      sessionId: 'gr-1',
+      xpAwarded: 25,
+      totalXp: 40,
+    })
+    expect(ok).toEqual({
+      status: 201,
+      body: { recorded: 10, sessionId: 'gr-1', xpAwarded: 25, totalXp: 40 },
+    })
+    const duplicate = recordResultDecision({
+      unknownWords: [],
+      recorded: 10,
+      sessionId: 'gr-2',
+      xpAwarded: 0,
+      totalXp: 40,
+    })
+    expect(duplicate.status).toBe(201)
+    expect(duplicate.body).toEqual({ recorded: 10, sessionId: 'gr-2', xpAwarded: 0, totalXp: 40 })
   })
 })

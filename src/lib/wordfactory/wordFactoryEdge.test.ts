@@ -32,6 +32,8 @@ let gameResultRows: { user_id: string; xp_awarded: number }[] = []
 let poolRows: { word: string; meaning: string; candidates: string[]; complexity: number }[] = []
 let answerRows: { user_id: string; word: string; correct: boolean; answered_at: string }[] = []
 let insertStatus = 201
+let gameResultInsertStatus = 201
+let gameResultRowsInserted: Record<string, unknown>[] = []
 let historyReads = 0
 let insertedBatches: Record<string, unknown>[][] = []
 let kimiPrompts: string[] = []
@@ -53,6 +55,14 @@ async function mockFetch(input: RequestInfo | URL, init?: RequestInit): Promise<
     return kimiStatus !== 200 ? jsonResponse({ error: 'down' }, kimiStatus) : jsonResponse({ content: [{ text: kimiReply }] })
   }
   if (url.startsWith(`${SUPABASE_URL}/rest/v1/game_results`)) {
+    if (init?.method === 'POST') {
+      const row = JSON.parse(String(init.body)) as Record<string, unknown>
+      if (gameResultInsertStatus === 409) return jsonResponse({ code: '23505' }, 409)
+      if (gameResultInsertStatus !== 201) return jsonResponse({ error: 'db down' }, gameResultInsertStatus)
+      gameResultRowsInserted.push(row)
+      gameResultRows.push({ user_id: String(row.user_id), xp_awarded: Number(row.xp_awarded) })
+      return jsonResponse([{ id: `gr-${gameResultRowsInserted.length}` }], 201)
+    }
     return jsonResponse(gameResultRows.filter((r) => r.user_id === sessionUserId))
   }
   if (url.startsWith(`${SUPABASE_URL}/rest/v1/word_factory_words`)) {
@@ -106,6 +116,8 @@ beforeEach(() => {
   }))
   answerRows = []
   insertStatus = 201
+  gameResultInsertStatus = 201
+  gameResultRowsInserted = []
   historyReads = 0
   insertedBatches = []
   kimiPrompts = []
@@ -167,11 +179,28 @@ describe('CYJ-99 word-factory edge auth + selection + recording', () => {
     expect(body.questions.map((q: { word: string }) => q.word)).toEqual([w(1), ...unseen])
   })
 
-  it('records a 10-word run in ONE batch insert with session user_id, then reinforces those mistakes', async () => {
+  it('records a 10-word run in ONE batch insert with session user_id, saves game_results + XP, then reinforces those mistakes', async () => {
     const result = Object.fromEntries(poolRows.slice(0, 10).map((x, i) => [x.word, i < 2 ? 'n' : 'y']))
     const post = await handler!(resultRequest({ timestamp: '2026-12-13T10:00:00Z', result, score: '8/10' }))
     expect(post.status).toBe(201)
-    expect(await post.json()).toEqual({ recorded: 10 })
+    expect(await post.json()).toEqual({
+      recorded: 10,
+      sessionId: 'gr-1',
+      xpAwarded: 15,
+      totalXp: 15,
+    })
+    // CYJ-100: the XP-bearing game_results row lands BEFORE the answer batch.
+    expect(gameResultRowsInserted).toHaveLength(1)
+    expect(gameResultRowsInserted[0]).toMatchObject({
+      user_id: 'user-1',
+      game_enum: 'word_factory',
+      score: '8/10',
+      set_difficulty: 'easy',
+      xp_awarded: 15,
+    })
+    expect(gameResultRowsInserted[0].set_key).toEqual(
+      poolRows.slice(0, 10).map((p) => p.word).sort().join(','),
+    )
     expect(insertedBatches).toHaveLength(1)
     expect(insertedBatches[0]).toHaveLength(10)
     expect(insertedBatches[0].every((r) => r.user_id === 'user-1')).toBe(true)
@@ -180,6 +209,56 @@ describe('CYJ-99 word-factory edge auth + selection + recording', () => {
     const next = await handler!(request('/next-set'))
     const words = (await next.json()).questions.map((q: { word: string }) => q.word)
     expect(words.slice(0, 2)).toEqual([w(1), w(2)])
+  })
+
+  it('prices complexity-2 and complexity-3 word sets at 25 and 40 XP (CYJ-100)', async () => {
+    for (const row of poolRows) row.complexity = 2
+    const result = Object.fromEntries(poolRows.slice(0, 10).map((x) => [x.word, 'y']))
+    const post = await handler!(resultRequest({ timestamp: '2026-12-13T10:00:00Z', result, score: '10/10' }))
+    expect(post.status).toBe(201)
+    expect(await post.json()).toMatchObject({ xpAwarded: 25, totalXp: 25 })
+    expect(gameResultRowsInserted[0]).toMatchObject({ set_difficulty: 'medium', xp_awarded: 25 })
+
+    gameResultRows = []
+    gameResultRowsInserted = []
+    for (const row of poolRows) row.complexity = 3
+    const hard = await handler!(resultRequest({ timestamp: '2026-12-13T10:00:00Z', result, score: '10/10' }))
+    expect(hard.status).toBe(201)
+    expect(await hard.json()).toMatchObject({ xpAwarded: 40, totalXp: 40 })
+    expect(gameResultRowsInserted[0]).toMatchObject({ set_difficulty: 'hard', xp_awarded: 40 })
+  })
+
+  it('inserts game_results BEFORE answers: a game_results failure skips the answer batch; a retry after answer-batch failure dedupes XP via 23505 (CYJ-100)', async () => {
+    const result = Object.fromEntries(poolRows.slice(0, 10).map((x) => [x.word, 'y']))
+    // 1) game_results insert fails → 500, no answer batch written.
+    gameResultInsertStatus = 500
+    const failedGr = await handler!(resultRequest({ timestamp: '2026-12-13T10:00:00Z', result, score: '10/10' }))
+    expect(failedGr.status).toBe(500)
+    expect(insertedBatches).toHaveLength(0)
+
+    // 2) game_results succeeds (15 XP) but the answer batch fails → loud 500.
+    gameResultInsertStatus = 201
+    insertStatus = 500
+    const failedBatch = await handler!(resultRequest({ timestamp: '2026-12-13T10:00:00Z', result, score: '10/10' }))
+    expect(failedBatch.status).toBe(500)
+    expect(gameResultRowsInserted).toHaveLength(1)
+    expect(gameResultRows[0].xp_awarded).toBe(15)
+
+    // 3) Client Retry save: game_results hits 23505 → re-inserts with 0 XP,
+    // then the answer batch succeeds — XP is never double-awarded.
+    insertStatus = 201
+    gameResultInsertStatus = 409
+    const retried = await handler!(resultRequest({ timestamp: '2026-12-13T10:00:00Z', result, score: '10/10' }))
+    expect(retried.status).toBe(201)
+    expect(await retried.json()).toEqual({
+      recorded: 10,
+      sessionId: 'gr-2',
+      xpAwarded: 0,
+      totalXp: 15,
+    })
+    expect(gameResultRowsInserted).toHaveLength(2)
+    expect(gameResultRowsInserted[1]).toMatchObject({ game_enum: 'word_factory', xp_awarded: 0 })
+    expect(insertedBatches).toHaveLength(1)
   })
 
   it('maps unknown words to 400 and failed batch inserts to a loud 500', async () => {
