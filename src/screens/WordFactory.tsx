@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import {
   WORD_FACTORY_QUESTIONS_PER_RUN,
@@ -17,6 +17,8 @@ import './WordFactory.css'
 
 type Feedback = 'idle' | 'correct' | 'incorrect'
 type Phase = 'playing' | 'over'
+
+const ADVANCE_MS = 2000
 
 /**
  * CYJ-96 — Word Factory 组词工厂 10-question local run. Draws 10 distinct
@@ -45,12 +47,48 @@ export default function WordFactory({
   const [correctCount, setCorrectCount] = useState(0)
   const [feedback, setFeedback] = useState<Feedback>('idle')
   const [confirmEndOpen, setConfirmEndOpen] = useState(false)
+  // CYJ-98: pending auto-advance after a correct answer; opening End Game
+  // freezes it and Keep playing re-arms it (same convention as CharQuest).
+  const advanceTimerRef = useRef<number | null>(null)
+  // Latches on advance and stays held until the next submit / playAgain so a
+  // same-tick double click (or a queued timer) cannot advance twice.
+  const advancingRef = useRef(false)
 
   const { word, meaning, candidates } = questions[questionIndex]
   const length = targetLengthOf(word)
   const full = answer.length >= length
   const editable = phase === 'playing' && feedback === 'idle' && !confirmEndOpen
   const isLastQuestion = questionIndex + 1 >= WORD_FACTORY_QUESTIONS_PER_RUN
+
+  const clearAdvanceTimer = () => {
+    if (advanceTimerRef.current !== null) {
+      window.clearTimeout(advanceTimerRef.current)
+      advanceTimerRef.current = null
+    }
+  }
+
+  const advance = useCallback(() => {
+    if (advancingRef.current) return
+    advancingRef.current = true
+    clearAdvanceTimer()
+    if (isLastQuestion) {
+      setPhase('over')
+    } else {
+      const nextQuestion = questions[questionIndex + 1]
+      setQuestionIndex((i) => i + 1)
+      setAnswer(createAnswer(nextQuestion.word))
+      setFeedback('idle')
+    }
+  }, [isLastQuestion, questionIndex, questions])
+
+  // CYJ-98: a route change or modal close mid-delay must not fire setState on
+  // an unmounted tree.
+  useEffect(
+    () => () => {
+      if (advanceTimerRef.current !== null) window.clearTimeout(advanceTimerRef.current)
+    },
+    [],
+  )
 
   const pick = (char: string) => {
     if (!editable) return
@@ -69,24 +107,23 @@ export default function WordFactory({
 
   const submit = () => {
     if (!editable || !canSubmit(answer, length)) return
+    advancingRef.current = false
     const correct = isCorrectAnswer(answer, word)
     if (correct) setCorrectCount((n) => n + 1)
     setFeedback(correct ? 'correct' : 'incorrect')
+    // CYJ-98: correct answers auto-advance after 2s; wrong answers hold for
+    // manual review with no timer.
+    if (correct) advanceTimerRef.current = window.setTimeout(advance, ADVANCE_MS)
   }
 
   const next = () => {
-    if (phase !== 'playing' || feedback === 'idle') return
-    if (isLastQuestion) {
-      setPhase('over')
-      return
-    }
-    const nextQuestion = questions[questionIndex + 1]
-    setQuestionIndex((i) => i + 1)
-    setAnswer(createAnswer(nextQuestion.word))
-    setFeedback('idle')
+    if (phase !== 'playing' || feedback === 'idle' || confirmEndOpen || advancingRef.current) return
+    advance()
   }
 
   const playAgain = () => {
+    clearAdvanceTimer()
+    advancingRef.current = false
     const fresh = buildWordFactoryRun()
     setQuestions(fresh)
     setQuestionIndex(0)
@@ -97,8 +134,21 @@ export default function WordFactory({
     setPhase('playing')
   }
 
-  const cancelEnd = () => setConfirmEndOpen(false)
+  const openEndConfirm = () => {
+    clearAdvanceTimer()
+    setConfirmEndOpen(true)
+  }
+
+  const cancelEnd = () => {
+    clearAdvanceTimer()
+    setConfirmEndOpen(false)
+    if (phase === 'playing' && feedback === 'correct') {
+      advanceTimerRef.current = window.setTimeout(advance, ADVANCE_MS)
+    }
+  }
+
   const confirmEnd = () => {
+    clearAdvanceTimer()
     setConfirmEndOpen(false)
     onExit?.()
   }
@@ -219,7 +269,7 @@ export default function WordFactory({
             <div className="wf-end">
               <button
                 type="button"
-                onClick={() => setConfirmEndOpen(true)}
+                onClick={openEndConfirm}
                 className="btn btn-outline"
               >
                 End Game
