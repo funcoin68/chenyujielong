@@ -445,20 +445,24 @@ describe('Word Factory 10-question run (CYJ-95 / CYJ-96)', () => {
   })
 })
 
-describe('Word Factory auto-advance (CYJ-98 / CYJ-102)', () => {
+describe('Word Factory auto-advance (CYJ-98 / CYJ-102 / CYJ-103)', () => {
   async function advanceMs(ms: number) {
     await act(async () => {
       await vi.advanceTimersByTimeAsync(ms)
     })
   }
 
-  it('auto-advances a correct non-final answer to the next pre-filled question after 5s, never before', async () => {
+  it('auto-advances a correct non-final answer to the next pre-filled question after 10s, never at 5s', async () => {
     vi.useFakeTimers()
     try {
       const container = await renderGame()
       const first = targetOf(container)
       await submitAnswer(container, true)
       expect(container.querySelector('[role="status"]')?.textContent).toMatch(/correct/i)
+
+      await advanceMs(5000)
+      expect(container.querySelector('.wf-progress')?.textContent).toMatch(/Question 1 of 10/)
+      expect(container.querySelector('[role="status"]')).not.toBeNull()
 
       await advanceMs(4999)
       expect(container.querySelector('.wf-progress')?.textContent).toMatch(/Question 1 of 10/)
@@ -476,7 +480,7 @@ describe('Word Factory auto-advance (CYJ-98 / CYJ-102)', () => {
     }
   })
 
-  it('does not auto-advance after an incorrect answer even after 10s', async () => {
+  it('does not auto-advance after an incorrect answer even after 15s', async () => {
     vi.useFakeTimers()
     try {
       const container = await renderGame()
@@ -484,7 +488,7 @@ describe('Word Factory auto-advance (CYJ-98 / CYJ-102)', () => {
       await submitAnswer(container, false)
       expect(container.querySelector('[role="alert"]')?.textContent).toMatch(/not quite/i)
 
-      await advanceMs(10000)
+      await advanceMs(15000)
       expect(container.querySelector('.wf-progress')?.textContent).toMatch(/Question 1 of 10/)
       expect(targetOf(container).word).toBe(first.word)
       expect(container.querySelector('[role="alert"]')).not.toBeNull()
@@ -497,7 +501,7 @@ describe('Word Factory auto-advance (CYJ-98 / CYJ-102)', () => {
     }
   })
 
-  it('manual advance at 1s wins and cancels the pending 5s timer, and same-tick double clicks advance once', async () => {
+  it('manual advance at 1s wins and cancels the pending 10s timer, and same-tick double clicks advance once', async () => {
     vi.useFakeTimers()
     try {
       const container = await renderGame()
@@ -515,7 +519,7 @@ describe('Word Factory auto-advance (CYJ-98 / CYJ-102)', () => {
       expect(second.word).not.toBe(first.word)
       expect(slotsOf(container)).toEqual([second.word[0], ''])
 
-      await advanceMs(5000)
+      await advanceMs(10000)
       expect(container.querySelector('.wf-progress')?.textContent).toMatch(/Question 2 of 10/)
       expect(targetOf(container).word).toBe(second.word)
     } finally {
@@ -523,7 +527,7 @@ describe('Word Factory auto-advance (CYJ-98 / CYJ-102)', () => {
     }
   })
 
-  it('End Game and unmount cancel pending auto-advance; Keep playing re-arms the 5s timer', async () => {
+  it('End Game and unmount cancel pending auto-advance; Keep playing re-arms the 10s timer', async () => {
     vi.useFakeTimers()
     try {
       const onExit = vi.fn()
@@ -532,15 +536,15 @@ describe('Word Factory auto-advance (CYJ-98 / CYJ-102)', () => {
       await click(controlButton(container, 'End Game')!)
       expect(container.querySelector('[role="dialog"]')).not.toBeNull()
 
-      await advanceMs(6000)
+      await advanceMs(11000)
       expect(container.querySelector('.wf-progress')?.textContent).toMatch(/Question 1 of 10/)
       expect(container.querySelector('.wf-results')).toBeNull()
       expect(onExit).not.toHaveBeenCalled()
 
-      // Keep playing re-arms the 5s timer on the same correct answer.
+      // Keep playing re-arms the 10s timer on the same correct answer.
       const dialog = container.querySelector<HTMLElement>('[role="dialog"]')!
       await click(controlButton(dialog, 'Keep playing')!)
-      await advanceMs(4999)
+      await advanceMs(9999)
       expect(container.querySelector('.wf-progress')?.textContent).toMatch(/Question 1 of 10/)
       await advanceMs(1)
       expect(container.querySelector('.wf-progress')?.textContent).toMatch(/Question 2 of 10/)
@@ -552,24 +556,24 @@ describe('Word Factory auto-advance (CYJ-98 / CYJ-102)', () => {
       await click(controlButton(secondDialog, 'End game')!)
       expect(onExit).toHaveBeenCalledTimes(1)
       expect(container.querySelector('.wf-results')).toBeNull()
-      await advanceMs(6000)
+      await advanceMs(11000)
       expect(container.querySelector('.wf-results')).toBeNull()
       expect(onExit).toHaveBeenCalledTimes(1)
 
-      // Unmounting before 5s clears the pending timer and fires no update.
+      // Unmounting before 10s clears the pending timer and fires no update.
       const solo = await renderGame()
       await submitAnswer(solo, true)
       expect(vi.getTimerCount()).toBeGreaterThan(0)
       const soloRoot = roots.pop()!
       await act(async () => soloRoot.unmount())
       expect(vi.getTimerCount()).toBe(0)
-      await advanceMs(6000)
+      await advanceMs(11000)
     } finally {
       vi.useRealTimers()
     }
   })
 
-  it('correct answer on question 10 auto-advances to the existing results screen at 5000ms without an 11th question', async () => {
+  it('correct answer on question 10 auto-advances to the existing results screen at 10000ms, not 5000ms, without an 11th question', async () => {
     vi.useFakeTimers()
     try {
       const container = await renderGame()
@@ -582,6 +586,10 @@ describe('Word Factory auto-advance (CYJ-98 / CYJ-102)', () => {
       expect(container.querySelector('[role="status"]')).not.toBeNull()
       expect(container.querySelector('.wf-results')).toBeNull()
 
+      await advanceMs(5000)
+      expect(container.querySelector('.wf-results')).toBeNull()
+      expect(container.querySelector('.wf-progress')?.textContent).toMatch(/Question 10 of 10/)
+
       await advanceMs(4999)
       expect(container.querySelector('.wf-results')).toBeNull()
       expect(container.querySelector('.wf-progress')?.textContent).toMatch(/Question 10 of 10/)
@@ -591,10 +599,10 @@ describe('Word Factory auto-advance (CYJ-98 / CYJ-102)', () => {
       expect(container.querySelector('.wf-score')?.textContent).toMatch(/10\s*\/\s*10/)
       expect(container.querySelector('.wf-slots')).toBeNull()
 
-      await advanceMs(5000)
+      await advanceMs(10000)
       expect(container.querySelector('.wf-score')?.textContent).toMatch(/10\s*\/\s*10/)
 
-      // Manual See results before 5s also stays on results.
+      // Manual See results before 10s also stays on results.
       await click(controlButton(container, 'Play Again')!)
       for (let q = 1; q <= 9; q++) {
         await submitAnswer(container, true)
@@ -604,7 +612,7 @@ describe('Word Factory auto-advance (CYJ-98 / CYJ-102)', () => {
       await advanceMs(500)
       await click(submitOrThrow(container, 'See results'))
       expect(container.querySelector('.wf-score')?.textContent).toMatch(/10\s*\/\s*10/)
-      await advanceMs(5000)
+      await advanceMs(10000)
       expect(container.querySelector('.wf-score')?.textContent).toMatch(/10\s*\/\s*10/)
       expect(container.querySelector('.wf-slots')).toBeNull()
     } finally {
@@ -752,13 +760,15 @@ describe('Word Factory backend wiring (CYJ-100)', () => {
     expect(typeof body.timestamp).toBe('string')
   })
 
-  it('signed-in correct answers auto-advance at 5000 ms while incorrect answers hold for manual Next (AC #4)', async () => {
+  it('signed-in correct answers auto-advance at 10000 ms while incorrect answers hold for manual Next (AC #4)', async () => {
     vi.useFakeTimers()
     try {
       stubFetch({ signedIn: true })
       const container = await renderGame()
       await submitAnswer(container, true, API_SET)
       expect(container.querySelector('[role="status"]')?.textContent).toMatch(/correct/i)
+      await act(async () => { await vi.advanceTimersByTimeAsync(5000) })
+      expect(container.querySelector('.wf-progress')?.textContent).toMatch(/Question 1 of 10/)
       await act(async () => { await vi.advanceTimersByTimeAsync(4999) })
       expect(container.querySelector('.wf-progress')?.textContent).toMatch(/Question 1 of 10/)
       await act(async () => { await vi.advanceTimersByTimeAsync(1) })
@@ -767,7 +777,7 @@ describe('Word Factory backend wiring (CYJ-100)', () => {
       const second = targetOf(container, API_SET)
       await submitAnswer(container, false, API_SET)
       expect(container.querySelector('[role="alert"]')?.textContent).toMatch(/not quite/i)
-      await act(async () => { await vi.advanceTimersByTimeAsync(10000) })
+      await act(async () => { await vi.advanceTimersByTimeAsync(15000) })
       expect(container.querySelector('.wf-progress')?.textContent).toMatch(/Question 2 of 10/)
       expect(targetOf(container, API_SET).word).toBe(second.word)
 
