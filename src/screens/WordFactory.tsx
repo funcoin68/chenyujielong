@@ -22,7 +22,7 @@ import './WordFactory.css'
 type Feedback = 'idle' | 'correct' | 'incorrect'
 type Phase = 'boot' | 'loading' | 'playing' | 'error' | 'over'
 
-const ADVANCE_MS = 5000
+const ADVANCE_MS = 10000
 
 /**
  * CYJ-96 — Word Factory 组词工厂 10-question run. Each question shows the
@@ -65,7 +65,7 @@ export default function WordFactory({
   const [xpAwarded, setXpAwarded] = useState<number | null>(null)
   // Bumping retryCount re-runs the mount session lookup (the error Retry).
   const [retryCount, setRetryCount] = useState(0)
-  // CYJ-98 / CYJ-102: pending 5s auto-advance after a correct answer; opening
+  // CYJ-98 / CYJ-102 / CYJ-103: pending 10s auto-advance after a correct answer; opening
   // End Game freezes it and Keep playing re-arms it (CharQuest convention).
   const advanceTimerRef = useRef<number | null>(null)
   // Latches on advance and stays held until the next submit / playAgain so a
@@ -210,7 +210,7 @@ export default function WordFactory({
     outcomesRef.current = { ...outcomesRef.current, [word]: correct ? 'y' : 'n' }
     if (correct) setCorrectCount((n) => n + 1)
     setFeedback(correct ? 'correct' : 'incorrect')
-    // CYJ-102: correct answers auto-advance after 5s; wrong answers hold for
+    // CYJ-102 / CYJ-103: correct answers auto-advance after 10s; wrong answers hold for
     // manual review with no timer.
     if (correct) advanceTimerRef.current = window.setTimeout(advance, ADVANCE_MS)
   }
