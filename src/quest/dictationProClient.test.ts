@@ -10,6 +10,7 @@ import {
 import { saveSessionToken } from '../auth/sessionToken'
 import { memoryStorage } from '../auth/memoryStorage'
 import { DICTATION_DECK } from '../lib/dictationPro'
+import { parseResultBody as parseWordResultBody } from '../lib/wordfactory/parseResultBody'
 
 const configState = vi.hoisted(() => ({ functionsUrl: 'https://fn.example' }))
 vi.mock('../config', () => ({
@@ -89,6 +90,13 @@ describe('fetchDictationSet (CYJ-105)', () => {
 })
 
 describe('saveDictationResult + pending-save checkpoint (CYJ-105)', () => {
+  it('matches the server contract: word-factory parseResultBody accepts the payload with no game_type and multi-char words', () => {
+    writePendingDictationSave(PAYLOAD)
+    const checkpoint = readPendingDictationSave()
+    expect(checkpoint).not.toBeNull()
+    expect(parseWordResultBody(checkpoint)).toEqual({ ok: true, result: PAYLOAD })
+  })
+
   it('POSTs { timestamp, result, score } to /dictation-pro/result and dispatches progress only for fresh XP', async () => {
     saveSessionToken('tok-dp')
     const win = new EventTarget()

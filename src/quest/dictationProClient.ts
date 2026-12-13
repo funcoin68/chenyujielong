@@ -20,7 +20,12 @@ export type FetchDictationSetResult =
   | { kind: 'unauthorized' }
   | { kind: 'error'; message: string }
 
-/** The POST /dictation-pro/result body; validated server-side by parseResultBody. */
+/**
+ * The POST /dictation-pro/result body; validated server-side by
+ * src/lib/wordfactory/parseResultBody.ts (multi-character CJK word keys, no
+ * game_type — the route is Dictation Pro-specific), NOT charquest's
+ * single-character parser.
+ */
 export interface SaveDictationResultPayload {
   timestamp: string
   result: Record<string, 'y' | 'n'>
