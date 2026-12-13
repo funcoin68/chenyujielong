@@ -209,10 +209,49 @@
 }
 
 .wf-feedback {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
   margin: 0;
   font-weight: 700;
   text-align: center;
   overflow-wrap: anywhere;
+}
+
+.wf-feedback > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* CYJ-102: click-to-pronounce feedback button (PinyinPop .pp-speak pattern). */
+.wf-speak {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  background: hsl(var(--lz-bg));
+  color: hsl(var(--lz-ink));
+  border: 2px solid hsl(var(--lz-ink));
+  border-radius: 50%;
+  cursor: pointer;
+  transition: transform 150ms var(--spring), box-shadow 150ms ease-out,
+    background-color 150ms ease-out;
+}
+
+.wf-speak:hover {
+  transform: translateY(-2px);
+  background: hsl(var(--lz-pink-ghost));
+  box-shadow: 4px 4px 0 0 hsl(var(--lz-ink));
+}
+
+.wf-speak svg {
+  width: 22px;
+  height: 22px;
 }
 
 .wf-feedback--ok {
