@@ -2,7 +2,8 @@
 // Transport only — eligibility, selection, prompt parsing, and result
 // validation live in src/lib/wordfactory/ (shared verbatim with Vitest).
 import { resolveUserId } from '../../../src/lib/auth/session.ts'
-import { eligibleComplexitiesForXp, sumLearnerXp } from '../../../src/lib/wordfactory/eligibility.ts'
+import { sumXpAwarded } from '../../../src/lib/charquest/awardXpDecision.ts'
+import { eligibleComplexitiesForXp } from '../../../src/lib/wordfactory/eligibility.ts'
 import { nextSetDecision, wordHistoryPath } from '../../../src/lib/wordfactory/nextSetDecision.ts'
 import type { WordAnswerHistoryRow, WordFactoryWordRow } from '../../../src/lib/wordfactory/nextSetDecision.ts'
 import { buildNextSetPrompt, parseLlmWordList } from '../../../src/lib/wordfactory/llmPrompt.ts'
@@ -94,7 +95,7 @@ async function authenticate(req: Request): Promise<string | null> {
 async function selectTotalXp(userId: string): Promise<number | null> {
   const res = await rest(`/game_results?user_id=eq.${encodeURIComponent(userId)}&select=xp_awarded`)
   if (!res.ok) return null
-  return sumLearnerXp((await res.json()) as { xp_awarded: unknown }[])
+  return sumXpAwarded((await res.json()) as { xp_awarded: unknown }[])
 }
 
 async function selectWordPool(): Promise<WordFactoryWordRow[] | null> {
