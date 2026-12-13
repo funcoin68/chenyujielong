@@ -77,6 +77,6 @@ describe('Word Factory English-only word bank migration (CYJ-101 AC #1, #2, #3)'
     const cleanupSql = readFileSync(cleanupPath, 'utf8')
     expect(cleanupSql).toMatch(/RAISE\s+EXCEPTION/i)
     expect(cleanupSql).toMatch(/word_factory_words_meaning_no_han_check/)
-    expect(cleanupSql).toMatch(/CHECK\s*\(\s*"?meaning"?\s*!~\s*'\[㐀-䶿一-鿿豈-﫿𠀀-㓟\]'/)
+    expect(cleanupSql).toMatch(/CHECK\s*\(\s*"?meaning"?\s*!~\s*'\[㐀-䶿一-鿿豈-﫿𠀀-𯨟\]'/)
   })
 })

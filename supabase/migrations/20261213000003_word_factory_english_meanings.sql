@@ -31,7 +31,7 @@ UPDATE "public"."word_factory_words" SET "meaning" = 'to record; a record' WHERE
 DO $$
 BEGIN
   IF EXISTS (
-    SELECT 1 FROM "public"."word_factory_words" WHERE "meaning" ~ '[㐀-䶿一-鿿豈-﫿𠀀-㓟]'
+    SELECT 1 FROM "public"."word_factory_words" WHERE "meaning" ~ '[㐀-䶿一-鿿豈-﫿𠀀-𯨟]'
   ) THEN
     RAISE EXCEPTION 'word_factory_words cleanup incomplete: Han characters remain in meaning';
   END IF;
@@ -39,4 +39,4 @@ END $$;
 
 ALTER TABLE "public"."word_factory_words"
   ADD CONSTRAINT "word_factory_words_meaning_no_han_check"
-  CHECK ("meaning" !~ '[㐀-䶿一-鿿豈-﫿𠀀-㓟]');
+  CHECK ("meaning" !~ '[㐀-䶿一-鿿豈-﫿𠀀-𯨟]');
