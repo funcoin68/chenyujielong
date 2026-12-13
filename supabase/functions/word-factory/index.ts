@@ -266,7 +266,7 @@ async function handlePostResult(req: Request): Promise<Response> {
   )
   const unknownWords = words.filter((w) => !knownWords.has(w))
   if (unknownWords.length > 0) {
-    const decision = recordResultDecision({ unknownWords, recorded: null })
+    const decision = recordResultDecision({ unknownWords, inserted: null })
     return json(decision.body, decision.status, headers)
   }
 
@@ -290,7 +290,7 @@ async function handlePostResult(req: Request): Promise<Response> {
     inserted = await insertGameResult(userId, answeredAt, parsed.result.result, parsed.result.score, effectiveAward)
   }
   if (!inserted.ok) {
-    const decision = recordResultDecision({ unknownWords: [], recorded: null })
+    const decision = recordResultDecision({ unknownWords: [], inserted: null })
     return json(decision.body, decision.status, headers)
   }
 
@@ -303,16 +303,18 @@ async function handlePostResult(req: Request): Promise<Response> {
   })
   if (!batch.ok) {
     console.error(`word-factory: answer batch insert failed: HTTP ${batch.status}`)
-    const decision = recordResultDecision({ unknownWords: [], recorded: null })
+    const decision = recordResultDecision({ unknownWords: [], inserted: null })
     return json(decision.body, decision.status, headers)
   }
   const totalXp = await selectTotalXp(userId)
   const decision = recordResultDecision({
     unknownWords: [],
-    recorded: rows.length,
-    sessionId: inserted.resultId,
-    xpAwarded: effectiveAward.xpAwarded,
-    ...(totalXp !== null ? { totalXp } : {}),
+    inserted: {
+      recorded: rows.length,
+      sessionId: inserted.resultId,
+      xpAwarded: effectiveAward.xpAwarded,
+      ...(totalXp !== null ? { totalXp } : {}),
+    },
   })
   return json(decision.body, decision.status, headers)
 }

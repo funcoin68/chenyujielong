@@ -38,24 +38,22 @@ export function wordAnswerInsertRows(
 
 export function recordResultDecision(args: {
   unknownWords: string[]
-  recorded: number | null
-  sessionId?: string
-  xpAwarded?: number
-  totalXp?: number
+  inserted: { recorded: number; sessionId: string; xpAwarded?: number; totalXp?: number } | null
 }): RecordResultDecision {
   if (args.unknownWords.length > 0) {
     return { status: 400, body: { error: `unknown words: ${args.unknownWords.join(', ')}` } }
   }
-  if (args.recorded === null) {
+  if (!args.inserted) {
     return { status: 500, body: { error: 'result recording failed' } }
   }
+  const { recorded, sessionId, xpAwarded, totalXp } = args.inserted
   return {
     status: 201,
     body: {
-      recorded: args.recorded,
-      ...(args.sessionId !== undefined ? { sessionId: args.sessionId } : {}),
-      ...(args.xpAwarded !== undefined ? { xpAwarded: args.xpAwarded } : {}),
-      ...(args.totalXp !== undefined ? { totalXp: args.totalXp } : {}),
+      recorded,
+      sessionId,
+      ...(xpAwarded !== undefined ? { xpAwarded } : {}),
+      ...(totalXp !== undefined ? { totalXp } : {}),
     },
   }
 }

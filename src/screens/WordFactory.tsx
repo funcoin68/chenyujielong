@@ -147,7 +147,7 @@ export default function WordFactory({
     if (inFlightRef.current) return
     inFlightRef.current = true
     setPhase('loading')
-    void fetchWordFactorySet(WORD_FACTORY_QUESTIONS_PER_RUN).then((result) => {
+    void fetchWordFactorySet().then((result) => {
       inFlightRef.current = false
       if (result.kind === 'ok') {
         beginRound(result.questions)

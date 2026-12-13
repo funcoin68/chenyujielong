@@ -50,7 +50,7 @@ describe('fetchWordFactorySet (CYJ-100)', () => {
   it('requests /word-factory/next-set with the size, cookie credentials, and session token', async () => {
     saveSessionToken('tok-wf')
     const spy = mockFetch(okSetResponse)
-    const res = await fetchWordFactorySet(10)
+    const res = await fetchWordFactorySet()
     expect(res).toEqual({ kind: 'ok', questions: QUESTIONS })
     const [url, init] = spy.mock.calls[0] as unknown as [string, RequestInit]
     expect(url).toBe('https://fn.example/word-factory/next-set?size=10')

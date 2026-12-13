@@ -17,20 +17,17 @@ describe('CYJ-99 Word Factory record-result decision (AC #6)', () => {
   })
 
   it('maps unknown words → 400, insert failure → 500, success → 201 with recorded count', () => {
-    expect(recordResultDecision({ unknownWords: ['不存在'], recorded: null }).status).toBe(400)
-    expect(recordResultDecision({ unknownWords: [], recorded: null }).status).toBe(500)
-    const ok = recordResultDecision({ unknownWords: [], recorded: 10 })
+    expect(recordResultDecision({ unknownWords: ['不存在'], inserted: null }).status).toBe(400)
+    expect(recordResultDecision({ unknownWords: [], inserted: null }).status).toBe(500)
+    const ok = recordResultDecision({ unknownWords: [], inserted: { recorded: 10, sessionId: 'gr-0' } })
     expect(ok.status).toBe(201)
-    expect(ok.body).toEqual({ recorded: 10 })
+    expect(ok.body).toEqual({ recorded: 10, sessionId: 'gr-0' })
   })
 
   it('includes sessionId / xpAwarded / totalXp when the game_results insert awarded XP (CYJ-100)', () => {
     const ok = recordResultDecision({
       unknownWords: [],
-      recorded: 10,
-      sessionId: 'gr-1',
-      xpAwarded: 25,
-      totalXp: 40,
+      inserted: { recorded: 10, sessionId: 'gr-1', xpAwarded: 25, totalXp: 40 },
     })
     expect(ok).toEqual({
       status: 201,
@@ -38,10 +35,7 @@ describe('CYJ-99 Word Factory record-result decision (AC #6)', () => {
     })
     const duplicate = recordResultDecision({
       unknownWords: [],
-      recorded: 10,
-      sessionId: 'gr-2',
-      xpAwarded: 0,
-      totalXp: 40,
+      inserted: { recorded: 10, sessionId: 'gr-2', xpAwarded: 0, totalXp: 40 },
     })
     expect(duplicate.status).toBe(201)
     expect(duplicate.body).toEqual({ recorded: 10, sessionId: 'gr-2', xpAwarded: 0, totalXp: 40 })

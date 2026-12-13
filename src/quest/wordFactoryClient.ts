@@ -7,7 +7,11 @@
  */
 import { FUNCTIONS_URL } from '../config'
 import { readSessionToken } from '../auth/sessionToken'
-import { validateWordFactorySet, type WordFactoryFixture } from '../lib/wordFactory'
+import {
+  WORD_FACTORY_QUESTIONS_PER_RUN,
+  validateWordFactorySet,
+  type WordFactoryFixture,
+} from '../lib/wordFactory'
 import { PROGRESS_CHANGED_EVENT } from './questClient'
 
 export type FetchWordFactorySetResult =
@@ -27,12 +31,12 @@ export type SaveWordFactoryResultResult =
   | { kind: 'unauthorized' }
   | { kind: 'error'; message: string }
 
-export async function fetchWordFactorySet(size = 10): Promise<FetchWordFactorySetResult> {
+export async function fetchWordFactorySet(): Promise<FetchWordFactorySetResult> {
   if (!FUNCTIONS_URL) return { kind: 'error', message: 'game server is not configured' }
   const token = readSessionToken()
   let res: Response
   try {
-    res = await fetch(`${FUNCTIONS_URL}/word-factory/next-set?size=${size}`, {
+    res = await fetch(`${FUNCTIONS_URL}/word-factory/next-set?size=${WORD_FACTORY_QUESTIONS_PER_RUN}`, {
       credentials: 'include',
       headers: token ? { 'x-cyj-session': token } : {},
     })
