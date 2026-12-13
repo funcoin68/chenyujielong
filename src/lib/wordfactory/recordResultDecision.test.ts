@@ -3,7 +3,7 @@ import { wordAnswerInsertRows, recordResultDecision } from './recordResultDecisi
 import { clampResultTimestamp } from './recordResultDecision.ts'
 
 const NUMS = ['一', '二', '三', '四', '五', '六', '七', '八', '九', '十']
-const ten = Object.fromEntries(NUMS.map((n, i) => [`词语${n}`, i % 3 === 0 ? 'n' : 'y']))
+const ten = Object.fromEntries(NUMS.map((n, i) => [`词语${n}`, i % 3 === 0 ? ('n' as const) : ('y' as const)]))
 
 describe('CYJ-99 Word Factory record-result decision (AC #6)', () => {
   it('clamps timestamps to ±5 min and stamps session user_id on all rows', () => {

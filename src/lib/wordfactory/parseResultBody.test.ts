@@ -19,6 +19,9 @@ describe('CYJ-99 Word Factory POST /result validation (AC #6)', () => {
     expect(parseResultBody({ ...base, result: eleven, score: '7/11' }).ok).toBe(false)
     expect(parseResultBody({ ...base, score: '7/10' }).ok).toBe(false)
     expect(parseResultBody({ ...base, timestamp: 'not-a-date' }).ok).toBe(false)
+    expect(parseResultBody(null).ok).toBe(false)
+    expect(parseResultBody({ ...base, result: [] }).ok).toBe(false)
+    expect(parseResultBody({ ...base, result: {} }).ok).toBe(false)
+    expect(parseResultBody({ ...base, result: { 学校: 'maybe' }, score: '0/1' }).ok).toBe(false)
   })
-
 })
