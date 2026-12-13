@@ -2,7 +2,8 @@ import { describe, it, expect } from 'vitest'
 import { wordAnswerInsertRows, recordResultDecision } from './recordResultDecision.ts'
 import { clampResultTimestamp } from './recordResultDecision.ts'
 
-const ten = Object.fromEntries(Array.from({ length: 10 }, (_, i) => [`词语${i + 1}`, i % 3 === 0 ? 'n' : 'y']))
+const NUMS = ['一', '二', '三', '四', '五', '六', '七', '八', '九', '十']
+const ten = Object.fromEntries(NUMS.map((n, i) => [`词语${n}`, i % 3 === 0 ? 'n' : 'y']))
 
 describe('CYJ-99 Word Factory record-result decision (AC #6)', () => {
   it('clamps timestamps to ±5 min and stamps session user_id on all rows', () => {
@@ -12,7 +13,7 @@ describe('CYJ-99 Word Factory record-result decision (AC #6)', () => {
     const rows = wordAnswerInsertRows('learner-1', now.toISOString(), ten)
     expect(rows).toHaveLength(10)
     expect(rows.every((r) => r.user_id === 'learner-1' && r.answered_at === now.toISOString())).toBe(true)
-    expect(rows.find((r) => r.word === '词语1')).toMatchObject({ correct: false })
+    expect(rows.find((r) => r.word === '词语一')).toMatchObject({ correct: false })
   })
 
   it('maps unknown words → 400, insert failure → 500, success → 201 with no XP fields', () => {

@@ -92,11 +92,14 @@ beforeAll(async () => {
   if (!handler) throw new Error('Deno.serve stub never captured handler')
 })
 
+const NUMS = ['一', '二', '三', '四', '五', '六', '七', '八', '九', '十']
+const w = (n: number) => `${['学', '习', '玩'][Math.floor((n - 1) / 10)]}${NUMS[(n - 1) % 10]}`
+
 beforeEach(() => {
   sessionUserId = 'user-1'
   gameResultRows = []
   poolRows = Array.from({ length: 30 }, (_, i) => ({
-    word: `词语${String(i + 1).padStart(2, '0')}`,
+    word: w(i + 1),
     meaning: `word ${i + 1}`,
     candidates: ['的', '是', '在'],
     complexity: i < 20 ? 1 : 2,
@@ -113,7 +116,7 @@ beforeEach(() => {
 describe('CYJ-99 word-factory edge auth + selection + recording', () => {
   it('rejects unauthenticated GET /next-set and POST /result with 401 before any history read or write', async () => {
     const get = await handler!(request('/next-set', {}, false))
-    const post = await resultRequest({ timestamp: 'x' }, false)
+    const post = await handler!(resultRequest({ timestamp: 'x' }, false))
     expect(get.status).toBe(401)
     expect(post.status).toBe(401)
     expect(historyReads).toBe(0)
@@ -134,28 +137,28 @@ describe('CYJ-99 word-factory edge auth + selection + recording', () => {
   it('calls Kimi with history, accepts a valid 2+8 reply, and falls back cleanly on Kimi failure', async () => {
     gameResultRows = [{ user_id: 'user-1', xp_awarded: 120 }] // eligible [1, 2]
     answerRows = [
-      { user_id: 'user-1', word: '词语01', correct: false, answered_at: '2026-12-10T00:00:00Z' },
-      { user_id: 'user-1', word: '词语02', correct: false, answered_at: '2026-12-11T00:00:00Z' },
+      { user_id: 'user-1', word: w(1), correct: false, answered_at: '2026-12-10T00:00:00Z' },
+      { user_id: 'user-1', word: w(2), correct: false, answered_at: '2026-12-11T00:00:00Z' },
     ]
-    const unseen = poolRows.slice(2, 10).map((w) => w.word)
-    kimiReply = JSON.stringify(['词语01', '词语02', ...unseen])
+    const unseen = poolRows.slice(2, 10).map((x) => x.word)
+    kimiReply = JSON.stringify([w(1), w(2), ...unseen])
     const ok = await handler!(request('/next-set'))
     const okBody = await ok.json()
     expect(kimiPrompts).toHaveLength(1)
     expect(okBody.fallback).toBe(false)
-    expect(okBody.questions.map((q: { word: string }) => q.word)).toEqual(['词语01', '词语02', ...unseen])
+    expect(okBody.questions.map((q: { word: string }) => q.word)).toEqual([w(1), w(2), ...unseen])
 
     kimiStatus = 500
     const fallback = await handler!(request('/next-set'))
     const fbBody = await fallback.json()
     expect(fbBody.fallback).toBe(true)
     expect(fbBody.questions).toHaveLength(10)
-    expect(fbBody.questions.map((q: { word: string }) => q.word).slice(0, 2)).toEqual(['词语01', '词语02'])
+    expect(fbBody.questions.map((q: { word: string }) => q.word).slice(0, 2)).toEqual([w(1), w(2)])
   })
 
   it('records a 10-word run in ONE batch insert with session user_id, then reinforces those mistakes', async () => {
-    const result = Object.fromEntries(poolRows.slice(0, 10).map((w, i) => [w.word, i < 3 ? 'n' : 'y']))
-    const post = await handler!(resultRequest({ timestamp: '2026-12-13T10:00:00Z', result, score: '7/10' }))
+    const result = Object.fromEntries(poolRows.slice(0, 10).map((x, i) => [x.word, i < 2 ? 'n' : 'y']))
+    const post = await handler!(resultRequest({ timestamp: '2026-12-13T10:00:00Z', result, score: '8/10' }))
     expect(post.status).toBe(201)
     expect(await post.json()).toEqual({ recorded: 10 })
     expect(insertedBatches).toHaveLength(1)
@@ -165,7 +168,7 @@ describe('CYJ-99 word-factory edge auth + selection + recording', () => {
     kimiReply = '[]' // invalid LLM reply → deterministic fallback uses recorded outcomes
     const next = await handler!(request('/next-set'))
     const words = (await next.json()).questions.map((q: { word: string }) => q.word)
-    expect(words.slice(0, 2)).toEqual(['词语01', '词语02'])
+    expect(words.slice(0, 2)).toEqual([w(1), w(2)])
   })
 
   it('maps unknown words to 400 and failed batch inserts to a loud 500', async () => {

@@ -18,3 +18,6 @@ verify_jwt = false
 # room-authority pin above); the gateway JWT would reject cookie-only
 # requests.
 verify_jwt = false
+[functions.word-factory]
+# Session-cookie auth via the shared resolver (same rationale as char-quest).
+verify_jwt = false
