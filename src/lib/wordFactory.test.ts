@@ -12,6 +12,7 @@ import {
   isCorrectAnswer,
   targetLengthOf,
   undoAnswer,
+  validateWordFactorySet,
 } from './wordFactory'
 
 const CJK_RE = /^[㐀-䶿一-鿿]+$/
@@ -136,5 +137,41 @@ describe('CYJ-96 Word Factory deck & 10-question run builder', () => {
     // Duplicate words do not pad a short deck into a 10-question run.
     const paddedWithDuplicates = [...undersized, { ...undersized[0] }]
     expect(() => buildWordFactoryRun(paddedWithDuplicates, () => 0.5)).toThrow(/10/)
+  })
+})
+
+describe('CYJ-100 validateWordFactorySet (backend next-set validation)', () => {
+  const validApiSet = [
+    ...WORD_FACTORY_DECK.slice(0, 9).map((q) => ({ ...q, candidates: [...q.candidates] })),
+    { word: '打电话', meaning: 'to make a telephone call', candidates: ['电', '话', '打', '少', '普'] },
+  ]
+
+  it('accepts exactly 10 distinct valid words (including 3-character words) in server order', () => {
+    const result = validateWordFactorySet(validApiSet)
+    expect(result).toHaveLength(10)
+    expect(result.map((q) => q.word)).toEqual(validApiSet.map((q) => q.word))
+    expect(result[9]).toEqual(validApiSet[9])
+  })
+
+  it('throws on a 9-question short set or a non-array payload (never starts a short run)', () => {
+    expect(() => validateWordFactorySet(validApiSet.slice(0, 9))).toThrow(/10/)
+    expect(() => validateWordFactorySet(null)).toThrow(/array/i)
+    expect(() => validateWordFactorySet('nope')).toThrow(/array/i)
+  })
+
+  it('throws on duplicate words, missing remainder candidates, and non-CJK entries', () => {
+    expect(() => validateWordFactorySet([...validApiSet.slice(0, 9), validApiSet[0]])).toThrow()
+    expect(() =>
+      validateWordFactorySet([{ ...validApiSet[0], candidates: ['生'] }, ...validApiSet.slice(1)]),
+    ).toThrow()
+    expect(() =>
+      validateWordFactorySet([{ ...validApiSet[0], word: 'A学' }, ...validApiSet.slice(1)]),
+    ).toThrow()
+    expect(() =>
+      validateWordFactorySet([{ ...validApiSet[0], meaning: '  ' }, ...validApiSet.slice(1)]),
+    ).toThrow()
+    expect(() =>
+      validateWordFactorySet([{ ...validApiSet[0], candidates: '校' }, ...validApiSet.slice(1)]),
+    ).toThrow()
   })
 })

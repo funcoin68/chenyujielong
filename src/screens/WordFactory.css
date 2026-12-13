@@ -228,6 +228,41 @@
   justify-content: center;
 }
 
+/* CYJ-100: session/load status, error+Retry panel, and save status/error
+   (PinyinPop .pp-status / .pp-panel / .pp-error / .pp-save-error precedent). */
+.wf-status {
+  margin: 0;
+  text-align: center;
+  color: hsl(var(--lz-ink-soft));
+}
+
+.wf-panel {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.wf-error {
+  margin: 0;
+  color: hsl(var(--lz-destructive));
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.wf-save-status {
+  margin: 0;
+  font-weight: 700;
+  color: hsl(var(--lz-ink));
+}
+
+.wf-save-error {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-2);
+}
+
 .wf-results {
   display: flex;
   flex-direction: column;

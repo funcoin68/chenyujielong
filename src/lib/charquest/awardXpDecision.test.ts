@@ -5,6 +5,7 @@ import {
   canonicalSetKey,
   difficultyForComplexities,
   sumXpAwarded,
+  wordFactoryDifficultyForComplexities,
 } from './awardXpDecision.ts'
 
 describe('awardXpDecision (CYJ-84 AC #5 — server-derived CharQuest set difficulty)', () => {
@@ -119,6 +120,60 @@ describe('awardXpDecision (CYJ-84 AC #5 — server-derived CharQuest set difficu
         awardXpDecision({ gameType, completed: true, characters: [], complexities: [] }),
       ).toEqual({ setKey: null, setDifficulty: null, xpAwarded: 0 })
     }
+  })
+
+  it('maps Word Factory 1–3 word complexities to easy / medium / hard (CYJ-100)', () => {
+    expect(wordFactoryDifficultyForComplexities([1, 1, 1])).toBe('easy')
+    expect(wordFactoryDifficultyForComplexities([1, 1, 2])).toBe('medium')
+    expect(wordFactoryDifficultyForComplexities([2, 2])).toBe('medium')
+    expect(wordFactoryDifficultyForComplexities([1, 2, 3])).toBe('hard')
+    expect(wordFactoryDifficultyForComplexities([3, 3])).toBe('hard')
+  })
+
+  it('awards 15 / 25 / 40 XP for completed word_factory runs by max word complexity (never all-15-XP)', () => {
+    expect(
+      awardXpDecision({
+        gameType: 'word_factory',
+        completed: true,
+        characters: ['学习', '朋友'],
+        complexities: [1, 1],
+      }),
+    ).toEqual({ setKey: '学习,朋友', setDifficulty: 'easy', xpAwarded: 15 })
+    expect(
+      awardXpDecision({
+        gameType: 'word_factory',
+        completed: true,
+        characters: ['学习', '打电话'],
+        complexities: [1, 2],
+      }),
+    ).toEqual({ setKey: '学习,打电话', setDifficulty: 'medium', xpAwarded: 25 })
+    expect(
+      awardXpDecision({
+        gameType: 'word_factory',
+        completed: true,
+        characters: ['学习', '打电话'],
+        complexities: [1, 3],
+      }),
+    ).toEqual({ setKey: '学习,打电话', setDifficulty: 'hard', xpAwarded: 40 })
+    expect(
+      awardXpDecision({
+        gameType: 'word_factory',
+        completed: true,
+        characters: [],
+        complexities: [],
+      }),
+    ).toEqual({ setKey: null, setDifficulty: null, xpAwarded: 0 })
+  })
+
+  it('awards 0 XP and NULL set metadata for an incomplete word_factory round (CYJ-100 AC #6)', () => {
+    expect(
+      awardXpDecision({
+        gameType: 'word_factory',
+        completed: false,
+        characters: ['学习', '打电话'],
+        complexities: [1, 3],
+      }),
+    ).toEqual({ setKey: null, setDifficulty: null, xpAwarded: 0 })
   })
 
   it('sumXpAwarded sums xp_awarded rows and rejects malformed or negative rows (never silent undercount)', () => {
