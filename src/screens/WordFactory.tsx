@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
+import { fetchSessionOutcome } from '../auth/sessionClient'
 import {
   WORD_FACTORY_QUESTIONS_PER_RUN,
   appendCandidate,
@@ -10,24 +11,33 @@ import {
   isCorrectAnswer,
   targetLengthOf,
   undoAnswer,
+  validateWordFactorySet,
   type WordFactoryFixture,
 } from '../lib/wordFactory'
+import { fetchWordFactorySet, saveWordFactoryResult } from '../quest/wordFactoryClient'
 import { Modal } from '../ui/Modal'
 import './WordFactory.css'
 
 type Feedback = 'idle' | 'correct' | 'incorrect'
-type Phase = 'playing' | 'over'
+type Phase = 'boot' | 'loading' | 'playing' | 'error' | 'over'
 
 const ADVANCE_MS = 2000
 
 /**
- * CYJ-96 — Word Factory 组词工厂 10-question local run. Draws 10 distinct
- * fixture words: each shows the English meaning, character length, and a
- * pre-filled first answer slot. One scored attempt per question locks the
- * answer, reveals Next question / See results, and finishing Q10 shows the
- * correct-out-of-10 result with Play Again / Return to Game Plaza. Embedded
- * exits go through a two-step End Game confirmation (CYJ-74 PinyinPop
- * pattern) — no backend calls, storage writes, or XP awards.
+ * CYJ-96 — Word Factory 组词工厂 10-question run. Each question shows the
+ * English meaning, character length, and a pre-filled first answer slot. One
+ * scored attempt per question locks the answer, reveals Next question / See
+ * results, and finishing Q10 shows the correct-out-of-10 result with Play
+ * Again / Return to Game Plaza. Embedded exits go through a two-step End Game
+ * confirmation (CYJ-74 PinyinPop pattern) — quitting persists nothing.
+ *
+ * CYJ-100 — session-gated backend wiring (PinyinPop.tsx precedent):
+ * signed-out learners play the local 10-question fixture draw with zero
+ * /word-factory/* calls (AC #1); signed-in learners fetch GET /next-set,
+ * grade per-question locally (the backend exposes only next-set + result),
+ * and save the finished run once to POST /result with XP awarded server-side
+ * (AC #2–#5). Load/save/session failures show a visible error + Retry and
+ * never substitute mock data or report a failed save as complete (AC #7).
  *
  * `embedded` (GamePlaza Modal) renders a <div> instead of a <main> so the
  * landing page keeps a single <main> landmark, and wires End Game / Return
@@ -40,22 +50,38 @@ export default function WordFactory({
   embedded?: boolean
   onExit?: () => void
 }) {
-  const [questions, setQuestions] = useState<WordFactoryFixture[]>(() => buildWordFactoryRun())
-  const [phase, setPhase] = useState<Phase>('playing')
+  const [phase, setPhase] = useState<Phase>('boot')
+  const [questions, setQuestions] = useState<WordFactoryFixture[]>([])
   const [questionIndex, setQuestionIndex] = useState(0)
-  const [answer, setAnswer] = useState<string[]>(() => createAnswer(questions[0].word))
+  const [answer, setAnswer] = useState<string[]>([])
   const [correctCount, setCorrectCount] = useState(0)
   const [feedback, setFeedback] = useState<Feedback>('idle')
   const [confirmEndOpen, setConfirmEndOpen] = useState(false)
+  const [signedIn, setSignedIn] = useState(false)
+  const [errorMessage, setErrorMessage] = useState('')
+  const [saveState, setSaveState] = useState<'idle' | 'saving' | 'saved' | 'failed'>('idle')
+  const [saveError, setSaveError] = useState('')
+  const [xpAwarded, setXpAwarded] = useState<number | null>(null)
+  // Bumping retryCount re-runs the mount session lookup (the error Retry).
+  const [retryCount, setRetryCount] = useState(0)
   // CYJ-98: pending auto-advance after a correct answer; opening End Game
   // freezes it and Keep playing re-arms it (same convention as CharQuest).
   const advanceTimerRef = useRef<number | null>(null)
   // Latches on advance and stays held until the next submit / playAgain so a
   // same-tick double click (or a queued timer) cannot advance twice.
   const advancingRef = useRef(false)
+  // CYJ-100: per-question word → 'y'|'n' record for the one-shot batch save.
+  const outcomesRef = useRef<Record<string, 'y' | 'n'>>({})
+  // Exactly one result-save per finished signed-in round; reset per round.
+  const saveFiredRef = useRef(false)
+  // An in-flight next-set request dedupes repeat activations.
+  const inFlightRef = useRef(false)
 
-  const { word, meaning, candidates } = questions[questionIndex]
-  const length = targetLengthOf(word)
+  const currentQuestion = questions[questionIndex]
+  const word = currentQuestion?.word ?? ''
+  const meaning = currentQuestion?.meaning ?? ''
+  const candidates = currentQuestion?.candidates ?? []
+  const length = currentQuestion ? targetLengthOf(word) : 0
   const full = answer.length >= length
   const editable = phase === 'playing' && feedback === 'idle' && !confirmEndOpen
   const isLastQuestion = questionIndex + 1 >= WORD_FACTORY_QUESTIONS_PER_RUN
@@ -90,6 +116,77 @@ export default function WordFactory({
     [],
   )
 
+  const beginRound = useCallback((fresh: WordFactoryFixture[]) => {
+    clearAdvanceTimer()
+    advancingRef.current = false
+    outcomesRef.current = {}
+    saveFiredRef.current = false
+    setQuestions(fresh)
+    setQuestionIndex(0)
+    setAnswer(createAnswer(fresh[0].word))
+    setCorrectCount(0)
+    setFeedback('idle')
+    setSaveState('idle')
+    setSaveError('')
+    setXpAwarded(null)
+    setConfirmEndOpen(false)
+    setPhase('playing')
+  }, [])
+
+  const startGuestRound = useCallback(() => {
+    if (inFlightRef.current) return
+    try {
+      beginRound(validateWordFactorySet(buildWordFactoryRun()))
+    } catch (err) {
+      setErrorMessage(err instanceof Error ? err.message : 'Could not start a Word Factory run.')
+      setPhase('error')
+    }
+  }, [beginRound])
+
+  const loadSignedInRound = useCallback(() => {
+    if (inFlightRef.current) return
+    inFlightRef.current = true
+    setPhase('loading')
+    void fetchWordFactorySet(WORD_FACTORY_QUESTIONS_PER_RUN).then((result) => {
+      inFlightRef.current = false
+      if (result.kind === 'ok') {
+        beginRound(result.questions)
+      } else {
+        setErrorMessage(
+          result.kind === 'unauthorized'
+            ? 'Your session has expired — sign in again, then retry.'
+            : result.message,
+        )
+        setPhase('error')
+      }
+    })
+  }, [beginRound])
+
+  // Mount + retry: resolve the session tri-state first — a lookup error is a
+  // visible retry, never a mis-route into the guest deck (rule 12).
+  useEffect(() => {
+    let cancelled = false
+    inFlightRef.current = false
+    clearAdvanceTimer()
+    setPhase('boot')
+    setErrorMessage('')
+    void fetchSessionOutcome().then((outcome) => {
+      if (cancelled) return
+      if (outcome.kind === 'error') {
+        setErrorMessage("Couldn't reach the game server. Check your connection, then retry.")
+        setPhase('error')
+        return
+      }
+      const isSignedIn = outcome.kind === 'signed-in'
+      setSignedIn(isSignedIn)
+      if (isSignedIn) loadSignedInRound()
+      else startGuestRound()
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [retryCount, loadSignedInRound, startGuestRound])
+
   const pick = (char: string) => {
     if (!editable) return
     setAnswer((prev) => appendCandidate(prev, char, length))
@@ -109,6 +206,7 @@ export default function WordFactory({
     if (!editable || !canSubmit(answer, length)) return
     advancingRef.current = false
     const correct = isCorrectAnswer(answer, word)
+    outcomesRef.current = { ...outcomesRef.current, [word]: correct ? 'y' : 'n' }
     if (correct) setCorrectCount((n) => n + 1)
     setFeedback(correct ? 'correct' : 'incorrect')
     // CYJ-98: correct answers auto-advance after 2s; wrong answers hold for
@@ -124,14 +222,10 @@ export default function WordFactory({
   const playAgain = () => {
     clearAdvanceTimer()
     advancingRef.current = false
-    const fresh = buildWordFactoryRun()
-    setQuestions(fresh)
-    setQuestionIndex(0)
-    setAnswer(createAnswer(fresh[0].word))
-    setCorrectCount(0)
-    setFeedback('idle')
+    saveFiredRef.current = false
     setConfirmEndOpen(false)
-    setPhase('playing')
+    if (signedIn) loadSignedInRound()
+    else startGuestRound()
   }
 
   const openEndConfirm = () => {
@@ -153,6 +247,37 @@ export default function WordFactory({
     onExit?.()
   }
 
+  // One batch save after Q10 (the backend has no per-question endpoint).
+  // Only a 2xx flips saveState to 'saved'; Retry save re-submits the same
+  // recorded outcomes (server dedupes XP via 23505).
+  const saveRound = useCallback(() => {
+    setSaveState('saving')
+    setSaveError('')
+    void saveWordFactoryResult({
+      timestamp: new Date().toISOString(),
+      result: { ...outcomesRef.current },
+      score: `${correctCount}/${WORD_FACTORY_QUESTIONS_PER_RUN}`,
+    }).then((result) => {
+      if (result.kind === 'ok') {
+        setSaveState('saved')
+        setXpAwarded(result.xpAwarded ?? null)
+        return
+      }
+      setSaveState('failed')
+      setSaveError(
+        result.kind === 'unauthorized'
+          ? 'Your session has expired — sign in again, then retry.'
+          : result.message,
+      )
+    })
+  }, [correctCount])
+
+  useEffect(() => {
+    if (phase !== 'over' || !signedIn || saveFiredRef.current) return
+    saveFiredRef.current = true
+    saveRound()
+  }, [phase, signedIn, saveRound])
+
   const Shell = embedded ? 'div' : 'main'
 
   return (
@@ -168,7 +293,29 @@ export default function WordFactory({
         </header>
       )}
 
-      {phase === 'playing' && (
+      {phase === 'boot' && (
+        <p className="wf-status" role="status">
+          Getting your game ready…
+        </p>
+      )}
+      {phase === 'loading' && (
+        <p className="wf-status" role="status">
+          Picking your words…
+        </p>
+      )}
+
+      {phase === 'error' && (
+        <div className="wf-panel">
+          <p className="wf-error" role="alert">
+            {errorMessage}
+          </p>
+          <button type="button" onClick={() => setRetryCount((c) => c + 1)} className="btn btn-primary">
+            Retry
+          </button>
+        </div>
+      )}
+
+      {phase === 'playing' && currentQuestion && (
         <>
           <p className="wf-progress">
             Question {questionIndex + 1} of {WORD_FACTORY_QUESTIONS_PER_RUN}
@@ -264,18 +411,6 @@ export default function WordFactory({
               Not quite — {answer.join('')} isn't {meaning}. The answer is <span lang="zh">{word}</span>.
             </p>
           )}
-
-          {embedded && onExit && (
-            <div className="wf-end">
-              <button
-                type="button"
-                onClick={openEndConfirm}
-                className="btn btn-outline"
-              >
-                End Game
-              </button>
-            </div>
-          )}
         </>
       )}
 
@@ -288,6 +423,26 @@ export default function WordFactory({
           <p className="wf-results-line">
             {correctCount} of {WORD_FACTORY_QUESTIONS_PER_RUN} correct
           </p>
+          {saveState === 'saving' && (
+            <p className="wf-status" role="status">
+              Saving your results…
+            </p>
+          )}
+          {saveState === 'saved' && (
+            <p className="wf-save-status" role="status">
+              Results saved{xpAwarded !== null ? ` · +${xpAwarded} XP` : ''}
+            </p>
+          )}
+          {saveState === 'failed' && (
+            <div className="wf-save-error">
+              <p className="wf-error" role="alert">
+                {saveError}
+              </p>
+              <button type="button" onClick={() => saveRound()} className="btn btn-outline">
+                Retry save
+              </button>
+            </div>
+          )}
           <div className="wf-actions">
             <button type="button" className="btn btn-primary" onClick={playAgain}>
               Play Again
@@ -302,6 +457,23 @@ export default function WordFactory({
               </Link>
             )}
           </div>
+        </div>
+      )}
+
+      {/* CYJ-62/CYJ-91 (PinyinPop precedent): End Game sits below the play area
+          in EVERY phase (boot, loading, error, playing, over) so the locked
+          GamePlaza modal can never trap a learner on a load error. Confirming
+          exits via onExit without ever entering phase 'over', so the save
+          effect cannot fire (nothing persists). */}
+      {embedded && onExit && (
+        <div className="wf-end">
+          <button
+            type="button"
+            onClick={openEndConfirm}
+            className="btn btn-outline"
+          >
+            End Game
+          </button>
         </div>
       )}
 
