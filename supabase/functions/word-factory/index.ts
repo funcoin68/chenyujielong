@@ -2,7 +2,8 @@
 // Transport only — eligibility, selection, prompt parsing, and result
 // validation live in src/lib/wordfactory/ (shared verbatim with Vitest).
 import { resolveUserId } from '../../../src/lib/auth/session.ts'
-import { sumXpAwarded } from '../../../src/lib/charquest/awardXpDecision.ts'
+import { awardXpDecision, sumXpAwarded, type XpAward } from '../../../src/lib/charquest/awardXpDecision.ts'
+import { gameResultInsertRow } from '../../../src/lib/charquest/recordResultDecision.ts'
 import { eligibleComplexitiesForXp } from '../../../src/lib/wordfactory/eligibility.ts'
 import { nextSetDecision, wordHistoryPath } from '../../../src/lib/wordfactory/nextSetDecision.ts'
 import type { WordAnswerHistoryRow, WordFactoryWordRow } from '../../../src/lib/wordfactory/nextSetDecision.ts'
@@ -96,6 +97,39 @@ async function selectTotalXp(userId: string): Promise<number | null> {
   const res = await rest(`/game_results?user_id=eq.${encodeURIComponent(userId)}&select=xp_awarded`)
   if (!res.ok) return null
   return sumXpAwarded((await res.json()) as { xp_awarded: unknown }[])
+}
+
+// CYJ-100: one game_results insert per finished run. A 23505 unique violation
+// on the partial first-award index (user_id, game_enum, set_key WHERE
+// xp_awarded > 0) is surfaced as duplicate so a client Retry after a partial
+// failure records the run with 0 XP instead of double-awarding (char-quest
+// CYJ-84 pattern).
+async function insertGameResult(
+  userId: string,
+  timestamp: string,
+  result: Record<string, 'y' | 'n'>,
+  score: string,
+  award: XpAward,
+): Promise<{ ok: true; resultId: string } | { ok: false; duplicate?: boolean }> {
+  const res = await rest('/game_results', {
+    method: 'POST',
+    headers: { Prefer: 'return=representation' },
+    body: JSON.stringify(gameResultInsertRow(userId, 'word_factory', timestamp, result, score, award)),
+  })
+  if (!res.ok) {
+    if (res.status === 409) {
+      const err = (await res.json().catch(() => null)) as { code?: unknown } | null
+      if (err?.code === '23505') return { ok: false, duplicate: true }
+    }
+    console.error(`word-factory: game_results insert failed: HTTP ${res.status}`)
+    return { ok: false }
+  }
+  const rows = (await res.json()) as { id: string }[]
+  if (!rows?.[0]) {
+    console.error('word-factory: game_results insert returned no representation')
+    return { ok: false }
+  }
+  return { ok: true, resultId: rows[0].id }
 }
 
 async function selectWordPool(): Promise<WordFactoryWordRow[] | null> {
@@ -218,15 +252,18 @@ async function handlePostResult(req: Request): Promise<Response> {
 
   // Verify every submitted word exists in the bank BEFORE the FK insert so an
   // unknown word is a 400, never a 500. Filter delimiters are rejected by the
-  // CJK parser and the whole in-list is percent-encoded.
+  // CJK parser and the whole in-list is percent-encoded. Complexity comes from
+  // the DB row, never the client (CYJ-100).
   const words = Object.keys(parsed.result.result)
   const inList = `(${words.map((w) => `"${w}"`).join(',')})`
-  const known = await rest(`/word_factory_words?select=word&word=in.${encodeURIComponent(inList)}`)
+  const known = await rest(`/word_factory_words?select=word,complexity&word=in.${encodeURIComponent(inList)}`)
   if (!known.ok) {
     console.error(`word-factory: word lookup failed: HTTP ${known.status}`)
     return json({ error: 'word lookup failed' }, 500, headers)
   }
-  const knownWords = new Set(((await known.json()) as { word: string }[]).map((r) => r.word))
+  const knownWords = new Map(
+    ((await known.json()) as { word: string; complexity: number }[]).map((r) => [r.word, r.complexity]),
+  )
   const unknownWords = words.filter((w) => !knownWords.has(w))
   if (unknownWords.length > 0) {
     const decision = recordResultDecision({ unknownWords, recorded: null })
@@ -234,17 +271,49 @@ async function handlePostResult(req: Request): Promise<Response> {
   }
 
   const answeredAt = clampResultTimestamp(parsed.result.timestamp)
+  // Reaching POST /result means the learner finished the run (End Game never
+  // calls it), so word_factory awards XP by max word complexity (1–3 →
+  // easy/medium/hard) just like a completed char_quest set.
+  const award = awardXpDecision({
+    gameType: 'word_factory',
+    completed: true,
+    characters: words,
+    complexities: words.map((w) => knownWords.get(w)!),
+  })
+  // Insert the XP-bearing game_results row FIRST (protected by the partial
+  // unique first-award index), then the atomic word_factory_answers batch.
+  // Only report saved after BOTH writes succeed (rule 12).
+  let inserted = await insertGameResult(userId, answeredAt, parsed.result.result, parsed.result.score, award)
+  let effectiveAward = award
+  if (!inserted.ok && inserted.duplicate) {
+    effectiveAward = { setKey: award.setKey, setDifficulty: award.setDifficulty, xpAwarded: 0 }
+    inserted = await insertGameResult(userId, answeredAt, parsed.result.result, parsed.result.score, effectiveAward)
+  }
+  if (!inserted.ok) {
+    const decision = recordResultDecision({ unknownWords: [], recorded: null })
+    return json(decision.body, decision.status, headers)
+  }
+
   const rows = wordAnswerInsertRows(userId, answeredAt, parsed.result.result)
   // ONE batch insert per finished run (after Q10) — atomic, never partial.
-  const inserted = await rest('/word_factory_answers', {
+  const batch = await rest('/word_factory_answers', {
     method: 'POST',
     headers: { Prefer: 'return=representation' },
     body: JSON.stringify(rows),
   })
-  if (!inserted.ok) {
-    console.error(`word-factory: answer batch insert failed: HTTP ${inserted.status}`)
+  if (!batch.ok) {
+    console.error(`word-factory: answer batch insert failed: HTTP ${batch.status}`)
+    const decision = recordResultDecision({ unknownWords: [], recorded: null })
+    return json(decision.body, decision.status, headers)
   }
-  const decision = recordResultDecision({ unknownWords: [], recorded: inserted.ok ? rows.length : null })
+  const totalXp = await selectTotalXp(userId)
+  const decision = recordResultDecision({
+    unknownWords: [],
+    recorded: rows.length,
+    sessionId: inserted.resultId,
+    xpAwarded: effectiveAward.xpAwarded,
+    ...(totalXp !== null ? { totalXp } : {}),
+  })
   return json(decision.body, decision.status, headers)
 }
 

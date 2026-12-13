@@ -7,11 +7,12 @@
 
 // Mirrors the public.game_type PG enum (migration 20261208123732_char_quest,
 // value 'pinyin_quest' added by 20261209022538_pinyin_quest_enum (CYJ-49),
-// value 'pinyin_pop' added by 20261209120000_pinyin_pop_enum (CYJ-60)).
+// value 'pinyin_pop' added by 20261209120000_pinyin_pop_enum (CYJ-60),
+// value 'word_factory' added by 20261213000002_word_factory_game_type (CYJ-100)).
 // Same drift-discipline as RULES in src/lib/room/createRoom.ts: the DB enum
 // is authoritative and new values require a migration; this list is the
 // parser's copy so malformed game_type values are a 400, never a DB error.
-export const GAME_TYPES = ['char_quest', 'pinyin_quest', 'pinyin_pop'] as const
+export const GAME_TYPES = ['char_quest', 'pinyin_quest', 'pinyin_pop', 'word_factory'] as const
 export type GameType = (typeof GAME_TYPES)[number]
 
 // Realistic quiz sets are far smaller. The cap bounds the known-character

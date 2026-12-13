@@ -171,30 +171,29 @@ describe('saveWordFactoryResult (CYJ-100)', () => {
   })
 
   it('dispatches cyj:progress-changed only when a successful save awards XP', async () => {
+    const win = new EventTarget()
+    vi.stubGlobal('window', win)
     const onChanged = vi.fn()
-    window.addEventListener('cyj:progress-changed', onChanged)
-    try {
-      mockFetch(okSaveResponse)
-      expect((await saveWordFactoryResult(PAYLOAD)).kind).toBe('ok')
-      expect(onChanged).toHaveBeenCalledTimes(1)
+    win.addEventListener('cyj:progress-changed', onChanged)
 
-      mockFetch(() => Promise.resolve(new Response('{"recorded":10,"xpAwarded":0}', { status: 201 })))
-      expect((await saveWordFactoryResult(PAYLOAD)).kind).toBe('ok')
-      expect(onChanged).toHaveBeenCalledTimes(1)
+    mockFetch(okSaveResponse)
+    expect((await saveWordFactoryResult(PAYLOAD)).kind).toBe('ok')
+    expect(onChanged).toHaveBeenCalledTimes(1)
 
-      mockFetch(() => Promise.resolve(new Response('{"recorded":10}', { status: 201 })))
-      expect((await saveWordFactoryResult(PAYLOAD)).kind).toBe('ok')
-      expect(onChanged).toHaveBeenCalledTimes(1)
+    mockFetch(() => Promise.resolve(new Response('{"recorded":10,"xpAwarded":0}', { status: 201 })))
+    expect((await saveWordFactoryResult(PAYLOAD)).kind).toBe('ok')
+    expect(onChanged).toHaveBeenCalledTimes(1)
 
-      mockFetch(() => Promise.resolve(new Response('{"error":"no session"}', { status: 401 })))
-      expect((await saveWordFactoryResult(PAYLOAD)).kind).toBe('unauthorized')
-      expect(onChanged).toHaveBeenCalledTimes(1)
+    mockFetch(() => Promise.resolve(new Response('{"recorded":10}', { status: 201 })))
+    expect((await saveWordFactoryResult(PAYLOAD)).kind).toBe('ok')
+    expect(onChanged).toHaveBeenCalledTimes(1)
 
-      mockFetch(() => Promise.resolve(new Response('{"error":"down"}', { status: 500 })))
-      expect((await saveWordFactoryResult(PAYLOAD)).kind).toBe('error')
-      expect(onChanged).toHaveBeenCalledTimes(1)
-    } finally {
-      window.removeEventListener('cyj:progress-changed', onChanged)
-    }
+    mockFetch(() => Promise.resolve(new Response('{"error":"no session"}', { status: 401 })))
+    expect((await saveWordFactoryResult(PAYLOAD)).kind).toBe('unauthorized')
+    expect(onChanged).toHaveBeenCalledTimes(1)
+
+    mockFetch(() => Promise.resolve(new Response('{"error":"down"}', { status: 500 })))
+    expect((await saveWordFactoryResult(PAYLOAD)).kind).toBe('error')
+    expect(onChanged).toHaveBeenCalledTimes(1)
   })
 })

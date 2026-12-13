@@ -57,8 +57,8 @@ async function mockFetch(input: RequestInfo | URL, init?: RequestInit): Promise<
   if (url.startsWith(`${SUPABASE_URL}/rest/v1/game_results`)) {
     if (init?.method === 'POST') {
       const row = JSON.parse(String(init.body)) as Record<string, unknown>
-      if (gameResultInsertStatus === 409) return jsonResponse({ code: '23505' }, 409)
-      if (gameResultInsertStatus !== 201) return jsonResponse({ error: 'db down' }, gameResultInsertStatus)
+      if (gameResultInsertStatus === 409 && Number(row.xp_awarded) > 0) return jsonResponse({ code: '23505' }, 409)
+      if (gameResultInsertStatus !== 201 && gameResultInsertStatus !== 409) return jsonResponse({ error: 'db down' }, gameResultInsertStatus)
       gameResultRowsInserted.push(row)
       gameResultRows.push({ user_id: String(row.user_id), xp_awarded: Number(row.xp_awarded) })
       return jsonResponse([{ id: `gr-${gameResultRowsInserted.length}` }], 201)
@@ -69,7 +69,7 @@ async function mockFetch(input: RequestInfo | URL, init?: RequestInit): Promise<
     if (url.includes('word=in.')) {
       const decoded = decodeURIComponent(url.split('word=in.')[1])
       const requested = decoded.slice(1, -1).split(',').map((s) => s.replace(/^"|"$/g, ''))
-      return jsonResponse(poolRows.filter((p) => requested.includes(p.word)).map((p) => ({ word: p.word })))
+      return jsonResponse(poolRows.filter((p) => requested.includes(p.word)).map((p) => ({ word: p.word, complexity: p.complexity })))
     }
     return jsonResponse(poolRows)
   }

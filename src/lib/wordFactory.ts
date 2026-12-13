@@ -46,6 +46,28 @@ function shuffle<T>(arr: readonly T[], rand: () => number): T[] {
   return a
 }
 
+function isValidEntry(entry: unknown, seen: Set<string>): entry is WordFactoryFixture {
+  if (typeof entry !== 'object' || entry === null) return false
+  const row = entry as Record<string, unknown>
+  if (
+    typeof row.word !== 'string' ||
+    typeof row.meaning !== 'string' ||
+    !Array.isArray(row.candidates) ||
+    row.candidates.some((c) => typeof c !== 'string')
+  ) {
+    return false
+  }
+  const chars = Array.from(row.word)
+  return (
+    chars.length >= 2 &&
+    CJK_WORD_RE.test(row.word) &&
+    row.meaning.trim() !== '' &&
+    !seen.has(row.word) &&
+    chars.slice(1).every((c) => (row.candidates as string[]).includes(c)) &&
+    (row.candidates as string[]).some((c) => !chars.includes(c))
+  )
+}
+
 /**
  * Draws a 10-question run of distinct words, shuffling each drawn question's
  * candidate bank. Throws loudly when the deck has fewer than 10 valid,
@@ -57,17 +79,7 @@ export function buildWordFactoryRun(
 ): WordFactoryFixture[] {
   const seen = new Set<string>()
   const valid = deck.filter((entry) => {
-    const chars = Array.from(entry.word)
-    if (
-      chars.length < 2 ||
-      !CJK_WORD_RE.test(entry.word) ||
-      entry.meaning.trim() === '' ||
-      seen.has(entry.word) ||
-      !chars.slice(1).every((c) => entry.candidates.includes(c)) ||
-      !entry.candidates.some((c) => !chars.includes(c))
-    ) {
-      return false
-    }
+    if (!isValidEntry(entry, seen)) return false
     seen.add(entry.word)
     return true
   })
@@ -79,6 +91,34 @@ export function buildWordFactoryRun(
   return shuffle(valid, rand)
     .slice(0, WORD_FACTORY_QUESTIONS_PER_RUN)
     .map((entry) => ({ ...entry, candidates: shuffle(entry.candidates, rand) }))
+}
+
+/**
+ * CYJ-100: validates a backend GET /word-factory/next-set payload. Requires
+ * EXACTLY 10 distinct valid words in server order (nextSetDecision caps the
+ * set at the eligible pool size, so a thin pool can otherwise return a short
+ * set and crash Q11). Throws a descriptive error on any short, duplicate, or
+ * malformed set — never pads or substitutes fixture words (rule 12).
+ */
+export function validateWordFactorySet(entries: unknown): WordFactoryFixture[] {
+  if (!Array.isArray(entries)) {
+    throw new Error('Word Factory question set must be an array')
+  }
+  const seen = new Set<string>()
+  const valid: WordFactoryFixture[] = []
+  for (const entry of entries) {
+    if (!isValidEntry(entry, seen)) {
+      throw new Error('Word Factory question set contains an invalid or duplicate entry')
+    }
+    seen.add(entry.word)
+    valid.push({ word: entry.word, meaning: entry.meaning, candidates: [...entry.candidates] })
+  }
+  if (valid.length !== WORD_FACTORY_QUESTIONS_PER_RUN) {
+    throw new Error(
+      `Word Factory needs exactly ${WORD_FACTORY_QUESTIONS_PER_RUN} distinct valid words, got ${valid.length}`,
+    )
+  }
+  return valid
 }
 
 /** Unicode code-point length (surrogate-pair safe). */

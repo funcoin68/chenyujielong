@@ -34,11 +34,26 @@ export function difficultyForComplexities(complexities: number[]): SetDifficulty
 }
 
 /**
- * Prices a finished round. char_quest and completed pinyin_pop rounds award
- * XP; pinyin_quest and incomplete pinyin_pop persist with 0 XP and NULL set
- * metadata. Duplicate detection is enforced atomically by the partial unique
- * index on (user_id, game_enum, set_key) WHERE xp_awarded > 0 — the Edge
- * Function re-inserts with 0 XP on 23505.
+ * CYJ-100: Word Factory word complexities are 1–3 (word_factory_words CHECK
+ * constraint; HSK levels 1–3). The set's highest word complexity maps 1:1 to
+ * easy / medium / hard — difficultyForComplexities' 1–10 buckets would price
+ * every 1–3 set as easy (15 XP). Callers with an empty list get 0 XP via
+ * awardXpDecision's empty-characters guard before reaching here.
+ */
+export function wordFactoryDifficultyForComplexities(complexities: number[]): SetDifficulty {
+  const max = Math.max(...complexities)
+  if (max <= 1) return 'easy'
+  if (max === 2) return 'medium'
+  return 'hard'
+}
+
+/**
+ * Prices a finished round. char_quest and completed word_factory rounds award
+ * XP; completed pinyin_pop rounds award XP; pinyin_quest and incomplete
+ * pinyin_pop persist with 0 XP and NULL set metadata. Duplicate detection is
+ * enforced atomically by the partial unique index on (user_id, game_enum,
+ * set_key) WHERE xp_awarded > 0 — the Edge Function re-inserts with 0 XP on
+ * 23505.
  */
 export function awardXpDecision(args: {
   gameType: GameType
@@ -47,11 +62,16 @@ export function awardXpDecision(args: {
   complexities: number[]
 }): XpAward {
   const awardsXp =
-    args.gameType === 'char_quest' || (args.gameType === 'pinyin_pop' && args.completed)
+    args.gameType === 'char_quest' ||
+    args.gameType === 'word_factory' ||
+    (args.gameType === 'pinyin_pop' && args.completed)
   if (!awardsXp || args.characters.length === 0) {
     return { setKey: null, setDifficulty: null, xpAwarded: 0 }
   }
-  const setDifficulty = difficultyForComplexities(args.complexities)
+  const setDifficulty =
+    args.gameType === 'word_factory'
+      ? wordFactoryDifficultyForComplexities(args.complexities)
+      : difficultyForComplexities(args.complexities)
   return {
     setKey: canonicalSetKey(args.characters),
     setDifficulty,
