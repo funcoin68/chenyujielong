@@ -1,0 +1,23 @@
+import { describe, it, expect } from 'vitest'
+import { parseResultBody } from './parseResultBody.ts'
+
+const ten = Object.fromEntries(Array.from({ length: 10 }, (_, i) => [`词语${i + 1}`, i % 3 === 0 ? 'n' : 'y']))
+
+describe('CYJ-99 Word Factory POST /result validation (AC #6)', () => {
+  it('accepts a 10-word multi-character CJK result map with matching score', () => {
+    const parsed = parseResultBody({ timestamp: '2026-12-13T10:00:00.000Z', result: ten, score: '6/10' })
+    expect(parsed.ok).toBe(true)
+  })
+
+  it('rejects single-char keys, non-CJK keys, >10 entries, mismatched score, and bad timestamps', () => {
+    const base = { timestamp: '2026-12-13T10:00:00.000Z', result: ten, score: '6/10' }
+    expect(parseResultBody({ ...base, result: { 学: 'y' }, score: '1/1' }).ok).toBe(false)
+    expect(parseResultBody({ ...base, result: { 学校a: 'y' }, score: '1/1' }).ok).toBe(false)
+    expect(parseResultBody({ ...base, result: { '学,校': 'y' }, score: '1/1' }).ok).toBe(false)
+    const eleven = { ...ten, 词语11: 'y' }
+    expect(parseResultBody({ ...base, result: eleven, score: '7/11' }).ok).toBe(false)
+    expect(parseResultBody({ ...base, score: '7/10' }).ok).toBe(false)
+    expect(parseResultBody({ ...base, timestamp: 'not-a-date' }).ok).toBe(false)
+  })
+
+})
