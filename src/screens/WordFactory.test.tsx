@@ -641,6 +641,30 @@ describe('Word Factory backend wiring (CYJ-100)', () => {
     expect(wordFactoryCalls(fetchSpy, 'result')).toHaveLength(0)
   })
 
+  it('renders the cleaned 一块儿 erhua meaning from /next-set with no 一塊 or 一块 (CYJ-101 AC #2)', async () => {
+    const cleanedSet: WordFactoryFixture[] = [
+      {
+        word: '一块儿',
+        meaning: 'together; with; at the same time (erhua variant)',
+        candidates: ['数', '块', '日', '钱', '在', '儿'],
+      },
+      ...API_SET.slice(1),
+    ]
+    saveSessionToken('tok-1')
+    stubFetch({ signedIn: true, questions: cleanedSet })
+    const container = await renderGame()
+
+    const prompt = container.querySelector('.wf-meaning')
+    const value = prompt?.querySelector('strong')?.textContent
+    expect(prompt?.textContent?.trim()).toBe(
+      'English meaning: together; with; at the same time (erhua variant)',
+    )
+    expect(value).toBe('together; with; at the same time (erhua variant)')
+    expect(value).not.toContain('一塊')
+    expect(value).not.toContain('一块')
+    expect(container.textContent).not.toContain('erhua variant of')
+  })
+
   it('signed-in submit grades locally with Correct / Not quite feedback and submits all outcomes in one batch after Q10 (AC #3)', async () => {
     const fetchSpy = stubFetch({ signedIn: true })
     const container = await renderGame()
