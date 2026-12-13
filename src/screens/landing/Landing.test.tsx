@@ -2843,8 +2843,8 @@ describe('Game Plaza Char Quest (CYJ-51)', () => {
     ).find((b) => b.textContent !== card.pinyin)!
   }
 
-  // AC #3/#7: the card is playable — Live chip, Play CTA, no Notify me. The
-  // other 'soon' cards keep their Notify me control.
+  // AC #3/#7: the card is playable — Live chip, Play CTA, no Notify me.
+  // CYJ-106: 'soon' cards keep only their Coming soon chip (no Notify me).
   it('renders the chars card with a Live chip and Play CTA — no Notify me', async () => {
     const container = await renderLanding('/')
     await flushMicrotasks()
@@ -2853,8 +2853,9 @@ describe('Game Plaza Char Quest (CYJ-51)', () => {
     expect(charsCard.querySelector('.game-chip')?.textContent).toBe('Live')
     expect(findButton(charsCard, 'Play')).toBeDefined()
     expect(findButton(charsCard, 'Notify me')).toBeUndefined()
-    // Untouched 'soon' cards still offer Notify me.
-    expect(findButton(gameCard(container, 'Reading Nook'), 'Notify me')).toBeDefined()
+    const soonCard = gameCard(container, 'Reading Nook')
+    expect(soonCard.querySelector('.game-chip')?.textContent).toBe('Coming soon')
+    expect(findButton(soonCard, 'Notify me')).toBeUndefined()
   })
 
   // CYJ-60 AC #1 + CYJ-62 AC #2: the Pinyin Pop card is live without any
@@ -3337,7 +3338,10 @@ describe('CYJ-95 Game Plaza Word Factory', () => {
     expect(findButton(gameCard(container, 'Pinyin Quest'), 'Play')).toBeDefined()
     expect(findButton(gameCard(container, 'Pinyin Pop'), 'Play')).toBeDefined()
     expect(findButton(gameCard(container, 'Dictation Pro'), 'Play')).toBeDefined()
-    expect(findButton(gameCard(container, 'Reading Nook'), 'Notify me')).toBeDefined()
+    expect(gameCard(container, 'Reading Nook').querySelector('.game-chip')?.textContent).toBe(
+      'Coming soon',
+    )
+    expect(findButton(gameCard(container, 'Reading Nook'), 'Notify me')).toBeUndefined()
     expect(gameCard(container, 'Idiom Chain').querySelector('a[href="/idioms"]')).not.toBeNull()
 
     await clickWordFactoryPlay(container)
@@ -4267,5 +4271,51 @@ describe('CYJ-89 signed-in hero level button & Profile Your Progress', () => {
       for (let i = 0; i < 10; i++) await Promise.resolve()
     })
     expect(levelBtn()?.textContent?.trim()).toBe('Level 1.2')
+  })
+})
+
+describe('Landing newsletter section removal (CYJ-106)', () => {
+  it('omits the newsletter card and signup controls without leaving an empty wrapper', async () => {
+    const container = await renderLanding('/')
+    await flushMicrotasks()
+
+    // AC #1: heading and newsletter copy are gone.
+    const text = container.textContent ?? ''
+    expect(text).not.toContain('New games, straight to your inbox')
+    expect(text).not.toContain('One email per game')
+    expect(text).not.toContain("You're on the list")
+
+    // AC #2: signup container, email input, and Notify me CTAs are gone.
+    expect(container.querySelector('#notify-form')).toBeNull()
+    expect(container.querySelector('#notify-email')).toBeNull()
+    expect(container.querySelector('.lz-notify')).toBeNull()
+    expect(container.querySelector('.lz-notify-form')).toBeNull()
+    expect(container.querySelector('input[type="email"]')).toBeNull()
+    const findButton = (root: ParentNode, label: string) =>
+      Array.from(root.querySelectorAll('button')).find(
+        (b) => b.textContent?.trim() === label,
+      )
+    expect(findButton(container, 'Notify me')).toBeUndefined()
+
+    // AC #3: the plaza grid and neighboring sections render in order with no
+    // empty placeholder container left behind.
+    const plaza = container.querySelector<HTMLElement>('#games')!
+    expect(plaza).not.toBeNull()
+    const grid = plaza.querySelector<HTMLElement>('.lz-plaza-grid')!
+    expect(grid).not.toBeNull()
+    expect(grid.querySelectorAll('.lz-game-card')).toHaveLength(7)
+    const readingNook = Array.from(grid.querySelectorAll('.lz-game-card')).find((c) =>
+      c.querySelector('.lz-game-name')?.textContent?.includes('Reading Nook'),
+    )!
+    expect(readingNook.querySelector('.game-chip')?.textContent).toBe('Coming soon')
+    expect(findButton(readingNook, 'Notify me')).toBeUndefined()
+    expect(Array.from(plaza.children)).toEqual([plaza.querySelector('.lz-plaza-head'), grid])
+
+    const how = plaza.nextElementSibling
+    expect(how?.id).toBe('how')
+    const progress = how?.nextElementSibling
+    expect(progress?.id).toBe('progress')
+    expect(progress?.parentElement?.tagName).toBe('MAIN')
+    expect(progress?.parentElement?.nextElementSibling?.matches('footer.lz-footer')).toBe(true)
   })
 })

@@ -1095,62 +1095,11 @@
   padding: 0.65rem;
 }
 
-/* CYJ-49: the Pinyin Quest mounts between the plaza grid and the notify
-   form; the wrapper only needs the grid's spacing — the card inside reuses
-   the CYJ-46 expanded-card rules unchanged. */
+/* CYJ-49: the plaza quiz mounts after the plaza grid; the wrapper only
+   needs the grid's spacing — the card inside reuses the CYJ-46
+   expanded-card rules unchanged. */
 .miaoyu .lz-plaza-quest {
   margin-top: 2.5rem;
-}
-
-.miaoyu .lz-notify {
-  margin-top: 2.5rem;
-  padding: 1.5rem;
-  background: hsl(var(--lz-pink-ghost));
-  scroll-margin-top: 6rem;
-}
-
-.miaoyu .lz-notify-inner {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 1.25rem;
-}
-
-.miaoyu .lz-notify-copy {
-  margin: 0.25rem 0 0;
-  font-size: 15px;
-  color: hsl(var(--lz-ink-soft));
-}
-
-.miaoyu .lz-notify-form {
-  display: flex;
-  flex-direction: column;
-  gap: 0.75rem;
-  width: 100%;
-}
-
-.miaoyu .lz-input {
-  min-height: 52px;
-  width: 100%;
-  border: 2px solid hsl(var(--lz-ink));
-  border-radius: 999px;
-  background: #fff;
-  padding: 0 1.25rem;
-  font: inherit;
-  font-family: 'Space Mono', 'Noto Sans SC', monospace;
-  font-size: 14px;
-}
-
-.miaoyu .lz-notify-done {
-  pointer-events: none;
-}
-
-.miaoyu .lz-notify-error {
-  margin: 0.75rem 0 0;
-  font-size: 14px;
-  font-weight: 700;
-  color: hsl(var(--lz-destructive));
 }
 
 /* ---- how it works ---- */
@@ -1485,26 +1434,6 @@
   .miaoyu .lz-hero-bgword,
   .miaoyu .lz-footer-word {
     -webkit-text-stroke-width: 1.3px;
-  }
-
-  .miaoyu .lz-notify-form {
-    flex-direction: column;
-  }
-}
-
-@media (min-width: 640px) {
-  .miaoyu .lz-notify-form {
-    flex-direction: row;
-    width: auto;
-  }
-
-  .miaoyu .lz-input {
-    width: 18rem;
-  }
-
-  .miaoyu .lz-notify-inner {
-    flex-direction: row;
-    align-items: center;
   }
 }
 

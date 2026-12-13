@@ -157,10 +157,6 @@ export function GamePlaza({
       user is never mis-routed to the guest deck. */
   sessionReady: boolean
 }) {
-  const [email, setEmail] = useState('')
-  const [game, setGame] = useState('every new game')
-  const [done, setDone] = useState(false)
-  const [error, setError] = useState('')
   const navigate = useNavigate()
   const location = useLocation()
   // CYJ-62: local open state (initial state only; the route stays the deep
@@ -201,34 +197,6 @@ export function GamePlaza({
   // Play after an end/exit always REMOUNTS a fresh instance (auto-start
   // re-arms, question 1 of N renders) instead of re-setting the same latch.
   const [questSession, setQuestSession] = useState(0)
-
-  const notify = (name: string) => {
-    setGame(name)
-    setDone(false)
-    setError('')
-    document.getElementById('notify-form')?.scrollIntoView({ behavior: 'smooth', block: 'center' })
-    window.setTimeout(() => document.getElementById('notify-email')?.focus(), 450)
-  }
-
-  const submit = (e: React.FormEvent) => {
-    e.preventDefault()
-    const value = email.trim()
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)) {
-      setError("That email doesn't look right — mind double-checking it?")
-      return
-    }
-    try {
-      const raw = localStorage.getItem('miaoyu-notify')
-      const list = raw ? (JSON.parse(raw) as unknown[]) : []
-      list.push({ game, email: value, at: new Date().toISOString() })
-      localStorage.setItem('miaoyu-notify', JSON.stringify(list))
-    } catch {
-      // storage unavailable — the success feedback still confirms intent
-    }
-    setDone(true)
-    setError('')
-    setEmail('')
-  }
 
   return (
     <section id="games" className="lz-section">
@@ -310,15 +278,7 @@ export function GamePlaza({
               <a href="/idioms" className="push-btn lz-game-btn">
                 Play multiplayer
               </a>
-            ) : (
-              <button
-                type="button"
-                onClick={() => notify(g.name)}
-                className="push-btn push-btn--ghost lz-game-btn"
-              >
-                Notify me
-              </button>
-            )}
+            ) : null}
           </article>
         ))}
       </div>
@@ -336,45 +296,6 @@ export function GamePlaza({
           <CharQuest key={questSession} signedIn={signedIn} direction={activeQuest} autoStart />
         </div>
       )}
-
-      <div id="notify-form" className="game-card rise lz-notify">
-        <div className="lz-notify-inner">
-          <div>
-            <h3 className="lz-h3">New games, straight to your inbox</h3>
-            <p className="lz-notify-copy">
-              Leave your email and we'll tell you the day {game} launches. One
-              email per game — no spam.
-            </p>
-          </div>
-          {done ? (
-            <p className="push-btn push-btn--sun lz-notify-done" role="status">
-              You're on the list! See you soon
-            </p>
-          ) : (
-            <form onSubmit={submit} className="lz-notify-form" noValidate>
-              <label htmlFor="notify-email" className="sr-only">
-                Email address
-              </label>
-              <input
-                id="notify-email"
-                type="email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="you@example.com"
-                className="lz-input"
-              />
-              <button type="submit" className="push-btn">
-                Notify me
-              </button>
-            </form>
-          )}
-        </div>
-        {error && !done && (
-          <p className="lz-notify-error" role="alert">
-            {error}
-          </p>
-        )}
-      </div>
 
       {/* CYJ-61/CYJ-62/CYJ-71: the Pinyin Pop game plays in the shared Modal.
           Local open state: Play opens it in place (no navigation); the route
