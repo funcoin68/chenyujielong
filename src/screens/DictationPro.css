@@ -276,6 +276,41 @@
   margin-top: var(--space-2);
 }
 
+/* CYJ-105: session/load status, error+Retry panel, and save status/error
+   (mirrors WordFactory .wf-status / .wf-panel / .wf-error / .wf-save-error). */
+.dp-status {
+  margin: 0;
+  text-align: center;
+  color: hsl(var(--lz-ink-soft));
+}
+
+.dp-panel {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.dp-error {
+  margin: 0;
+  color: hsl(var(--lz-destructive));
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.dp-save-status {
+  margin: 0;
+  font-weight: 700;
+  color: hsl(var(--lz-ink));
+}
+
+.dp-save-error {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-2);
+}
+
 /* ---- shared-Modal presentation, only while it holds this game ---- */
 
 .modal-scrim:has(.dp) {

@@ -5,12 +5,14 @@ import {
   DICTATION_QUESTIONS_PER_RUN,
   MAX_WRONG_ATTEMPTS,
   appendCharacter,
+  buildDictationBank,
   buildDictationRun,
   canSubmitDictation,
   clearSelection,
   isDictationCorrect,
   targetLengthOf,
   undoCharacter,
+  validateDictationSet,
   type DictationQuestion,
 } from './dictationPro'
 
@@ -90,6 +92,65 @@ describe('CYJ-104 Dictation Pro deck & 10-question run builder', () => {
       ...DICTATION_DECK.slice(1),
     ]
     expect(() => buildDictationRun(duplicateCharMissingCopy, () => 0.5)).toThrow(/10/)
+  })
+})
+
+describe('CYJ-105 buildDictationBank & validateDictationSet (Word Factory bank conversion)', () => {
+  const toRow = (word: string, candidates: string[]) => ({ word, candidates })
+
+  it('restores omitted first characters and full multiplicity for doubled words like 常常', () => {
+    // Word Factory stores only post-first chars and one copy for 常常.
+    const doubled = buildDictationBank(toRow('常常', ['次', '条', '介', '常', '活']), [], () => 0.5)
+    expect(doubled.filter((c) => c === '常')).toHaveLength(2)
+    for (const d of ['次', '条', '介', '活']) expect(doubled).toContain(d)
+
+    const regular = buildDictationBank(toRow('学校', ['校', '生', '师']), [], () => 0.5)
+    expect(regular).toHaveLength(4)
+    expect(regular).toContain('学')
+    expect(regular).toContain('校')
+    expect(regular.filter((c) => c !== '学' && c !== '校').sort()).toEqual(['师', '生'])
+
+    const toppedUp = buildDictationBank(toRow('学校', ['校']), ['生', '师', '学'], () => 0.5)
+    expect(toppedUp).toHaveLength(4)
+    expect(toppedUp.filter((c) => c !== '学' && c !== '校').sort()).toEqual(['师', '生'])
+  })
+
+  it('tops up distractors from the eligible pool without adding extra target copies', () => {
+    const bank = buildDictationBank(toRow('常常', ['常']), ['次', '条', '常'], () => 0)
+    expect(bank.filter((c) => c === '常')).toHaveLength(2)
+    expect(new Set(bank.filter((c) => c !== '常'))).toEqual(new Set(['次', '条']))
+    const others = Array.from('一二三四五六七八九', (c) => ({
+      word: `${c}子`,
+      characters: [c, '子', '的', '是'],
+    }))
+    expect(() => validateDictationSet([{ word: '常常', characters: bank }, ...others])).not.toThrow()
+  })
+
+  it('validateDictationSet accepts exactly 10 distinct valid entries and returns copies', () => {
+    const input = DICTATION_DECK.map((q) => ({ word: q.word, characters: [...q.characters] }))
+    const validated = validateDictationSet(input)
+    expect(validated).toHaveLength(10)
+    expect(validated[0]).not.toBe(input[0])
+    expect(validated[0].characters).not.toBe(input[0].characters)
+  })
+
+  it('validateDictationSet rejects short, oversized, duplicate, or malformed sets (rule 12)', () => {
+    expect(() => validateDictationSet('nope')).toThrow()
+    expect(() => validateDictationSet(DICTATION_DECK.slice(0, 9))).toThrow(/exactly 10/)
+    expect(() => validateDictationSet([...DICTATION_DECK, { word: '额外', characters: ['额', '外', '一', '二'] }])).toThrow(
+      /exactly 10/,
+    )
+    expect(() => validateDictationSet([...DICTATION_DECK.slice(0, 9), DICTATION_DECK[0]])).toThrow(/invalid or duplicate/)
+    const missingCopy = [
+      { word: '常常', characters: ['常', '次', '条'] },
+      ...DICTATION_DECK.slice(1),
+    ]
+    expect(() => validateDictationSet(missingCopy)).toThrow(/invalid or duplicate/)
+    const fewDistractors = [
+      { word: '常常', characters: ['常', '常'] },
+      ...DICTATION_DECK.slice(1),
+    ]
+    expect(() => validateDictationSet(fewDistractors)).toThrow(/invalid or duplicate/)
   })
 })
 

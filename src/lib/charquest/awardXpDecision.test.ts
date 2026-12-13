@@ -176,6 +176,34 @@ describe('awardXpDecision (CYJ-84 AC #5 — server-derived CharQuest set difficu
     ).toEqual({ setKey: null, setDifficulty: null, xpAwarded: 0 })
   })
 
+  it('awards 15 / 25 / 40 XP for completed dictation_pro runs by max word complexity (CYJ-105)', () => {
+    for (const [complexity, difficulty, xp] of [
+      [1, 'easy', 15],
+      [2, 'medium', 25],
+      [3, 'hard', 40],
+    ] as const) {
+      expect(
+        awardXpDecision({
+          gameType: 'dictation_pro',
+          completed: true,
+          characters: ['常常', '打电话'],
+          complexities: [1, complexity],
+        }),
+      ).toEqual({ setKey: '常常,打电话', setDifficulty: difficulty, xpAwarded: xp })
+    }
+  })
+
+  it('awards 0 XP and NULL set metadata for an incomplete dictation_pro round (CYJ-105)', () => {
+    expect(
+      awardXpDecision({
+        gameType: 'dictation_pro',
+        completed: false,
+        characters: ['常常', '打电话'],
+        complexities: [1, 3],
+      }),
+    ).toEqual({ setKey: null, setDifficulty: null, xpAwarded: 0 })
+  })
+
   it('sumXpAwarded sums xp_awarded rows and rejects malformed or negative rows (never silent undercount)', () => {
     expect(sumXpAwarded([])).toBe(0)
     expect(sumXpAwarded([{ xp_awarded: 15 }, { xp_awarded: 0 }, { xp_awarded: 40 }])).toBe(55)

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
+import { fetchSessionOutcome } from '../auth/sessionClient'
 import {
   DICTATION_ADVANCE_MS,
   DICTATION_DECK,
@@ -14,21 +15,37 @@ import {
   undoCharacter,
   type DictationQuestion,
 } from '../lib/dictationPro'
+import {
+  clearPendingDictationSave,
+  fetchDictationSet,
+  readPendingDictationSave,
+  saveDictationResult,
+  writePendingDictationSave,
+  type SaveDictationResultPayload,
+} from '../quest/dictationProClient'
 import { speakChinese } from '../quest/speech'
 import { Modal } from '../ui/Modal'
 import './DictationPro.css'
 
 type Feedback = 'idle' | 'correct' | 'incorrect'
-type Phase = 'playing' | 'over'
+type Phase = 'boot' | 'loading' | 'playing' | 'error' | 'over'
 
 /**
- * CYJ-104 — Dictation Pro 听写小达人 10-question mock run. Frontend-only: the
- * target word is hidden as a prompt, pronunciation plays ONLY on speaker
- * click, and answer slots start empty. Misses 1–2 clear the slots for a retry
- * without revealing the word; miss 3 reveals the word for manual Next;
- * correct answers auto-advance after 10s. Completion is local-only (no
- * result/history/XP writes). `embedded` (GamePlaza Modal) renders a <div>
- * instead of a <main> and routes End Game / Return to Game Plaza to `onExit`.
+ * CYJ-104 / CYJ-105 — Dictation Pro 听写小达人 10-question run. The target word
+ * is hidden as a prompt, pronunciation plays ONLY on speaker click, and answer
+ * slots start empty. Misses 1–2 clear the slots for a retry without revealing
+ * the word; miss 3 reveals the word for manual Next; correct answers
+ * auto-advance after 10s. Grading is local (CYJ-105 approved plan).
+ *
+ * Signed-in learners fetch GET /dictation-pro/next-set and save the finished
+ * 10-question run ONCE to POST /dictation-pro/result after Q10; reloading a
+ * completed-but-unsaved run restores the results view from a sessionStorage
+ * checkpoint and retries the save (server dedupes XP via 23505). Signed-out
+ * learners play the local DICTATION_DECK with zero network calls. Every
+ * failure shows a visible error + Retry — never a fixture fallback.
+ *
+ * `embedded` (GamePlaza Modal) renders a <div> instead of a <main> and routes
+ * End Game / Return to Game Plaza to `onExit`; End Game persists nothing.
  */
 export default function DictationPro({
   embedded = false,
@@ -37,18 +54,29 @@ export default function DictationPro({
   embedded?: boolean
   onExit?: () => void
 }) {
-  const [questions, setQuestions] = useState<DictationQuestion[]>(() => buildDictationRun())
+  const [phase, setPhase] = useState<Phase>('boot')
+  const [questions, setQuestions] = useState<DictationQuestion[]>([])
   const [questionIndex, setQuestionIndex] = useState(0)
   const [selected, setSelected] = useState<string[]>([])
   const [wrongAttempts, setWrongAttempts] = useState(0)
   const [revealed, setRevealed] = useState(false)
   const [correctCount, setCorrectCount] = useState(0)
   const [feedback, setFeedback] = useState<Feedback>('idle')
-  const [phase, setPhase] = useState<Phase>('playing')
   const [confirmEndOpen, setConfirmEndOpen] = useState(false)
+  const [signedIn, setSignedIn] = useState(false)
+  const [errorMessage, setErrorMessage] = useState('')
+  const [saveState, setSaveState] = useState<'idle' | 'saving' | 'saved' | 'failed'>('idle')
+  const [saveError, setSaveError] = useState('')
+  const [xpAwarded, setXpAwarded] = useState<number | null>(null)
+  const [retryCount, setRetryCount] = useState(0)
   const advanceTimerRef = useRef<number | null>(null)
   // Latches on advance so a queued timer + manual Next click cannot skip a question.
   const advancingRef = useRef(false)
+  // Per-question final outcome ('y' solved within 3 attempts, 'n' on 3rd miss).
+  const outcomesRef = useRef<Record<string, 'y' | 'n'>>({})
+  // Exactly one result-save per finished signed-in round; reset per round.
+  const saveFiredRef = useRef(false)
+  const inFlightRef = useRef(false)
 
   const currentQuestion = questions[questionIndex]
   const word = currentQuestion?.word ?? ''
@@ -88,6 +116,105 @@ export default function DictationPro({
     [],
   )
 
+  const beginRound = useCallback((fresh: DictationQuestion[]) => {
+    clearAdvanceTimer()
+    advancingRef.current = false
+    outcomesRef.current = {}
+    saveFiredRef.current = false
+    setQuestions(fresh)
+    setQuestionIndex(0)
+    setSelected(clearSelection())
+    setWrongAttempts(0)
+    setRevealed(false)
+    setCorrectCount(0)
+    setFeedback('idle')
+    setSaveState('idle')
+    setSaveError('')
+    setXpAwarded(null)
+    setConfirmEndOpen(false)
+    setPhase('playing')
+  }, [])
+
+  const restoreFinishedRound = useCallback((pending: SaveDictationResultPayload) => {
+    clearAdvanceTimer()
+    advancingRef.current = false
+    outcomesRef.current = { ...pending.result }
+    saveFiredRef.current = false
+    setQuestions([])
+    setQuestionIndex(DICTATION_QUESTIONS_PER_RUN - 1)
+    setSelected(clearSelection())
+    setWrongAttempts(0)
+    setRevealed(false)
+    setCorrectCount(Object.values(pending.result).filter((outcome) => outcome === 'y').length)
+    setFeedback('idle')
+    setSaveState('idle')
+    setSaveError('')
+    setXpAwarded(null)
+    setConfirmEndOpen(false)
+    setPhase('over')
+  }, [])
+
+  const startGuestRound = useCallback(() => {
+    if (inFlightRef.current) return
+    try {
+      beginRound(buildDictationRun(DICTATION_DECK))
+    } catch (err) {
+      setErrorMessage(err instanceof Error ? err.message : 'Could not start a Dictation Pro run.')
+      setPhase('error')
+    }
+  }, [beginRound])
+
+  const loadSignedInRound = useCallback(() => {
+    if (inFlightRef.current) return
+    // A completed run whose save never reached a 2xx resumes finalization
+    // instead of drawing a new set.
+    const pending = readPendingDictationSave()
+    if (pending) {
+      restoreFinishedRound(pending)
+      return
+    }
+    inFlightRef.current = true
+    setPhase('loading')
+    void fetchDictationSet().then((result) => {
+      inFlightRef.current = false
+      if (result.kind === 'ok') {
+        beginRound(result.questions)
+      } else {
+        setErrorMessage(
+          result.kind === 'unauthorized'
+            ? 'Your session has expired — sign in again, then retry.'
+            : result.message,
+        )
+        setPhase('error')
+      }
+    })
+  }, [beginRound, restoreFinishedRound])
+
+  // Mount + retry: resolve the session tri-state first — a lookup error is a
+  // visible retry, never a silent fallback into the guest deck (rule 12).
+  useEffect(() => {
+    let cancelled = false
+    inFlightRef.current = false
+    clearAdvanceTimer()
+    setPhase('boot')
+    setErrorMessage('')
+    void fetchSessionOutcome().then((outcome) => {
+      if (cancelled) return
+      if (outcome.kind === 'error') {
+        setErrorMessage("Couldn't reach the game server. Check your connection, then retry.")
+        setPhase('error')
+        return
+      }
+      const isSignedIn = outcome.kind === 'signed-in'
+      setSignedIn(isSignedIn)
+      if (isSignedIn) loadSignedInRound()
+      else startGuestRound()
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [retryCount, loadSignedInRound, startGuestRound])
+
   const pick = (char: string) => {
     if (!editable) return
     setSelected((prev) => appendCharacter(prev, char, length))
@@ -107,6 +234,7 @@ export default function DictationPro({
     if (!editable || !canSubmitDictation(selected, length)) return
     advancingRef.current = false
     if (isDictationCorrect(selected, word)) {
+      outcomesRef.current = { ...outcomesRef.current, [word]: 'y' }
       setCorrectCount((n) => n + 1)
       setFeedback('correct')
       advanceTimerRef.current = window.setTimeout(advance, DICTATION_ADVANCE_MS)
@@ -115,7 +243,10 @@ export default function DictationPro({
       setWrongAttempts(attempts)
       setSelected(clearSelection())
       setFeedback('incorrect')
-      if (attempts >= MAX_WRONG_ATTEMPTS) setRevealed(true)
+      if (attempts >= MAX_WRONG_ATTEMPTS) {
+        outcomesRef.current = { ...outcomesRef.current, [word]: 'n' }
+        setRevealed(true)
+      }
     }
   }
 
@@ -127,15 +258,14 @@ export default function DictationPro({
   const playAgain = () => {
     clearAdvanceTimer()
     advancingRef.current = false
+    saveFiredRef.current = false
     setConfirmEndOpen(false)
-    setQuestions(buildDictationRun(DICTATION_DECK))
-    setQuestionIndex(0)
-    setSelected(clearSelection())
-    setWrongAttempts(0)
-    setRevealed(false)
-    setCorrectCount(0)
-    setFeedback('idle')
-    setPhase('playing')
+    if (signedIn) {
+      clearPendingDictationSave()
+      loadSignedInRound()
+    } else {
+      startGuestRound()
+    }
   }
 
   const openEndConfirm = () => {
@@ -157,6 +287,42 @@ export default function DictationPro({
     onExit?.()
   }
 
+  // One atomic save after Q10 (End Game never enters 'over'). Only a 2xx
+  // clears the checkpoint and marks saved; Retry re-submits the same outcomes.
+  const saveRound = useCallback(() => {
+    setSaveState('saving')
+    setSaveError('')
+    void saveDictationResult({
+      timestamp: new Date().toISOString(),
+      result: { ...outcomesRef.current },
+      score: `${correctCount}/${DICTATION_QUESTIONS_PER_RUN}`,
+    }).then((result) => {
+      if (result.kind === 'ok') {
+        clearPendingDictationSave()
+        setSaveState('saved')
+        setXpAwarded(result.xpAwarded ?? null)
+        return
+      }
+      setSaveState('failed')
+      setSaveError(
+        result.kind === 'unauthorized'
+          ? 'Your session has expired — sign in again, then retry.'
+          : result.message,
+      )
+    })
+  }, [correctCount])
+
+  useEffect(() => {
+    if (phase !== 'over' || !signedIn || saveFiredRef.current) return
+    saveFiredRef.current = true
+    writePendingDictationSave({
+      timestamp: new Date().toISOString(),
+      result: { ...outcomesRef.current },
+      score: `${correctCount}/${DICTATION_QUESTIONS_PER_RUN}`,
+    })
+    saveRound()
+  }, [phase, signedIn, correctCount, saveRound])
+
   const Shell = embedded ? 'div' : 'main'
 
   return (
@@ -170,6 +336,28 @@ export default function DictationPro({
             Dictation Pro <span lang="zh">听写小达人</span>
           </h1>
         </header>
+      )}
+
+      {phase === 'boot' && (
+        <p className="dp-status" role="status">
+          Getting your game ready…
+        </p>
+      )}
+      {phase === 'loading' && (
+        <p className="dp-status" role="status">
+          Picking your words…
+        </p>
+      )}
+
+      {phase === 'error' && (
+        <div className="dp-panel">
+          <p className="dp-error" role="alert">
+            {errorMessage}
+          </p>
+          <button type="button" onClick={() => setRetryCount((c) => c + 1)} className="btn btn-primary">
+            Retry
+          </button>
+        </div>
       )}
 
       {phase === 'playing' && currentQuestion && (
@@ -292,6 +480,26 @@ export default function DictationPro({
           <p className="dp-results-line">
             {correctCount} of {DICTATION_QUESTIONS_PER_RUN} correct
           </p>
+          {saveState === 'saving' && (
+            <p className="dp-status" role="status">
+              Saving your results…
+            </p>
+          )}
+          {saveState === 'saved' && (
+            <p className="dp-save-status" role="status">
+              Results saved{xpAwarded !== null ? ` · +${xpAwarded} XP` : ''}
+            </p>
+          )}
+          {saveState === 'failed' && (
+            <div className="dp-save-error">
+              <p className="dp-error" role="alert">
+                {saveError}
+              </p>
+              <button type="button" onClick={() => saveRound()} className="btn btn-outline">
+                Retry save
+              </button>
+            </div>
+          )}
           <div className="dp-actions">
             <button type="button" className="btn btn-primary" onClick={playAgain}>
               Play Again
@@ -309,6 +517,8 @@ export default function DictationPro({
         </div>
       )}
 
+      {/* End Game sits in EVERY phase so a locked GamePlaza modal can never
+          trap a learner on a load error; confirming never enters 'over'. */}
       {embedded && onExit && (
         <div className="dp-end">
           <button type="button" onClick={openEndConfirm} className="btn btn-outline">

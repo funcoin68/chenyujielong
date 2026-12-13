@@ -48,12 +48,12 @@ export function wordFactoryDifficultyForComplexities(complexities: number[]): Se
 }
 
 /**
- * Prices a finished round. char_quest and completed word_factory rounds award
- * XP; completed pinyin_pop rounds award XP; pinyin_quest and incomplete
- * word_factory / pinyin_pop rounds persist with 0 XP and NULL set metadata.
- * Duplicate detection is enforced atomically by the partial unique index on
- * (user_id, game_enum, set_key) WHERE xp_awarded > 0 — the Edge Function
- * re-inserts with 0 XP on 23505.
+ * Prices a finished round. char_quest and completed word_factory /
+ * dictation_pro / pinyin_pop rounds award XP; pinyin_quest and incomplete
+ * word_factory / dictation_pro / pinyin_pop rounds persist with 0 XP and NULL
+ * set metadata. Duplicate detection is enforced atomically by the partial
+ * unique index on (user_id, game_enum, set_key) WHERE xp_awarded > 0 — the
+ * Edge Function re-inserts with 0 XP on 23505.
  */
 export function awardXpDecision(args: {
   gameType: GameType
@@ -63,12 +63,15 @@ export function awardXpDecision(args: {
 }): XpAward {
   const awardsXp =
     args.gameType === 'char_quest' ||
-    ((args.gameType === 'word_factory' || args.gameType === 'pinyin_pop') && args.completed)
+    ((args.gameType === 'word_factory' ||
+      args.gameType === 'dictation_pro' ||
+      args.gameType === 'pinyin_pop') &&
+      args.completed)
   if (!awardsXp || args.characters.length === 0) {
     return { setKey: null, setDifficulty: null, xpAwarded: 0 }
   }
   const setDifficulty =
-    args.gameType === 'word_factory'
+    args.gameType === 'word_factory' || args.gameType === 'dictation_pro'
       ? wordFactoryDifficultyForComplexities(args.complexities)
       : difficultyForComplexities(args.complexities)
   return {

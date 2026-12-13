@@ -1,9 +1,9 @@
 /**
- * Dictation Pro 听写小达人 mockup logic (CYJ-104). Frontend-only: never
- * imported by the Deno Edge Function (onboarding pack §6), so extensionless
- * imports are safe here — same client-only posture as src/lib/wordFactory.ts.
- * Pure functions over local fixtures: no network, storage, speech, or timer;
- * the 10-question run draw takes injectable randomness for deterministic tests.
+ * Dictation Pro 听写小达人 logic (CYJ-104, CYJ-105). The run/slot helpers are
+ * client-only; buildDictationBank + validateDictationSet are shared verbatim
+ * with the Deno dictation-pro Edge Function (explicit .ts extensions in any
+ * imports, onboarding pack §6). Pure functions: no network, storage, speech,
+ * or timer; randomness is injectable for deterministic tests.
  */
 export interface DictationQuestion {
   /** Target Chinese word, e.g. '学校'. Hidden from the learner until reveal. */
@@ -86,6 +86,54 @@ export function buildDictationRun(
   return shuffle(valid, rand)
     .slice(0, DICTATION_QUESTIONS_PER_RUN)
     .map((entry) => ({ word: entry.word, characters: shuffle(entry.characters, rand) }))
+}
+
+/**
+ * CYJ-105: converts a Word Factory bank row into a full Dictation Pro bank.
+ * Word Factory omits the first target character and stores one copy for
+ * doubled words (常常 → ['常', ...]); Dictation Pro needs EVERY target
+ * character with multiplicity plus >=2 non-target distractors, topped up from
+ * the eligible pool's characters when the row itself leaves fewer than 2.
+ */
+export function buildDictationBank(
+  row: { word: string; candidates: readonly string[] },
+  poolChars: readonly string[] = [],
+  rand: () => number = Math.random,
+): string[] {
+  const targetChars = Array.from(row.word)
+  const isTarget = (c: string) => targetChars.includes(c)
+  const distractors = [...new Set(row.candidates.filter((c) => CJK_CHAR_RE.test(c) && !isTarget(c)))]
+  for (const c of poolChars) {
+    if (distractors.length >= 2) break
+    if (CJK_CHAR_RE.test(c) && !isTarget(c) && !distractors.includes(c)) distractors.push(c)
+  }
+  return shuffle([...targetChars, ...distractors], rand)
+}
+
+/**
+ * CYJ-105: validates a backend GET /dictation-pro/next-set payload. Requires
+ * EXACTLY 10 distinct valid entries — a short, duplicate, or incomplete set
+ * throws loudly rather than starting a partial run (rule 12).
+ */
+export function validateDictationSet(entries: unknown): DictationQuestion[] {
+  if (!Array.isArray(entries)) {
+    throw new Error('Dictation Pro question set must be an array')
+  }
+  const seen = new Set<string>()
+  const valid: DictationQuestion[] = []
+  for (const entry of entries) {
+    if (!isValidEntry(entry, seen)) {
+      throw new Error('Dictation Pro question set contains an invalid or duplicate entry')
+    }
+    seen.add(entry.word)
+    valid.push({ word: entry.word, characters: [...entry.characters] })
+  }
+  if (valid.length !== DICTATION_QUESTIONS_PER_RUN) {
+    throw new Error(
+      `Dictation Pro needs exactly ${DICTATION_QUESTIONS_PER_RUN} distinct valid words, got ${valid.length}`,
+    )
+  }
+  return valid
 }
 
 /** Unicode code-point length (surrogate-pair safe). */

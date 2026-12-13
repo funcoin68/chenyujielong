@@ -10,7 +10,14 @@ const validBody = {
 
 describe('parseResultBody (CYJ-45)', () => {
   it('mirrors the game_type PG enum (new values require a migration)', () => {
-    expect(GAME_TYPES).toEqual(['char_quest', 'pinyin_quest', 'pinyin_pop', 'word_factory'])
+    expect(GAME_TYPES).toEqual(['char_quest', 'pinyin_quest', 'pinyin_pop', 'word_factory', 'dictation_pro'])
+  })
+
+  // CYJ-105: Dictation Pro completed runs persist under their own enum value.
+  it('accepts game_type dictation_pro and carries it through to the parsed result', () => {
+    const parsed = parseResultBody({ ...validBody, game_type: 'dictation_pro' })
+    expect(parsed.ok).toBe(true)
+    if (parsed.ok) expect(parsed.result.gameType).toBe('dictation_pro')
   })
 
   // CYJ-100: Word Factory completed runs persist under their own enum value.

@@ -8,8 +8,21 @@ import {
   DICTATION_ADVANCE_MS,
   DICTATION_DECK,
   DICTATION_QUESTIONS_PER_RUN,
+  type DictationQuestion,
 } from '../lib/dictationPro'
 import { memoryStorage } from '../auth/memoryStorage'
+import { saveSessionToken } from '../auth/sessionToken'
+import { PROGRESS_CHANGED_EVENT } from '../quest/questClient'
+
+// FUNCTIONS_URL is baked at build time; '' keeps guest tests offline while
+// signed-in tests point at a stubbed Edge Functions origin.
+const configState = vi.hoisted(() => ({ functionsUrl: '' }))
+vi.mock('../config', () => ({
+  get FUNCTIONS_URL() {
+    return configState.functionsUrl
+  },
+  SUPABASE_ANON_KEY: 'anon-key',
+}))
 
 ;(globalThis as unknown as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true
 
@@ -46,7 +59,9 @@ function installSpeechMock() {
 let fetchSpy: ReturnType<typeof vi.fn>
 
 beforeEach(() => {
+  configState.functionsUrl = ''
   vi.stubGlobal('localStorage', memoryStorage())
+  vi.stubGlobal('sessionStorage', memoryStorage())
   fetchSpy = vi.fn(() => Promise.reject(new Error('unexpected network request')))
   vi.stubGlobal('fetch', fetchSpy)
 })
@@ -107,9 +122,9 @@ function expectTargetHidden(container: HTMLElement, word: string) {
 const bankButtons = (container: HTMLElement) =>
   Array.from(container.querySelectorAll<HTMLButtonElement>('.dp-candidate'))
 
-function targetOf(container: HTMLElement) {
+function targetOf(container: HTMLElement, deck: readonly DictationQuestion[] = DICTATION_DECK) {
   const chars = bankButtons(container).map((b) => b.textContent?.trim() ?? '')
-  const entry = DICTATION_DECK.find((q) => {
+  const entry = deck.find((q) => {
     const bank = [...q.characters]
     return Array.from(q.word).every((c) => {
       const idx = bank.indexOf(c)
@@ -334,5 +349,190 @@ describe('CYJ-104 Dictation Pro mock listening game', () => {
     expect(container.querySelector('.dp-score')?.textContent).toBe('10 / 10')
     expect(container.querySelector('.dp-results-line')?.textContent).toBe('10 of 10 correct')
     expect(fetchSpy).not.toHaveBeenCalled()
+  })
+})
+
+// 10 server questions distinct from DICTATION_DECK so fixture substitution fails.
+const API_SET: DictationQuestion[] = [
+  '苹果', '香蕉', '电脑', '电视', '电话', '汽车', '火车', '飞机', '医生', '医院',
+].map((word) => ({ word, characters: [...Array.from(word), '的', '是'] }))
+
+const USER = { id: 'u-1', email: 'kid@example.com', display_name: 'Kid', avatar_url: null }
+
+interface SignedInOptions {
+  setStatus?: number
+  saveStatus?: number
+  questions?: DictationQuestion[]
+  saveBody?: Record<string, unknown>
+}
+
+function stubSignedInFetch(opts: SignedInOptions = {}) {
+  const spy = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(input)
+    if (url.endsWith('/auth/me')) {
+      return Promise.resolve(new Response(JSON.stringify({ user: USER }), { status: 200 }))
+    }
+    if (url.endsWith('/dictation-pro/next-set')) {
+      const status = opts.setStatus ?? 200
+      return Promise.resolve(
+        new Response(
+          JSON.stringify(status === 200 ? { questions: opts.questions ?? API_SET } : { error: 'fewer than 10 eligible words' }),
+          { status },
+        ),
+      )
+    }
+    if (url.endsWith('/dictation-pro/result')) {
+      const status = opts.saveStatus ?? 201
+      return Promise.resolve(
+        new Response(
+          JSON.stringify(
+            status === 201
+              ? (opts.saveBody ?? { recorded: 10, sessionId: 'gr-1', xpAwarded: 15, totalXp: 15 })
+              : { error: 'result recording failed' },
+          ),
+          { status },
+        ),
+      )
+    }
+    return Promise.reject(new Error(`unexpected fetch: ${url} ${init?.method ?? 'GET'}`))
+  })
+  vi.stubGlobal('fetch', spy)
+  return spy
+}
+
+const callsTo = (spy: ReturnType<typeof stubSignedInFetch>, suffix: string) =>
+  spy.mock.calls.filter(([input]) => String(input).endsWith(suffix))
+
+async function completeRun(container: HTMLElement, deck: DictationQuestion[]) {
+  for (let q = 1; q <= 9; q++) {
+    const target = targetOf(container, deck)
+    await pickWord(container, target.word)
+    await submit(container)
+    await click(button(container, 'Next question'))
+  }
+  const last = targetOf(container, deck)
+  const wrong = [...Array.from(last.word).slice(0, -1), '的'].join('')
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    await pickWord(container, wrong)
+    await submit(container)
+  }
+  await click(button(container, 'See results'))
+}
+
+describe('CYJ-105 Dictation Pro backend wiring (signed-in)', () => {
+  beforeEach(() => {
+    configState.functionsUrl = 'https://fn.example'
+    saveSessionToken('tok-dp')
+  })
+
+  it('launches from the API bank; misses 1–2 hide the target and miss 3 reveals with manual Next', async () => {
+    installSpeechMock()
+    const spy = stubSignedInFetch()
+    const container = await renderGame()
+    expect(callsTo(spy, '/dictation-pro/next-set')).toHaveLength(1)
+
+    const first = targetOf(container, API_SET)
+    const wrong = [...Array.from(first.word).slice(0, -1), '的'].join('')
+    for (let attempt = 1; attempt <= 2; attempt++) {
+      await pickWord(container, wrong)
+      await submit(container)
+      expect(container.querySelector('[role="alert"]')?.textContent).toContain(`Attempt ${attempt} of 3.`)
+      expectTargetHidden(container, first.word)
+      expect(progressOf(container)).toContain('Question 1 of 10')
+    }
+    await pickWord(container, wrong)
+    await submit(container)
+    expect(container.querySelector('[role="alert"]')?.textContent).toContain(`The answer is ${first.word}`)
+    expect(progressOf(container)).toContain('Question 1 of 10')
+    await click(button(container, 'Next question'))
+    expect(progressOf(container)).toContain('Question 2 of 10')
+    expect(callsTo(spy, '/dictation-pro/result')).toHaveLength(0)
+  })
+
+  it('shows a visible error + Retry on launch failure (no fixture fallback), and End Game never traps the learner', async () => {
+    installSpeechMock()
+    const opts: SignedInOptions = { setStatus: 500 }
+    const spy = stubSignedInFetch(opts)
+    const onExit = vi.fn()
+    const container = await renderGame(true, onExit)
+
+    expect(container.querySelector('[role="alert"]')?.textContent).toContain('fewer than 10 eligible words')
+    expect(container.querySelectorAll('.dp-candidate')).toHaveLength(0)
+    expect(container.textContent).not.toContain('Question 1 of 10')
+
+    opts.setStatus = 200
+    await click(button(container, 'Retry'))
+    expect(progressOf(container)).toContain('Question 1 of 10')
+    expect(targetOf(container, API_SET)).toBeDefined()
+
+    await click(button(container, 'End Game'))
+    await click(button(container, 'End game'))
+    expect(onExit).toHaveBeenCalledTimes(1)
+    expect(callsTo(spy, '/dictation-pro/result')).toHaveLength(0)
+  })
+
+  it('End Game mid-run writes nothing, and completing 10 questions saves once with visible Retry save on failure', async () => {
+    installSpeechMock()
+    const opts: SignedInOptions = { saveStatus: 500 }
+    const spy = stubSignedInFetch(opts)
+    const onExit = vi.fn()
+    let container = await renderGame(true, onExit)
+
+    // End Game on Q1 discards the run with zero writes.
+    const first = targetOf(container, API_SET)
+    await pickWord(container, first.word)
+    await submit(container)
+    await click(button(container, 'End Game'))
+    await click(button(container, 'End game'))
+    expect(onExit).toHaveBeenCalledTimes(1)
+    expect(callsTo(spy, '/dictation-pro/result')).toHaveLength(0)
+
+    // Fresh mount completes all 10 questions (Q10 by 3rd miss → 9/10).
+    container = await renderGame(true, onExit)
+    await completeRun(container, API_SET)
+    const setCallsBeforeAgain = callsTo(spy, '/dictation-pro/next-set').length
+    expect(container.querySelector('.dp-score')?.textContent).toBe('9 / 10')
+    expect(callsTo(spy, '/dictation-pro/result')).toHaveLength(1)
+    const savedBody = JSON.parse(String((spy.mock.calls.find(([u]) => String(u).endsWith('/result'))![1] as RequestInit).body))
+    expect(savedBody.result).toHaveProperty([API_SET[9].word], 'n')
+    expect(savedBody.score).toBe('9/10')
+    expect(container.querySelector('[role="alert"]')?.textContent).toContain('result recording failed')
+    expect(container.textContent).not.toContain('Results saved')
+
+    opts.saveStatus = 201
+    await click(button(container, 'Retry save'))
+    expect(container.querySelector('.dp-save-status')?.textContent).toContain('Results saved · +15 XP')
+    expect(sessionStorage.getItem('cyj.dictationPro.pendingSave')).toBeNull()
+
+    await click(button(container, 'Play Again'))
+    expect(callsTo(spy, '/dictation-pro/next-set')).toHaveLength(setCallsBeforeAgain + 1)
+    expect(progressOf(container)).toContain('Question 1 of 10')
+  })
+
+  it('reloading a completed run restores the results view, retries the pending save with 0 XP, and never re-awards XP', async () => {
+    installSpeechMock()
+    const onProgress = vi.fn()
+    window.addEventListener(PROGRESS_CHANGED_EVENT, onProgress)
+
+    const opts: SignedInOptions = { saveStatus: 500 }
+    stubSignedInFetch(opts)
+    const container = await renderGame()
+    await completeRun(container, API_SET)
+    expect(onProgress).not.toHaveBeenCalled()
+
+    await act(async () => {
+      for (const root of roots.splice(0)) root.unmount()
+    })
+    opts.saveStatus = 201
+    opts.saveBody = { recorded: 10, sessionId: 'gr-2', xpAwarded: 0, totalXp: 15 }
+    const reloadSpy = stubSignedInFetch(opts)
+    const reloaded = await renderGame()
+
+    expect(callsTo(reloadSpy, '/dictation-pro/next-set')).toHaveLength(0)
+    expect(callsTo(reloadSpy, '/dictation-pro/result')).toHaveLength(1)
+    expect(reloaded.querySelector('.dp-score')?.textContent).toBe('9 / 10')
+    expect(reloaded.querySelector('.dp-save-status')?.textContent?.trim()).toBe('Results saved · +0 XP')
+    expect(onProgress).not.toHaveBeenCalled()
+    expect(sessionStorage.getItem('cyj.dictationPro.pendingSave')).toBeNull()
   })
 })
