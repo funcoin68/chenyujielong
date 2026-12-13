@@ -22,6 +22,7 @@ export type FetchDictationSetResult =
 
 /**
  * The POST /dictation-pro/result body; validated server-side by
+ * supabase/functions/dictation-pro/index.ts:12 importing
  * src/lib/wordfactory/parseResultBody.ts (multi-character CJK word keys, no
  * game_type — the route is Dictation Pro-specific), NOT charquest's
  * single-character parser.
