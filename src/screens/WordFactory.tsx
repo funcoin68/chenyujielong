@@ -14,6 +14,7 @@ import {
   validateWordFactorySet,
   type WordFactoryFixture,
 } from '../lib/wordFactory'
+import { speakChinese } from '../quest/speech'
 import { fetchWordFactorySet, saveWordFactoryResult } from '../quest/wordFactoryClient'
 import { Modal } from '../ui/Modal'
 import './WordFactory.css'
@@ -21,7 +22,7 @@ import './WordFactory.css'
 type Feedback = 'idle' | 'correct' | 'incorrect'
 type Phase = 'boot' | 'loading' | 'playing' | 'error' | 'over'
 
-const ADVANCE_MS = 2000
+const ADVANCE_MS = 5000
 
 /**
  * CYJ-96 — Word Factory 组词工厂 10-question run. Each question shows the
@@ -64,8 +65,8 @@ export default function WordFactory({
   const [xpAwarded, setXpAwarded] = useState<number | null>(null)
   // Bumping retryCount re-runs the mount session lookup (the error Retry).
   const [retryCount, setRetryCount] = useState(0)
-  // CYJ-98: pending auto-advance after a correct answer; opening End Game
-  // freezes it and Keep playing re-arms it (same convention as CharQuest).
+  // CYJ-98 / CYJ-102: pending 5s auto-advance after a correct answer; opening
+  // End Game freezes it and Keep playing re-arms it (CharQuest convention).
   const advanceTimerRef = useRef<number | null>(null)
   // Latches on advance and stays held until the next submit / playAgain so a
   // same-tick double click (or a queued timer) cannot advance twice.
@@ -209,7 +210,7 @@ export default function WordFactory({
     outcomesRef.current = { ...outcomesRef.current, [word]: correct ? 'y' : 'n' }
     if (correct) setCorrectCount((n) => n + 1)
     setFeedback(correct ? 'correct' : 'incorrect')
-    // CYJ-98: correct answers auto-advance after 2s; wrong answers hold for
+    // CYJ-102: correct answers auto-advance after 5s; wrong answers hold for
     // manual review with no timer.
     if (correct) advanceTimerRef.current = window.setTimeout(advance, ADVANCE_MS)
   }
@@ -279,6 +280,31 @@ export default function WordFactory({
   }, [phase, signedIn, saveRound])
 
   const Shell = embedded ? 'div' : 'main'
+
+  // CYJ-102 (CYJ-57/PinyinPop pattern): click-only pronunciation of the target
+  // word alongside either feedback state; re-click replays via cancel+speak.
+  const speakButton = (
+    <button
+      type="button"
+      className="wf-speak"
+      aria-label="Hear it pronounced"
+      onClick={() => speakChinese(word)}
+    >
+      <svg
+        fill="none"
+        stroke="currentColor"
+        strokeWidth={2.2}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        viewBox="0 0 24 24"
+        aria-hidden="true"
+      >
+        <path d="M11 5 6.5 9H3v6h3.5L11 19V5z" />
+        <path d="M15.5 8.5a5 5 0 0 1 0 7" />
+        <path d="M18.5 5.5a9.5 9.5 0 0 1 0 13" />
+      </svg>
+    </button>
+  )
 
   return (
     <Shell className="wf">
@@ -402,14 +428,20 @@ export default function WordFactory({
           </div>
 
           {feedback === 'correct' && (
-            <p className="wf-feedback wf-feedback--ok" role="status">
-              Correct! <span lang="zh">{word}</span> means {meaning}.
-            </p>
+            <div className="wf-feedback wf-feedback--ok" role="status">
+              {speakButton}
+              <span>
+                Correct! <span lang="zh">{word}</span> means {meaning}.
+              </span>
+            </div>
           )}
           {feedback === 'incorrect' && (
-            <p className="wf-feedback wf-feedback--bad" role="alert">
-              Not quite — {answer.join('')} isn't {meaning}. The answer is <span lang="zh">{word}</span>.
-            </p>
+            <div className="wf-feedback wf-feedback--bad" role="alert">
+              {speakButton}
+              <span>
+                Not quite — {answer.join('')} isn't {meaning}. The answer is <span lang="zh">{word}</span>.
+              </span>
+            </div>
           )}
         </>
       )}
