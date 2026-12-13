@@ -4,6 +4,7 @@ import { CharQuest, type QuizDirection } from './CharQuest'
 import { Modal } from '../../ui/Modal'
 import PinyinPop from '../PinyinPop'
 import WordFactory from '../WordFactory'
+import DictationPro from '../DictationPro'
 
 interface Game {
   id: string
@@ -104,7 +105,7 @@ const GAMES: Game[] = [
     cn: '听写小达人',
     desc: 'Hear the word, write the character — like a tiny spelling bee. Missed characters auto-enter the review book and come back in 3 days.',
     skill: 'Dictation · Memory',
-    status: 'soon',
+    status: 'live',
     accent: 'sun',
     icon: (
       <svg {...ICON_PROPS}>
@@ -181,6 +182,15 @@ export function GamePlaza({
   const closeWordFactory = () => {
     setWordFactoryOpen(false)
     if (location.pathname === '/games/word-factory') navigate('/')
+  }
+  // CYJ-104: Dictation Pro mock run — same local open + deep-link close
+  // pattern as Word Factory above, hosted in a locked shared Modal.
+  const [dictationOpen, setDictationOpen] = useState(
+    () => location.pathname === '/games/dictation-pro',
+  )
+  const closeDictation = () => {
+    setDictationOpen(false)
+    if (location.pathname === '/games/dictation-pro') navigate('/')
   }
   // CYJ-51: either playable quiz card (CYJ-49 Pinyin Quest, CYJ-51 Char
   // Quest) mounts and auto-starts inside this section on Play; "Take a
@@ -270,6 +280,15 @@ export function GamePlaza({
               <button
                 type="button"
                 onClick={() => setWordFactoryOpen(true)}
+                disabled={!sessionReady}
+                className="push-btn lz-game-btn"
+              >
+                Play
+              </button>
+            ) : g.id === 'dictation' ? (
+              <button
+                type="button"
+                onClick={() => setDictationOpen(true)}
                 disabled={!sessionReady}
                 className="push-btn lz-game-btn"
               >
@@ -389,6 +408,19 @@ export function GamePlaza({
           dismissable={false}
         >
           <WordFactory embedded onExit={closeWordFactory} />
+        </Modal>
+      )}
+
+      {/* CYJ-104: Dictation Pro plays a local 10-question mock run in a locked
+          shared Modal; mid-run exits go through its End Game confirmation. */}
+      {dictationOpen && (
+        <Modal
+          open
+          onClose={closeDictation}
+          title="Dictation Pro 听写小达人"
+          dismissable={false}
+        >
+          <DictationPro embedded onExit={closeDictation} />
         </Modal>
       )}
     </section>

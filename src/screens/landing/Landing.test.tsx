@@ -2854,7 +2854,7 @@ describe('Game Plaza Char Quest (CYJ-51)', () => {
     expect(findButton(charsCard, 'Play')).toBeDefined()
     expect(findButton(charsCard, 'Notify me')).toBeUndefined()
     // Untouched 'soon' cards still offer Notify me.
-    expect(findButton(gameCard(container, 'Dictation Pro'), 'Notify me')).toBeDefined()
+    expect(findButton(gameCard(container, 'Reading Nook'), 'Notify me')).toBeDefined()
   })
 
   // CYJ-60 AC #1 + CYJ-62 AC #2: the Pinyin Pop card is live without any
@@ -3336,7 +3336,7 @@ describe('CYJ-95 Game Plaza Word Factory', () => {
     expect(findButton(gameCard(container, 'Char Quest'), 'Play')).toBeDefined()
     expect(findButton(gameCard(container, 'Pinyin Quest'), 'Play')).toBeDefined()
     expect(findButton(gameCard(container, 'Pinyin Pop'), 'Play')).toBeDefined()
-    expect(findButton(gameCard(container, 'Dictation Pro'), 'Notify me')).toBeDefined()
+    expect(findButton(gameCard(container, 'Dictation Pro'), 'Play')).toBeDefined()
     expect(findButton(gameCard(container, 'Reading Nook'), 'Notify me')).toBeDefined()
     expect(gameCard(container, 'Idiom Chain').querySelector('a[href="/idioms"]')).not.toBeNull()
 
@@ -3470,6 +3470,124 @@ describe('CYJ-95 Game Plaza Word Factory', () => {
     const container = await renderWithWordFactoryRoute('/')
     await flushMicrotasks()
     expect(findButton(gameCard(container, 'Word Factory'), 'Play')!.disabled).toBe(true)
+  })
+})
+
+// ---- CYJ-104: Dictation Pro flips from Coming soon to a live local mockup
+// in the shared locked Modal; Word Factory stays a separate game. ----
+
+describe('CYJ-104 Game Plaza Dictation Pro', () => {
+  function findButton(root: ParentNode, label: string) {
+    return Array.from(root.querySelectorAll('button')).find(
+      (b) => b.textContent?.trim() === label,
+    )
+  }
+
+  const gameCards = (container: HTMLElement, name: string) =>
+    Array.from(container.querySelectorAll('.lz-game-card')).filter((c) =>
+      c.querySelector('.lz-game-name')?.textContent?.includes(name),
+    )
+
+  const dialogOf = (container: HTMLElement) => container.querySelector('[role="dialog"]')
+
+  const urlOf = (container: HTMLElement) =>
+    container.querySelector('[data-testid="url-probe"]')!.textContent!
+
+  async function renderWithDictationRoute(route: string): Promise<HTMLElement> {
+    vi.stubGlobal('localStorage', memoryStorage())
+    invalidateSessionCache()
+    if (!(globalThis.fetch as unknown as { mock?: unknown }).mock) {
+      vi.stubGlobal('fetch', defaultFetchStub())
+    }
+    const container = document.createElement('div')
+    const root = createRoot(container)
+    roots.push(root)
+    await act(async () => {
+      root.render(
+        <MemoryRouter initialEntries={[route]}>
+          <Routes>
+            <Route path="/" element={<><Landing /><UrlProbe /></>} />
+            <Route path="/games/dictation-pro" element={<><Landing /><UrlProbe /></>} />
+          </Routes>
+        </MemoryRouter>,
+      )
+    })
+    return container
+  }
+
+  it('AC #1/#2: the single existing Dictation Pro card is live and Play opens the locked mock modal in place', async () => {
+    const container = await renderWithDictationRoute('/')
+    await flushMicrotasks()
+
+    const cards = gameCards(container, 'Dictation Pro')
+    expect(cards).toHaveLength(1)
+    const card = cards[0]
+    expect(card.querySelector('.game-chip')?.textContent).toBe('Live')
+    expect(findButton(card, 'Notify me')).toBeUndefined()
+    // Word Factory remains a separate live game.
+    expect(gameCards(container, 'Word Factory')).toHaveLength(1)
+    expect(gameCards(container, 'Word Factory')[0].querySelector('.game-chip')?.textContent).toBe('Live')
+
+    const play = findButton(card, 'Play')!
+    expect(play).toBeDefined()
+    expect(play.disabled).toBe(false)
+    await act(async () => {
+      play.click()
+      for (let i = 0; i < 10; i++) await Promise.resolve()
+    })
+
+    expect(urlOf(container)).toBe('/')
+    const dialog = dialogOf(container)!
+    expect(dialog).not.toBeNull()
+    expect(dialog.querySelector('.modal-title')?.textContent).toBe('Dictation Pro 听写小达人')
+    expect(dialog.querySelector('.modal-close')).toBeNull()
+    expect(dialog.querySelector('.dp-progress')?.textContent).toContain('Question 1 of 10')
+
+    await act(async () => {
+      findButton(dialog, 'End Game')!.click()
+      for (let i = 0; i < 5; i++) await Promise.resolve()
+    })
+    const dialogs = container.querySelectorAll<HTMLElement>('[role="dialog"]')
+    expect(dialogs).toHaveLength(2)
+    await act(async () => {
+      findButton(dialogs[1], 'End game')!.click()
+      for (let i = 0; i < 5; i++) await Promise.resolve()
+    })
+    expect(dialogOf(container)).toBeNull()
+    expect(urlOf(container)).toBe('/')
+  })
+
+  it('deep link /games/dictation-pro opens the modal; confirming End Game returns to /', async () => {
+    const container = await renderWithDictationRoute('/games/dictation-pro')
+    await flushMicrotasks()
+    expect(urlOf(container)).toBe('/games/dictation-pro')
+    const dialog = dialogOf(container)!
+    expect(dialog.querySelector('.dp')).not.toBeNull()
+    expect(dialog.querySelector('.modal-close')).toBeNull()
+
+    await act(async () => {
+      findButton(dialog, 'End Game')!.click()
+      for (let i = 0; i < 5; i++) await Promise.resolve()
+    })
+    await act(async () => {
+      findButton(container.querySelectorAll('[role="dialog"]')[1], 'End game')!.click()
+      for (let i = 0; i < 5; i++) await Promise.resolve()
+    })
+    expect(dialogOf(container)).toBeNull()
+    expect(urlOf(container)).toBe('/')
+  })
+
+  it('session gating: Dictation Pro Play is disabled while the session check is in flight', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((input: RequestInfo | URL) => {
+        if (String(input).endsWith('/auth/me')) return new Promise<Response>(() => {})
+        return Promise.resolve(new Response(JSON.stringify({ error: 'unauthorized' }), { status: 401 }))
+      }),
+    )
+    const container = await renderWithDictationRoute('/')
+    await flushMicrotasks()
+    expect(findButton(gameCards(container, 'Dictation Pro')[0], 'Play')!.disabled).toBe(true)
   })
 })
 
