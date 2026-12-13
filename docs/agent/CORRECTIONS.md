@@ -19,3 +19,11 @@ stage 7.
 1 fix commit(s) vs 3 implement commit(s). Review each fix diff; distill recurring patterns below.
 
 ## 66b37311 — agent: address review comments (round 1)
+
+# Correction candidates from PR #138
+
+2 fix commit(s) vs 4 implement commit(s). Review each fix diff; distill recurring patterns below.
+
+## 97eb0b9c — agent: address review comments (round 1)
+
+## f3b4face — agent: address review comments (round 2)
