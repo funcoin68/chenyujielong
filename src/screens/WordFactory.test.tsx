@@ -99,6 +99,7 @@ afterEach(async () => {
   await act(async () => {
     for (const root of roots.splice(0)) root.unmount()
   })
+  vi.useRealTimers()
   vi.unstubAllGlobals()
   vi.restoreAllMocks()
 })
@@ -348,6 +349,170 @@ describe('Word Factory 10-question run (CYJ-95 / CYJ-96)', () => {
     expect(narrow).not.toBe('')
     expect(decl(narrow, panel, 'padding')).toBe('var(--space-3)')
     expect(decl(narrow, `${panel} \\.wf`, 'padding')).toBe('0')
+  })
+})
+
+describe('Word Factory auto-advance (CYJ-98)', () => {
+  async function advanceMs(ms: number) {
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(ms)
+    })
+  }
+
+  it('auto-advances a correct non-final answer to the next pre-filled question after 2s', async () => {
+    vi.useFakeTimers()
+    try {
+      const container = await renderGame()
+      const first = targetOf(container)
+      await submitAnswer(container, true)
+      expect(container.querySelector('[role="status"]')?.textContent).toMatch(/correct/i)
+
+      await advanceMs(1999)
+      expect(container.querySelector('.wf-progress')?.textContent).toMatch(/Question 1 of 10/)
+      expect(container.querySelector('[role="status"]')).not.toBeNull()
+
+      await advanceMs(1)
+      expect(container.querySelector('.wf-progress')?.textContent).toMatch(/Question 2 of 10/)
+      const second = targetOf(container)
+      expect(second.word).not.toBe(first.word)
+      expect(slotsOf(container)).toEqual([second.word[0], ''])
+      expect(container.querySelector('[role="status"]')).toBeNull()
+      expect(controlButton(container, 'Submit')!.disabled).toBe(true)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('does not auto-advance after an incorrect answer', async () => {
+    vi.useFakeTimers()
+    try {
+      const container = await renderGame()
+      const first = targetOf(container)
+      await submitAnswer(container, false)
+      expect(container.querySelector('[role="alert"]')?.textContent).toMatch(/not quite/i)
+
+      await advanceMs(5000)
+      expect(container.querySelector('.wf-progress')?.textContent).toMatch(/Question 1 of 10/)
+      expect(targetOf(container).word).toBe(first.word)
+      expect(container.querySelector('[role="alert"]')).not.toBeNull()
+
+      await click(submitOrThrow(container, 'Next question'))
+      expect(container.querySelector('.wf-progress')?.textContent).toMatch(/Question 2 of 10/)
+      expect(container.querySelector('[role="alert"]')).toBeNull()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('manual advance before 2s wins and cancels the pending timer, and same-tick double clicks advance once', async () => {
+    vi.useFakeTimers()
+    try {
+      const container = await renderGame()
+      const first = targetOf(container)
+      await submitAnswer(container, true)
+      const nextBtn = submitOrThrow(container, 'Next question')
+
+      await advanceMs(1000)
+      await act(async () => {
+        nextBtn.click()
+        nextBtn.click() // same tick: must not skip a question
+      })
+      expect(container.querySelector('.wf-progress')?.textContent).toMatch(/Question 2 of 10/)
+      const second = targetOf(container)
+      expect(second.word).not.toBe(first.word)
+      expect(slotsOf(container)).toEqual([second.word[0], ''])
+
+      await advanceMs(3000)
+      expect(container.querySelector('.wf-progress')?.textContent).toMatch(/Question 2 of 10/)
+      expect(targetOf(container).word).toBe(second.word)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('End Game and unmount cancel pending auto-advance', async () => {
+    vi.useFakeTimers()
+    try {
+      const onExit = vi.fn()
+      const container = await renderGame(true, onExit)
+      await submitAnswer(container, true)
+      await click(controlButton(container, 'End Game')!)
+      expect(container.querySelector('[role="dialog"]')).not.toBeNull()
+
+      await advanceMs(5000)
+      expect(container.querySelector('.wf-progress')?.textContent).toMatch(/Question 1 of 10/)
+      expect(container.querySelector('.wf-results')).toBeNull()
+      expect(onExit).not.toHaveBeenCalled()
+
+      // Keep playing re-arms the 2s timer on the same correct answer.
+      const dialog = container.querySelector<HTMLElement>('[role="dialog"]')!
+      await click(controlButton(dialog, 'Keep playing')!)
+      await advanceMs(1999)
+      expect(container.querySelector('.wf-progress')?.textContent).toMatch(/Question 1 of 10/)
+      await advanceMs(1)
+      expect(container.querySelector('.wf-progress')?.textContent).toMatch(/Question 2 of 10/)
+
+      // Confirming End Game cancels the timer permanently.
+      await submitAnswer(container, true)
+      await click(controlButton(container, 'End Game')!)
+      const secondDialog = container.querySelector<HTMLElement>('[role="dialog"]')!
+      await click(controlButton(secondDialog, 'End game')!)
+      expect(onExit).toHaveBeenCalledTimes(1)
+      expect(container.querySelector('.wf-results')).toBeNull()
+      await advanceMs(5000)
+      expect(container.querySelector('.wf-results')).toBeNull()
+      expect(onExit).toHaveBeenCalledTimes(1)
+
+      // Unmounting before 2s clears the pending timer and fires no update.
+      const solo = await renderGame()
+      await submitAnswer(solo, true)
+      expect(vi.getTimerCount()).toBeGreaterThan(0)
+      const soloRoot = roots.pop()!
+      await act(async () => soloRoot.unmount())
+      expect(vi.getTimerCount()).toBe(0)
+      await advanceMs(5000)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('correct answer on question 10 auto-advances to the existing results screen after 2s without an 11th question', async () => {
+    vi.useFakeTimers()
+    try {
+      const container = await renderGame()
+      for (let q = 1; q <= 9; q++) {
+        await submitAnswer(container, true)
+        await click(submitOrThrow(container, 'Next question'))
+      }
+      expect(container.querySelector('.wf-progress')?.textContent).toMatch(/Question 10 of 10/)
+      await submitAnswer(container, true)
+      expect(container.querySelector('[role="status"]')).not.toBeNull()
+      expect(container.querySelector('.wf-results')).toBeNull()
+
+      await advanceMs(2000)
+      expect(container.querySelector('.wf-results')).not.toBeNull()
+      expect(container.querySelector('.wf-score')?.textContent).toMatch(/10\s*\/\s*10/)
+      expect(container.querySelector('.wf-slots')).toBeNull()
+
+      await advanceMs(3000)
+      expect(container.querySelector('.wf-score')?.textContent).toMatch(/10\s*\/\s*10/)
+
+      // Manual See results before 2s also stays on results.
+      await click(controlButton(container, 'Play Again')!)
+      for (let q = 1; q <= 9; q++) {
+        await submitAnswer(container, true)
+        await click(submitOrThrow(container, 'Next question'))
+      }
+      await submitAnswer(container, true)
+      await advanceMs(500)
+      await click(submitOrThrow(container, 'See results'))
+      expect(container.querySelector('.wf-score')?.textContent).toMatch(/10\s*\/\s*10/)
+      await advanceMs(3000)
+      expect(container.querySelector('.wf-score')?.textContent).toMatch(/10\s*\/\s*10/)
+      expect(container.querySelector('.wf-slots')).toBeNull()
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })
 
