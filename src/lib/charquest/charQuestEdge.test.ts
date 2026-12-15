@@ -34,13 +34,33 @@ let gameResultRows: { user_id: string; xp_awarded: number }[] = []
 let progressLookupStatus = 200
 let duplicateNextInsert = false
 let insertedRows: Record<string, unknown>[] = []
-let historyRows: { id: string; score: string; result: Record<string, string> }[] = []
+let historyRows: { id: string; score: string; result: Record<string, string>; game_enum?: string }[] = []
 let poolRows: { character: string; pinyin: string[]; complexity: number }[] = []
 let kimiPrompts: string[] = []
 let kimiReply = '[]'
 let kimiStatus = 200
 let characterInsertStatus = 201
 let insertedCharacterRows: { character: string; pinyin: string[]; complexity: number }[] = []
+let historyUrls: string[] = []
+let rpcCalls: { p_user_id: string; p_game_type: string; p_window_limit: number }[] = []
+let contextStatus = 200
+let contextOverride: { seen_characters: string[]; review_characters: string[] } | null = null
+
+function deriveContext(rows: { result: Record<string, string> }[]): { seen_characters: string[]; review_characters: string[] } {
+  const seen = new Set<string>()
+  const latestByChar = new Map<string, string>()
+  rows.slice(0, 10).forEach((row, setIndex) => {
+    for (const [character, outcome] of Object.entries(row.result)) {
+      seen.add(character)
+      if (!latestByChar.has(character)) latestByChar.set(character, `${setIndex}:${outcome}`)
+    }
+  })
+  const review = [...latestByChar.entries()]
+    .filter(([, v]) => v.endsWith(':n'))
+    .sort((a, b) => a[1].localeCompare(b[1]))
+    .map(([character]) => character)
+  return { seen_characters: [...seen], review_characters: review }
+}
 
 function jsonResponse(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
@@ -86,9 +106,22 @@ async function mockFetch(input: RequestInfo | URL, init?: RequestInit): Promise<
       gameResultRows.push({ user_id: String(row.user_id), xp_awarded: Number(row.xp_awarded) })
       return jsonResponse([{ id: `result-${insertedRows.length}` }], 201)
     }
-    if (url.includes('select=id,result,score')) return jsonResponse(historyRows)
+    if (url.includes('select=id,result,score')) {
+      historyUrls.push(url)
+      const gameMatch = /game_enum=eq\.([a-z_]+)/.exec(url)
+      const filtered = gameMatch ? historyRows.filter((r) => !r.game_enum || r.game_enum === gameMatch[1]) : historyRows
+      return jsonResponse(url.includes('limit=10') ? filtered.slice(0, 10) : filtered)
+    }
     if (progressLookupStatus !== 200) return jsonResponse({ error: 'db down' }, progressLookupStatus)
     return jsonResponse(gameResultRows.filter((r) => r.user_id === sessionUserId))
+  }
+  if (url.startsWith(`${SUPABASE_URL}/rest/v1/rpc/quest_set_context`)) {
+    if (contextStatus !== 200) return jsonResponse({ error: 'rpc failed' }, contextStatus)
+    const body = JSON.parse(String(init?.body)) as { p_user_id: string; p_game_type: string; p_window_limit: number }
+    rpcCalls.push(body)
+    if (contextOverride) return jsonResponse([contextOverride])
+    const scoped = historyRows.filter((r) => !r.game_enum || r.game_enum === body.p_game_type)
+    return jsonResponse([deriveContext(scoped)])
   }
   throw new Error(`unexpected fetch in char-quest edge test: ${url}`)
 }
@@ -133,12 +166,24 @@ beforeEach(() => {
   kimiStatus = 200
   characterInsertStatus = 201
   insertedCharacterRows = []
+  historyUrls = []
+  rpcCalls = []
+  contextStatus = 200
+  contextOverride = null
 })
 
-describe('char-quest edge GET /next-set retakes (CYJ-93)', () => {
-  it('calls Kimi with the 33%/66% caps and enforces 1 correct + 2 incorrect when Kimi echoes the prior run', async () => {
+describe('char-quest edge GET /next-set adaptive composition (CYJ-107)', () => {
+  const T1 = ['一', '二', '三', '四', '五', '六', '七', '八', '九', '十']
+  const T2 = ['人', '口', '手', '足', '目', '耳', '山', '水', '火', '木']
+  const makePool = (chars: string[], complexity = 1) =>
+    chars.map((c, i) => ({ character: c, pinyin: [`p${i}-${c}`], complexity }))
+  const generatedReply = (chars: string[], complexity = 1) =>
+    JSON.stringify(chars.map((c, i) => ({ character: c, pinyin: [`p${i}-${c}`], complexity })))
+  const charsOf = (body: { characters: { character: string }[] }) => body.characters.map((r) => r.character)
+
+  it('size=3 with 50% accuracy keeps tier 1: prompt carries target tier + 2 review items, Kimi omission falls back to 2 review + 1 unseen', async () => {
     sessionUserId = 'user-retake-pq'
-    poolRows = ['一', '二', '三', '四', '五'].map((c, i) => ({ character: c, pinyin: [`p${i}`], complexity: 1 }))
+    poolRows = makePool(['一', '二', '三', '四', '五'])
     historyRows = [{ id: 'h1', score: '2/4', result: { 一: 'y', 二: 'y', 三: 'n', 四: 'n' } }]
     kimiReply = '["一","二","三"]'
 
@@ -146,18 +191,16 @@ describe('char-quest edge GET /next-set retakes (CYJ-93)', () => {
     expect(res.status).toBe(200)
     const body = await res.json()
     expect(kimiPrompts).toHaveLength(1)
-    expect(kimiPrompts[0]).toContain('at most 1')
-    expect(kimiPrompts[0]).toContain('at most 2')
+    expect(kimiPrompts[0]).toMatch(/complexity tier: 1/i)
+    expect(kimiPrompts[0]).toContain('三、四')
     expect(body.fallback).toBe(true)
     expect(body.based_on_sessions).toEqual(['h1'])
-    const chars = body.characters.map((r: { character: string }) => r.character)
-    expect(chars.filter((c: string) => c === '一' || c === '二')).toHaveLength(1)
-    expect(chars.filter((c: string) => c === '三' || c === '四')).toHaveLength(2)
+    expect(charsOf(body)).toEqual(['三', '四', '五'])
   })
 
   it('first-time next-set skips Kimi and returns 3 complexity-1 rows', async () => {
     sessionUserId = 'user-first-pq'
-    poolRows = ['一', '二', '三', '四'].map((c, i) => ({ character: c, pinyin: [`p${i}`], complexity: 1 }))
+    poolRows = makePool(['一', '二', '三', '四'])
     const res = await handler!(request('/next-set?size=3&game=pinyin_quest'))
     expect(res.status).toBe(200)
     const body = await res.json()
@@ -165,37 +208,118 @@ describe('char-quest edge GET /next-set retakes (CYJ-93)', () => {
     expect(body.fallback).toBe(false)
     expect(body.characters).toHaveLength(3)
   })
+
+  it('reads at most 10 history rows (limit=10), passes p_window_limit=10 to the RPC, and returns 10 based_on_sessions for 12 stored sets', async () => {
+    sessionUserId = 'user-window-10'
+    poolRows = [...makePool(T1), ...makePool(T2, 2)]
+    historyRows = Array.from({ length: 12 }, (_, i) => ({
+      id: `h-${i + 1}`,
+      score: '8/10',
+      result: Object.fromEntries(T1.map((c, idx) => [c, idx < 8 ? 'y' : 'n'])),
+    }))
+    const res = await handler!(request('/next-set?size=10&game=char_quest'))
+    expect(res.status).toBe(200)
+    const body = await res.json()
+    expect(historyUrls[0]).toContain('limit=10')
+    expect(rpcCalls).toEqual([{ p_user_id: 'user-window-10', p_game_type: 'char_quest', p_window_limit: 10 }])
+    expect(body.based_on_sessions).toHaveLength(10)
+    expect(body.based_on_sessions[0]).toBe('h-1')
+    expect(body.based_on_sessions[9]).toBe('h-10')
+  })
+
+  it('maps an RPC failure to a loud 500', async () => {
+    contextStatus = 500
+    const res = await handler!(request('/next-set?size=10&game=char_quest'))
+    expect(res.status).toBe(500)
+  })
+
+  it('80% boundary: 8/10 with full tier-1 coverage promotes to tier 2 (2 review + 8 tier-2), while 7/10 retains tier 1', async () => {
+    sessionUserId = 'user-80-promote'
+    poolRows = [...makePool(T1), ...makePool(T2, 2)]
+    historyRows = [{ id: 'h80', score: '8/10', result: Object.fromEntries(T1.map((c, i) => [c, i < 8 ? 'y' : 'n'])) }]
+    const promoted = await handler!(request('/next-set?size=10&game=char_quest'))
+    const promotedBody = await promoted.json()
+    expect(kimiPrompts[0]).toMatch(/complexity tier: 2/i)
+    const promotedChars = charsOf(promotedBody)
+    expect(promotedChars).toHaveLength(10)
+    expect(promotedChars.filter((c) => T2.includes(c))).toHaveLength(8)
+    expect(promotedChars.filter((c) => ['九', '十'].includes(c))).toHaveLength(2)
+
+    sessionUserId = 'user-70-retain'
+    historyRows = [{ id: 'h70', score: '7/10', result: Object.fromEntries(T1.map((c, i) => [c, i < 7 ? 'y' : 'n'])) }]
+    const retained = await handler!(request('/next-set?size=10&game=char_quest'))
+    const retainedBody = await retained.json()
+    expect(retainedBody.characters.every((r: { complexity: number }) => r.complexity === 1)).toBe(true)
+  })
+
+  it('coverage gate: 100% accuracy with an unseen tier-1 character does NOT promote', async () => {
+    sessionUserId = 'user-coverage-gate'
+    poolRows = [...makePool(T1), ...makePool(T2, 2)]
+    contextOverride = { seen_characters: T1.slice(0, 9), review_characters: [] }
+    historyRows = [{ id: 'h100', score: '9/9', result: Object.fromEntries(T1.slice(0, 9).map((c) => [c, 'y'])) }]
+    const res = await handler!(request('/next-set?size=10&game=char_quest'))
+    const body = await res.json()
+    expect(kimiPrompts[0]).toMatch(/complexity tier: 1/i)
+    expect(charsOf(body)).toHaveLength(10)
+    expect(charsOf(body)).toContain('十')
+    expect(charsOf(body).filter((c) => T2.includes(c))).toHaveLength(0)
+  })
+
+  it('Pinyin Pop keeps its 16-tile grid: 2 review + 14 target-tier rows', async () => {
+    sessionUserId = 'user-pop-16'
+    const popPool = [
+      ...Array.from({ length: 20 }, (_, i) => String.fromCodePoint(0x4e00 + i)).map((character, i) => ({ character, pinyin: [`p${i}`], complexity: 1 })),
+      ...Array.from({ length: 20 }, (_, i) => String.fromCodePoint(0x5000 + i)).map((character, i) => ({ character, pinyin: [`q${i}`], complexity: 2 })),
+    ]
+    poolRows = popPool
+    const first16 = popPool.slice(0, 16).map((r) => r.character)
+    historyRows = [{ id: 'pp1', score: '14/16', result: Object.fromEntries(first16.map((c, i) => [c, i < 14 ? 'y' : 'n'])) }]
+    const res = await handler!(request('/next-set?size=16&game=pinyin_pop'))
+    const body = await res.json()
+    const chars = charsOf(body)
+    expect(chars).toHaveLength(16)
+    expect(new Set(chars).size).toBe(16)
+    expect(chars.filter((c) => popPool.filter((r) => r.complexity === 2).some((r) => r.character === c))).toHaveLength(14)
+    expect(chars.filter((c) => first16.slice(14).includes(c))).toHaveLength(2)
+  })
+
+  it('per-quest isolation: char_quest promotion does not change pinyin_quest or pinyin_pop tiers', async () => {
+    sessionUserId = 'user-isolated'
+    poolRows = [...makePool(T1), ...makePool(T2, 2)]
+    historyRows = [
+      { id: 'cq-1', game_enum: 'char_quest', score: '10/10', result: Object.fromEntries(T1.map((c) => [c, 'y'])) },
+      { id: 'pq-1', game_enum: 'pinyin_quest', score: '8/10', result: Object.fromEntries(T1.map((c, i) => [c, i < 8 ? 'y' : 'n'])) },
+      { id: 'pp-1', game_enum: 'pinyin_pop', score: '1/1', result: { 一: 'y' } },
+    ]
+    const cq = await (await handler!(request('/next-set?size=10&game=char_quest'))).json()
+    const pq = await (await handler!(request('/next-set?size=10&game=pinyin_quest'))).json()
+    const pp = await (await handler!(request('/next-set?size=16&game=pinyin_pop'))).json()
+
+    expect(cq.characters.filter((r: { complexity: number }) => r.complexity === 2)).toHaveLength(8)
+    expect(pq.characters.every((r: { complexity: number }) => r.complexity === 1)).toBe(true)
+    expect(pp.characters.every((r: { complexity: number }) => r.complexity === 1)).toBe(true)
+    expect(rpcCalls.map((c) => c.p_game_type)).toEqual(['char_quest', 'pinyin_quest', 'pinyin_pop'])
+  })
+
+  it('short Pinyin Quest pools refill at the learner targetTier rather than dropping to tier 1', async () => {
+    sessionUserId = 'user-pq-tier2-refill'
+    poolRows = [...makePool(T1), ...makePool(T2.slice(0, 4), 2)]
+    historyRows = [{ id: 'h1', score: '10/10', result: Object.fromEntries(T1.map((c) => [c, 'y'])) }]
+    kimiReply = generatedReply(['龘', '齉', '靐', '麤', '毳', '淼'], 2)
+    const res = await handler!(request('/next-set?size=10&game=pinyin_quest'))
+    expect(res.status).toBe(200)
+    expect(kimiPrompts[0]).toContain('complexity 2')
+    expect(insertedCharacterRows.every((r) => r.complexity === 2)).toBe(true)
+  })
 })
 
-describe('char-quest edge GET /next-set 10-question Pinyin Quest (CYJ-94)', () => {
+describe('char-quest edge GET /next-set 10-question Pinyin Quest (CYJ-94 generation)', () => {
   const POOL_CHARS = ['一', '二', '三', '四', '五', '六', '七', '八', '九', '十', '人', '口']
   const makePool = (chars: string[], complexity = 1) =>
     chars.map((c, i) => ({ character: c, pinyin: [`p${i}-${c}`], complexity }))
   const generatedReply = (chars: string[], complexity = 1) =>
     JSON.stringify(chars.map((c, i) => ({ character: c, pinyin: [`p${i}-${c}`], complexity })))
   const charsOf = (body: { characters: { character: string }[] }) => body.characters.map((r) => r.character)
-
-  it('GET /next-set?size=10&game=pinyin_quest returns 10 rows with 3 correct + 7 incorrect from the latest stored pinyin_quest row', async () => {
-    sessionUserId = 'user-cyj94-retake'
-    poolRows = makePool(POOL_CHARS)
-    historyRows = [
-      { id: 'h2', score: '4/12', result: { 一: 'y', 二: 'y', 三: 'y', 四: 'y', 五: 'n', 六: 'n', 七: 'n', 八: 'n', 九: 'n', 十: 'n', 人: 'n', 口: 'n' } },
-      { id: 'h1', score: '1/1', result: { 手: 'y' } },
-    ]
-    kimiReply = '["一","二","三","五","六","七","八","九","十","人"]'
-
-    const res = await handler!(request('/next-set?size=10&game=pinyin_quest'))
-    expect(res.status).toBe(200)
-    const body = await res.json()
-    expect(kimiPrompts).toHaveLength(1)
-    expect(kimiPrompts[0]).toMatch(/exactly 3 characters they got right/)
-    expect(body.fallback).toBe(false)
-    expect(body.based_on_sessions).toEqual(['h2', 'h1'])
-    expect(body.characters).toHaveLength(10)
-    expect(new Set(charsOf(body)).size).toBe(10)
-    expect(charsOf(body).filter((c) => ['一', '二', '三', '四'].includes(c))).toHaveLength(3)
-    expect(charsOf(body).filter((c) => ['五', '六', '七', '八', '九', '十', '人', '口'].includes(c))).toHaveLength(7)
-  })
 
   it('short first-time and retake pools call Kimi generation, POST new rows to /chinese_characters, and return 10 distinct questions with no repeats', async () => {
     // First-time: only 3 complexity-1 rows (+ 2 harder rows that must not pad a beginner).
@@ -212,7 +336,7 @@ describe('char-quest edge GET /next-set 10-question Pinyin Quest (CYJ-94)', () =
     expect(new Set(charsOf(firstBody)).size).toBe(10)
     expect(firstBody.characters.every((r: { complexity: number }) => r.complexity === 1)).toBe(true)
 
-    // Retake: 4 eligible rows + 6 generated → 10 distinct rows from a single Kimi call.
+    // Retake (50% accuracy → targetTier 1): 4 eligible rows + 6 generated → 10 distinct rows from a single Kimi call.
     sessionUserId = 'user-cyj94-retake-short'
     poolRows = makePool(['一', '二', '三', '四'])
     insertedCharacterRows = []
@@ -226,6 +350,7 @@ describe('char-quest edge GET /next-set 10-question Pinyin Quest (CYJ-94)', () =
     expect(retakeBody.fallback).toBe(true)
     expect(charsOf(retakeBody)).toHaveLength(10)
     expect(new Set(charsOf(retakeBody)).size).toBe(10)
+    expect(charsOf(retakeBody).filter((c) => ['三', '四'].includes(c))).toHaveLength(2)
     expect(charsOf(retakeBody).filter((c) => ['一', '二', '三', '四'].includes(c))).toHaveLength(4)
   })
 

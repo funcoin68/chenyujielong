@@ -35,7 +35,7 @@ describe('CYJ-64 first-pinyin-only responses', () => {
     { character: '好', pinyin: ['hǎo', 'hào'], complexity: 1 },
     { character: '长', pinyin: ['cháng', 'zhǎng'], complexity: 1 },
     { character: '一', pinyin: ['yī'], complexity: 1 },
-    { character: '学', pinyin: ['xué'], complexity: 4 },
+    { character: '学', pinyin: ['xué'], complexity: 1 },
   ]
 
   const assertFirstOnly = (rows: CharacterPoolRow[]) => {
@@ -45,7 +45,7 @@ describe('CYJ-64 first-pinyin-only responses', () => {
   }
 
   it('no-history path exposes only the first pinyin entry per character (AC #1)', () => {
-    const decision = nextSetDecision({ history: [], pool: polyPool, size: 3, llmOutput: null })
+    const decision = nextSetDecision({ history: [], pool: polyPool, size: 4, llmOutput: null })
     expect(decision.status).toBe(200)
     assertFirstOnly(decision.body.characters)
     expect(decision.body.characters.find((r) => r.character === '好')!.pinyin).toEqual(['hǎo'])
@@ -180,371 +180,23 @@ describe('CYJ-67 multi-run adaptivity (AC #1 freeze regression)', () => {
   })
 })
 
-describe('CYJ-66 pinyin_pop adaptivity (superseded by CYJ-93 caps)', () => {
-  // 32-char pool: the first 16 form a completable perfect run (every outcome
-  // correct); the last 16 are the fresh material the next set should draw
-  // from. All complexity 1 so deterministicSet orders purely by code point.
+describe('CYJ-107 Pinyin Pop 16-tile adaptive composition (supersedes CYJ-66/93)', () => {
   const POP_CHARS = [
     '一', '二', '三', '四', '五', '六', '七', '八',
     '九', '十', '人', '口', '手', '足', '目', '耳',
     '山', '水', '火', '木', '金', '土', '日', '月',
     '田', '石', '禾', '竹', '米', '刀', '弓', '车',
   ]
-  const popPool: CharacterPoolRow[] = POP_CHARS.map((c, i) => ({
-    character: c,
-    pinyin: [`p${i}`],
-    complexity: 1,
-  }))
-  const PERFECT_CHARS = POP_CHARS.slice(0, 16)
-  const FRESH_CHARS = POP_CHARS.slice(16)
-
-  const perfectHistory: SessionHistoryEntry[] = [
-    {
-      sessionId: 'pp-perfect',
-      score: '16/16',
-      results: PERFECT_CHARS.map((c) => ({ character: c, correct: true })),
-    },
+  const popPool: CharacterPoolRow[] = [
+    ...POP_CHARS.map((c, i) => ({ character: c, pinyin: [`p${i}`], complexity: 1 })),
+    ...['龘', '齉', '靐', '麤', '毳', '淼', '焱', '垚'].map((c, i) => ({ character: c, pinyin: [`h${i}`], complexity: 8 })),
   ]
-
-  const zeroIntersection = (rows: CharacterPoolRow[], chars: string[]) => {
-    const excluded = new Set(chars)
-    expect(rows.some((r) => excluded.has(r.character))).toBe(false)
-  }
-
-  it('perfect 16/16 run + LLM echoes all 16 → CYJ-93 caps at 5 correct repeats + 11 unseen, fallback: true', () => {
-    const decision = nextSetDecision({
-      history: perfectHistory,
-      pool: popPool,
-      size: 16,
-      llmOutput: [...PERFECT_CHARS],
-      game: 'pinyin_pop',
-    })
-    expect(decision.status).toBe(200)
-    expect(decision.body.characters).toHaveLength(16)
-    expect(decision.body.fallback).toBe(true)
-    const chars = decision.body.characters.map((r) => r.character)
-    expect(new Set(chars).size).toBe(16)
-    expect(chars.filter((c) => PERFECT_CHARS.includes(c))).toHaveLength(5)
-    expect(chars.filter((c) => FRESH_CHARS.includes(c))).toHaveLength(11)
-  })
-
-  it('perfect run + LLM returns 16 fresh chars → LLM set passes through in order, fallback: false, zero intersection (AC #1)', () => {
-    const decision = nextSetDecision({
-      history: perfectHistory,
-      pool: popPool,
-      size: 16,
-      llmOutput: [...FRESH_CHARS],
-      game: 'pinyin_pop',
-    })
-    expect(decision.body.characters.map((r) => r.character)).toEqual(FRESH_CHARS)
-    expect(decision.body.fallback).toBe(false)
-    zeroIntersection(decision.body.characters, PERFECT_CHARS)
-  })
-
-  it('perfect run + llmOutput: null → CYJ-93 deterministic mix of 5 correct repeats + 11 fresh rows', () => {
-    const decision = nextSetDecision({
-      history: perfectHistory,
-      pool: popPool,
-      size: 16,
-      llmOutput: null,
-      game: 'pinyin_pop',
-    })
-    expect(decision.body.characters).toHaveLength(16)
-    expect(decision.body.fallback).toBe(true)
-    const chars = decision.body.characters.map((r) => r.character)
-    expect(chars.filter((c) => PERFECT_CHARS.includes(c))).toHaveLength(5)
-    expect(chars.filter((c) => FRESH_CHARS.includes(c))).toHaveLength(11)
-  })
-
-  it('12/16 recent run (4 wrong) + LLM repeats 8 recent → wrong cap 2 exceeded, deterministic fallback', () => {
-    const recentChars = POP_CHARS.slice(0, 16)
-    const imperfectHistory: SessionHistoryEntry[] = [
-      {
-        sessionId: 'pp-imperfect',
-        score: '12/16',
-        results: recentChars.map((c, i) => ({ character: c, correct: i >= 4 })),
-      },
-    ]
-    const llmPicks = [...recentChars.slice(0, 8), ...FRESH_CHARS.slice(0, 8)]
-    const decision = nextSetDecision({
-      history: imperfectHistory,
-      pool: popPool,
-      size: 16,
-      llmOutput: llmPicks,
-      game: 'pinyin_pop',
-    })
-    expect(decision.body.fallback).toBe(true)
-    expect(decision.body.characters).toHaveLength(16)
-  })
-
-  it('1 prior run only → no error, 16 rows with ≤1 correct repeat + 15 fresh rows (AC #2)', () => {
-    const oneRun: SessionHistoryEntry[] = [
-      { sessionId: 'pp-1', score: '1/1', results: [{ character: '一', correct: true }] },
-    ]
-    const decision = nextSetDecision({
-      history: oneRun,
-      pool: popPool,
-      size: 16,
-      llmOutput: null,
-      game: 'pinyin_pop',
-    })
-    expect(decision.status).toBe(200)
-    expect(decision.body.based_on_sessions).toEqual(['pp-1'])
-    expect(decision.body.characters).toHaveLength(16)
-    expect(decision.body.fallback).toBe(true)
-    expect(decision.body.characters[0].character).toBe('一')
-  })
-
-  it('pool exhaustion: 16 popped + 2 fresh → 16 distinct rows topped up from rotated seen rows (AC #6)', () => {
-    const smallPool = popPool.slice(0, 18)
-    const decision = nextSetDecision({
-      history: perfectHistory,
-      pool: smallPool,
-      size: 16,
-      llmOutput: null,
-      game: 'pinyin_pop',
-    })
-    expect(decision.body.characters).toHaveLength(16)
-    expect(decision.body.fallback).toBe(true)
-    const returned = new Set(decision.body.characters.map((r) => r.character))
-    expect(returned.size).toBe(16)
-    expect(returned.has('山') && returned.has('水')).toBe(true)
-  })
-
-  it('char_quest follows the same CYJ-93 cap: perfect run + LLM echoes all 16 → fallback: true with ≤5 repeats', () => {
-    const decision = nextSetDecision({
-      history: perfectHistory,
-      pool: popPool,
-      size: 16,
-      llmOutput: [...PERFECT_CHARS],
-    })
-    expect(decision.body.fallback).toBe(true)
-    expect(decision.body.characters.filter((r) => PERFECT_CHARS.includes(r.character))).toHaveLength(5)
-  })
-})
-
-describe('CYJ-92 pinyin_quest unseen-first attempts (retakes updated to CYJ-94 3/7 split)', () => {
-  // 23-character pool, all complexity 1 so deterministicSet orders by code
-  // point. size 10 exercises the CYJ-94 3-correct / 7-incorrect retake target.
-  const PQ_CHARS = [
-    '一', '二', '三', '四', '五', '六', '七', '八', '九', '十',
-    '人', '口', '手', '足', '目', '耳', '山', '水', '火', '木',
-    '金', '土', '日',
-  ]
-  const pqPool: CharacterPoolRow[] = PQ_CHARS.map((c, i) => ({
-    character: c,
-    pinyin: [`p${i}`],
-    complexity: 1,
-  }))
-  const SIZE = 10
-  const SEEN_CHARS = PQ_CHARS.slice(0, 10)
-  const UNSEEN_CHARS = PQ_CHARS.slice(10)
-
-  const outcomes = (chars: string[], wrongAt: number[] = []) =>
-    chars.map((character, i) => ({ character, correct: !wrongAt.includes(i) }))
-
-  const mostlyCorrectHistory: SessionHistoryEntry[] = [
-    { sessionId: 'pq-mostly', score: '7/10', results: outcomes(SEEN_CHARS, [0, 3, 7]) },
-  ]
-  const perfectHistory: SessionHistoryEntry[] = [
-    { sessionId: 'pq-perfect', score: '10/10', results: outcomes(SEEN_CHARS) },
-  ]
-
-  const expectCappedMix = (decision: ReturnType<typeof nextSetDecision>, expectedCorrect: number, expectedWrong: number, minUnseen: number) => {
-    const chars = decision.body.characters.map((r) => r.character)
-    expect(decision.status).toBe(200)
-    expect(decision.body.fallback).toBe(true)
-    expect(chars).toHaveLength(SIZE)
-    expect(new Set(chars).size).toBe(SIZE)
-    const correctSet = new Set(SEEN_CHARS.filter((c) => !['一', '四', '八'].includes(c)))
-    const wrongSet = new Set(['一', '四', '八'])
-    expect(chars.filter((c) => correctSet.has(c)).length).toBe(expectedCorrect)
-    expect(chars.filter((c) => wrongSet.has(c)).length).toBe(expectedWrong)
-    expect(chars.filter((c) => UNSEEN_CHARS.includes(c)).length).toBeGreaterThanOrEqual(minUnseen)
-  }
-
-  it('mostly-correct (7/10) prior run + LLM echoes seen chars → 3 correct + 3 wrong + 4 unseen, fallback: true', () => {
-    const decision = nextSetDecision({
-      history: mostlyCorrectHistory,
-      pool: pqPool,
-      size: SIZE,
-      llmOutput: [...SEEN_CHARS],
-      game: 'pinyin_quest',
-    })
-    expectCappedMix(decision, 3, 3, 4)
-    expect(decision.body.based_on_sessions).toEqual(['pq-mostly'])
-  })
-
-  it('entirely-correct (10/10) prior run + LLM echoes seen chars → 3 correct + 7 unseen, fallback: true', () => {
-    const decision = nextSetDecision({
-      history: perfectHistory,
-      pool: pqPool,
-      size: SIZE,
-      llmOutput: [...SEEN_CHARS],
-      game: 'pinyin_quest',
-    })
-    const chars = decision.body.characters.map((r) => r.character)
-    expect(decision.body.fallback).toBe(true)
-    expect(chars.filter((c) => SEEN_CHARS.includes(c))).toHaveLength(3)
-    expect(chars.filter((c) => UNSEEN_CHARS.includes(c))).toHaveLength(7)
-  })
-
-  it('LLM picks 3 seen + 7 unseen (mixed with duplicates) → LLM order kept, fallback: false', () => {
-    const sevenUnseen = UNSEEN_CHARS.slice(0, 7)
-    const seenPicks = SEEN_CHARS.slice(0, 3)
-    const llmOutput = [seenPicks[0], sevenUnseen[0], sevenUnseen[1], sevenUnseen[0], ...seenPicks.slice(1), ...sevenUnseen.slice(2)]
-    const decision = nextSetDecision({
-      history: perfectHistory,
-      pool: pqPool,
-      size: SIZE,
-      llmOutput,
-      game: 'pinyin_quest',
-    })
-    expect(decision.status).toBe(200)
-    expect(decision.body.characters.map((r) => r.character)).toEqual([seenPicks[0], sevenUnseen[0], sevenUnseen[1], ...seenPicks.slice(1), ...sevenUnseen.slice(2)])
-    expect(decision.body.fallback).toBe(false)
-  })
-
-  it('CYJ-94: LLM picks 1 seen + 9 unseen (under the 3-correct target) → deterministic 3/7 fallback, fallback: true', () => {
-    const decision = nextSetDecision({
-      history: perfectHistory,
-      pool: pqPool,
-      size: SIZE,
-      llmOutput: [SEEN_CHARS[0], ...UNSEEN_CHARS.slice(0, 9)],
-      game: 'pinyin_quest',
-    })
-    expect(decision.body.fallback).toBe(true)
-    expect(decision.body.characters.filter((r) => SEEN_CHARS.includes(r.character))).toHaveLength(3)
-    expect(decision.body.characters.filter((r) => UNSEEN_CHARS.includes(r.character))).toHaveLength(7)
-  })
-
-  it('null LLM → unseen rows always lead the shortfall after the previous-run picks', () => {
-    const mostly = nextSetDecision({ history: mostlyCorrectHistory, pool: pqPool, size: SIZE, llmOutput: null, game: 'pinyin_quest' })
-    const perfect = nextSetDecision({ history: perfectHistory, pool: pqPool, size: SIZE, llmOutput: null, game: 'pinyin_quest' })
-    expectCappedMix(mostly, 3, 3, 4)
-    const perfectChars = perfect.body.characters.map((r) => r.character)
-    expect(perfect.body.fallback).toBe(true)
-    expect(perfectChars.filter((c) => UNSEEN_CHARS.includes(c))).toHaveLength(7)
-  })
-
-  it('fewer unseen (3) than size (10) → 3 unseen + capped recent picks + other seen fillers, distinct, status 200 (null LLM)', () => {
-    // 20 seen + 3 unseen in a 23-row pool.
-    const history: SessionHistoryEntry[] = [
-      { sessionId: 'pq-1', score: '10/10', results: outcomes(PQ_CHARS.slice(0, 10)) },
-      { sessionId: 'pq-2', score: '6/10', results: outcomes(PQ_CHARS.slice(10, 20), [1, 4, 6, 8]) },
-    ]
-    const unseenTail = PQ_CHARS.slice(20)
-    const decision = nextSetDecision({ history, pool: pqPool, size: SIZE, llmOutput: null, game: 'pinyin_quest' })
-    expect(decision.status).toBe(200)
-    expect(decision.body.fallback).toBe(true)
-    const chars = decision.body.characters.map((r) => r.character)
-    expect(chars).toHaveLength(SIZE)
-    expect(new Set(chars).size).toBe(SIZE)
-    for (const c of unseenTail) expect(chars).toContain(c)
-  })
-
-  it('fewer unseen (3) than size (10) + LLM echoes all-seen correct chars → capped mix + all 3 unseen, status 200', () => {
-    const history: SessionHistoryEntry[] = [
-      { sessionId: 'pq-1', score: '10/10', results: outcomes(PQ_CHARS.slice(0, 10)) },
-      { sessionId: 'pq-2', score: '6/10', results: outcomes(PQ_CHARS.slice(10, 20), [1, 4, 6, 8]) },
-    ]
-    const decision = nextSetDecision({
-      history,
-      pool: pqPool,
-      size: SIZE,
-      llmOutput: [...PQ_CHARS.slice(0, 20)],
-      game: 'pinyin_quest',
-    })
-    expect(decision.status).toBe(200)
-    expect(decision.body.fallback).toBe(true)
-    const chars = decision.body.characters.map((r) => r.character)
-    expect(chars).toHaveLength(SIZE)
-    expect(new Set(chars).size).toBe(SIZE)
-    for (const c of PQ_CHARS.slice(20)) expect(chars).toContain(c)
-  })
-
-  it('tiny pool (fewer rows than size) with 2 unseen → returns the whole pool (unseen + seen)', () => {
-    const tinyPool = pqPool.slice(0, 8)
-    const seenTiny = PQ_CHARS.slice(0, 6)
-    const decision = nextSetDecision({
-      history: [{ sessionId: 'pq-tiny', score: '4/6', results: outcomes(seenTiny, [2, 5]) }],
-      pool: tinyPool,
-      size: SIZE,
-      llmOutput: null,
-      game: 'pinyin_quest',
-    })
-    expect(decision.status).toBe(200)
-    const chars = decision.body.characters.map((r) => r.character)
-    expect(chars).toHaveLength(8)
-    expect(chars).toEqual(expect.arrayContaining(PQ_CHARS.slice(0, 8)))
-  })
-
-  it('all eligible characters seen → still returns size rows and rotates consecutive attempts', () => {
-    const allSeenPool = pqPool.slice(0, 15)
-    const history1: SessionHistoryEntry[] = [
-      { sessionId: 'pq-all-1', score: '13/15', results: outcomes(PQ_CHARS.slice(0, 15), [0, 7]) },
-    ]
-    const run1 = nextSetDecision({ history: history1, pool: allSeenPool, size: SIZE, llmOutput: null, game: 'pinyin_quest' })
-    expect(run1.status).toBe(200)
-    expect(run1.body.fallback).toBe(true)
-    expect(run1.body.characters).toHaveLength(SIZE)
-
-    const run1Chars = run1.body.characters.map((r) => r.character)
-    const history2: SessionHistoryEntry[] = [
-      history1[0],
-      { sessionId: 'pq-all-2', score: '8/10', results: outcomes(run1Chars, [2, 5]) },
-    ]
-    const run2 = nextSetDecision({ history: history2, pool: allSeenPool, size: SIZE, llmOutput: null, game: 'pinyin_quest' })
-    expect(run2.status).toBe(200)
-    expect(run2.body.characters).toHaveLength(SIZE)
-    expect(run2.body.characters.map((r) => r.character)).not.toEqual(run1Chars)
-  })
-
-  it('all eligible characters seen in a tiny pool (pool.length ≤ size) → returns the whole pool', () => {
-    const tinyPool = pqPool.slice(0, 6)
-    const decision = nextSetDecision({
-      history: [{ sessionId: 'pq-all-tiny', score: '6/6', results: outcomes(PQ_CHARS.slice(0, 6)) }],
-      pool: tinyPool,
-      size: SIZE,
-      llmOutput: null,
-      game: 'pinyin_quest',
-    })
-    expect(decision.status).toBe(200)
-    const chars = decision.body.characters.map((r) => r.character)
-    expect(chars).toHaveLength(6)
-    expect(chars).toEqual(expect.arrayContaining(PQ_CHARS.slice(0, 6)))
-  })
-
-  it('char_quest and pinyin_pop keep CYJ-93 caps: within-cap LLM picks pass through, and short unseen sets pad with seen fillers', () => {
-    const withinCap = [SEEN_CHARS[0], SEEN_CHARS[1], ...UNSEEN_CHARS.slice(0, 8)]
-    for (const game of ['char_quest', 'pinyin_pop'] as const) {
-      const echoed = nextSetDecision({ history: mostlyCorrectHistory, pool: pqPool, size: SIZE, llmOutput: withinCap, game })
-      expect(echoed.body.fallback).toBe(false)
-      expect(echoed.body.characters.map((r) => r.character)).toEqual(withinCap)
-    }
-
-    const shortHistory: SessionHistoryEntry[] = [
-      { sessionId: 'cq-1', score: '10/10', results: outcomes(PQ_CHARS.slice(0, 10)) },
-      { sessionId: 'cq-2', score: '6/10', results: outcomes(PQ_CHARS.slice(10, 20), [1, 4, 6, 8]) },
-    ]
-    const shortSet = nextSetDecision({ history: shortHistory, pool: pqPool, size: SIZE, llmOutput: null, game: 'char_quest' })
-    const shortChars = shortSet.body.characters.map((r) => r.character)
-    expect(shortChars).toHaveLength(10)
-    for (const c of PQ_CHARS.slice(20)) expect(shortChars).toContain(c)
-  })
-})
-
-describe('CYJ-94 Pinyin Quest 10-question attempts and 3/7 retakes', () => {
-  const CHARS = [
-    '一', '二', '三', '四', '五', '六', '七', '八', '九', '十',
-    '人', '口', '手', '足', '目', '耳', '山', '水', '火', '木',
-    '金', '土', '日', '月',
-  ]
-  const bigPool: CharacterPoolRow[] = CHARS.map((c, i) => ({ character: c, pinyin: [`p${i}`], complexity: 1 }))
+  const TIER1 = POP_CHARS.slice(0, 16)
+  const TIER8 = popPool.filter((r) => r.complexity === 8).map((r) => r.character)
   const charsOf = (decision: ReturnType<typeof nextSetDecision>) => decision.body.characters.map((r) => r.character)
-  const countIn = (chars: string[], subset: string[]) => chars.filter((c) => subset.includes(c)).length
-  const session = (sessionId: string, correct: string[], wrong: string[] = []): SessionHistoryEntry => ({
-    sessionId,
+
+  const session = (id: string, correct: string[], wrong: string[] = []): SessionHistoryEntry => ({
+    sessionId: id,
     score: `${correct.length}/${correct.length + wrong.length}`,
     results: [
       ...correct.map((character) => ({ character, correct: true })),
@@ -552,213 +204,162 @@ describe('CYJ-94 Pinyin Quest 10-question attempts and 3/7 retakes', () => {
     ],
   })
 
-  it('CYJ-94 AC #1: pinyin_quest first-time attempt with ≥10 complexity-1 rows returns exactly 10 distinct rows (fallback: false)', () => {
-    const mixedPool = [...bigPool.slice(0, 12), { character: '龘', pinyin: ['dá'], complexity: 9 }]
-    const decision = nextSetDecision({ history: [], pool: mixedPool, size: 10, llmOutput: null, game: 'pinyin_quest' })
+  it('16/16 perfect run + unseen tier-1 rows remaining → stays tier 1 and serves 16 unseen rows, fallback: false', () => {
+    const decision = nextSetDecision({
+      history: [session('pp-perfect', TIER1)],
+      pool: popPool,
+      size: 16,
+      llmOutput: POP_CHARS.slice(16),
+      game: 'pinyin_pop',
+    })
     expect(decision.status).toBe(200)
+    expect(decision.body.characters.map((r) => r.character)).toEqual(POP_CHARS.slice(16))
     expect(decision.body.fallback).toBe(false)
+  })
+
+  it('>=80% with all tier-1 characters seen → promotes to tier 8 (nearest non-empty higher tier): 2 review + 14 tier-8 rows = 16', () => {
+    const wrong = ['一', '二']
+    const history = [session('pp-promote', TIER1.filter((c) => !wrong.includes(c)), wrong)]
+    const decision = nextSetDecision({ history, pool: popPool, size: 16, llmOutput: null, game: 'pinyin_pop' })
     const chars = charsOf(decision)
-    expect(chars).toHaveLength(10)
-    expect(new Set(chars).size).toBe(10)
-    expect(decision.body.characters.every((r) => r.complexity === 1)).toBe(true)
+    expect(decision.body.fallback).toBe(true)
+    expect(chars).toHaveLength(16)
+    expect(new Set(chars).size).toBe(16)
+    expect(chars.filter((c) => TIER8.includes(c))).toHaveLength(14)
+    expect(chars.filter((c) => wrong.includes(c))).toHaveLength(2)
   })
 
-  it('CYJ-94 AC #2/#3: pinyin_quest size-10 retake with ≥3 correct + ≥7 incorrect in history[0] returns exactly 3 recent-correct + 7 recent-incorrect', () => {
-    const recentCorrect = ['一', '二', '三', '四']
-    const recentWrong = ['五', '六', '七', '八', '九', '十', '人', '口']
-    const history = [session('latest', recentCorrect, recentWrong), session('older', ['手', '足'])]
-
-    for (const llmOutput of [null, [...recentCorrect, ...recentWrong, '手', '足']]) {
-      const decision = nextSetDecision({ history, pool: bigPool, size: 10, llmOutput, game: 'pinyin_quest' })
-      expect(decision.status).toBe(200)
-      expect(decision.body.fallback).toBe(true)
-      expect(decision.body.based_on_sessions).toEqual(['latest', 'older'])
-      const chars = charsOf(decision)
-      expect(chars).toHaveLength(10)
-      expect(new Set(chars).size).toBe(10)
-      expect(countIn(chars, recentCorrect)).toBe(3)
-      expect(countIn(chars, recentWrong)).toBe(7)
-      expect(countIn(chars, ['手', '足'])).toBe(0)
-    }
-
-    // A valid 3-correct + 7-incorrect LLM reply passes through in LLM order.
-    const llmSet = ['五', '一', '六', '二', '七', '三', '八', '九', '十', '人']
-    const valid = nextSetDecision({ history, pool: bigPool, size: 10, llmOutput: llmSet, game: 'pinyin_quest' })
-    expect(valid.body.fallback).toBe(false)
-    expect(charsOf(valid)).toEqual(llmSet)
-
-    // A 4-correct + 6-incorrect LLM reply violates the 3/7 split → deterministic 3/7.
-    const invalid = nextSetDecision({ history, pool: bigPool, size: 10, llmOutput: ['一', '二', '三', '四', '五', '六', '七', '八', '九', '十'], game: 'pinyin_quest' })
-    expect(invalid.body.fallback).toBe(true)
-    expect(countIn(charsOf(invalid), recentCorrect)).toBe(3)
-    expect(countIn(charsOf(invalid), recentWrong)).toBe(7)
+  it('valid LLM output with the 2 required review items + 14 target-tier items passes through in LLM order', () => {
+    const history = [session('pp-llm', TIER1.filter((c) => c !== '一' && c !== '二'), ['一', '二'])]
+    const llmSet = ['二', TIER8[0], '一', ...TIER8.slice(1, 14)]
+    const decision = nextSetDecision({ history, pool: popPool, size: 16, llmOutput: llmSet, game: 'pinyin_pop' })
+    expect(decision.body.fallback).toBe(false)
+    expect(charsOf(decision)).toEqual(llmSet)
   })
 
-  it('CYJ-94 AC #4: short correct category (1 correct, 7 incorrect) fills 2 unseen first, then other seen', () => {
-    const recentCorrect = ['一']
-    const recentWrong = ['二', '三', '四', '五', '六', '七', '八']
-    const history = [session('latest', recentCorrect, recentWrong), session('older', ['人', '口'])]
-    // 10 pool rows: 8 recent + 2 unseen (九, 十) → both unseen slots fill the 2 remaining.
-    const unseenPool = bigPool.slice(0, 10)
-    const withUnseen = nextSetDecision({ history, pool: unseenPool, size: 10, llmOutput: null, game: 'pinyin_quest' })
-    expect(charsOf(withUnseen)).toHaveLength(10)
-    expect(new Set(charsOf(withUnseen)).size).toBe(10)
-    expect(charsOf(withUnseen)).toEqual(expect.arrayContaining(['一', '二', '三', '四', '五', '六', '七', '八', '九', '十']))
-    expect(countIn(charsOf(withUnseen), ['人', '口'])).toBe(0)
+  it('LLM output omitting a required review item or dropping to tier 1 after promotion falls back deterministically', () => {
+    const history = [session('pp-bad-llm', TIER1.filter((c) => c !== '一' && c !== '二'), ['一', '二'])]
+    const missingReview = nextSetDecision({
+      history,
+      pool: popPool,
+      size: 16,
+      llmOutput: TIER8.slice(0, 16),
+      game: 'pinyin_pop',
+    })
+    expect(missingReview.body.fallback).toBe(true)
+    expect(charsOf(missingReview)).toHaveLength(16)
 
-    // Only 1 unseen row (九) in the pool: the last slot comes from older-seen 人.
-    const tightPool = [...bigPool.slice(0, 9), bigPool[10]]
-    const withSeenFill = nextSetDecision({ history, pool: tightPool, size: 10, llmOutput: null, game: 'pinyin_quest' })
-    const chars = charsOf(withSeenFill)
-    expect(chars).toHaveLength(10)
-    expect(new Set(chars).size).toBe(10)
-    expect(countIn(chars, ['九'])).toBe(1)
-    expect(countIn(chars, ['人', '口'])).toBe(1)
-  })
-
-  it('CYJ-94 AC #4: missing incorrect category (3 correct, 0 incorrect) fills 7 unseen, or other seen when unseen run out', () => {
-    const recentCorrect = ['一', '二', '三']
-    const unseenChars = ['四', '五', '六', '七', '八', '九', '十']
-    const olderSeen = ['人', '口', '手', '足']
-    const history = [session('latest', recentCorrect), session('older', olderSeen)]
-
-    const allUnseen = nextSetDecision({ history, pool: bigPool, size: 10, llmOutput: null, game: 'pinyin_quest' })
-    expect(allUnseen.body.fallback).toBe(true)
-    const allChars = charsOf(allUnseen)
-    expect(allChars).toHaveLength(10)
-    expect(new Set(allChars).size).toBe(10)
-    expect(countIn(allChars, recentCorrect)).toBe(3)
-    expect(countIn(allChars, unseenChars)).toBe(7)
-    expect(countIn(allChars, olderSeen)).toBe(0)
-
-    // Only 4 unseen rows (七..十) in the pool; the remaining 3 slots come from older-seen rows.
-    const shortUnseenPool = [...bigPool.slice(0, 3), ...bigPool.slice(6, 10), ...bigPool.slice(10, 14)]
-    const filled = nextSetDecision({ history, pool: shortUnseenPool, size: 10, llmOutput: null, game: 'pinyin_quest' })
-    const chars = charsOf(filled)
-    expect(chars).toHaveLength(10)
-    expect(new Set(chars).size).toBe(10)
-    expect(countIn(chars, recentCorrect)).toBe(3)
-    expect(countIn(chars, CHARS.slice(6, 10))).toBe(4)
-    expect(countIn(chars, olderSeen)).toBe(3)
+    const tierRegression = nextSetDecision({
+      history,
+      pool: popPool,
+      size: 16,
+      llmOutput: ['一', '二', ...POP_CHARS.slice(2, 16)],
+      game: 'pinyin_pop',
+    })
+    expect(tierRegression.body.fallback).toBe(true)
+    expect(charsOf(tierRegression).filter((c) => TIER8.includes(c))).toHaveLength(14)
   })
 })
 
-describe('CYJ-93 retake reinforcement (33% correct / 66% incorrect caps)', () => {
+describe('CYJ-107 10-question adaptive composition (supersedes CYJ-92/93/94)', () => {
   const CHARS = [
     '一', '二', '三', '四', '五', '六', '七', '八', '九', '十',
     '人', '口', '手', '足', '目', '耳', '山', '水', '火', '木',
     '金', '土', '日', '月',
   ]
-  const bigPool: CharacterPoolRow[] = CHARS.map((c, i) => ({ character: c, pinyin: [`p${i}`], complexity: 1 }))
-  const rowsOf = (chars: string[]) => chars.map((character) => bigPool.find((r) => r.character === character)!)
+  const bigPool: CharacterPoolRow[] = [
+    ...CHARS.slice(0, 10).map((c, i) => ({ character: c, pinyin: [`t1-${i}`], complexity: 1 })),
+    ...CHARS.slice(10, 20).map((c, i) => ({ character: c, pinyin: [`t2-${i}`], complexity: 2 })),
+    ...CHARS.slice(20).map((c, i) => ({ character: c, pinyin: [`t3-${i}`], complexity: 3 })),
+  ]
+  const T1 = CHARS.slice(0, 10)
+  const T2 = CHARS.slice(10, 20)
+  const T3 = CHARS.slice(20)
   const charsOf = (decision: ReturnType<typeof nextSetDecision>) => decision.body.characters.map((r) => r.character)
   const countIn = (chars: string[], subset: string[]) => chars.filter((c) => subset.includes(c)).length
-
-  it('AC #1: pinyin_quest size=3 with ≥1 correct + ≥2 incorrect returns 1 correct + 2 incorrect even when LLM echoes all-seen', () => {
-    const correct = ['一', '二', '三']
-    const wrong = ['四', '五', '六', '七']
-    const decision = nextSetDecision({
-      history: [{ sessionId: 'r1', score: '3/7', results: [...correct.map((c) => ({ character: c, correct: true })), ...wrong.map((c) => ({ character: c, correct: false }))] }],
-      pool: bigPool,
-      size: 3,
-      llmOutput: [...correct, ...wrong],
-      game: 'pinyin_quest',
-    })
-    expect(decision.status).toBe(200)
-    expect(decision.body.fallback).toBe(true)
-    const chars = charsOf(decision)
-    expect(chars).toHaveLength(3)
-    expect(new Set(chars).size).toBe(3)
-    expect(countIn(chars, correct)).toBe(1)
-    expect(countIn(chars, wrong)).toBe(2)
+  const session = (id: string, correct: string[], wrong: string[] = []): SessionHistoryEntry => ({
+    sessionId: id,
+    score: `${correct.length}/${correct.length + wrong.length}`,
+    results: [
+      ...correct.map((character) => ({ character, correct: true })),
+      ...wrong.map((character) => ({ character, correct: false })),
+    ],
   })
 
-  it('AC #2a: short correct category (0 correct, ≥2 incorrect) fills from unseen eligible characters before other seen', () => {
-    const wrong = ['一', '二', '三']
-    const decision = nextSetDecision({
-      history: [{ sessionId: 'r1', score: '0/3', results: wrong.map((character) => ({ character, correct: false })) }],
-      pool: bigPool,
-      size: 3,
-      llmOutput: null,
-      game: 'pinyin_quest',
-    })
-    const chars = charsOf(decision)
-    expect(chars).toHaveLength(3)
-    expect(countIn(chars, wrong)).toBe(2)
-    expect(countIn(chars, CHARS.slice(3))).toBe(1)
-  })
-
-  it('AC #2b: short incorrect category (1 correct, 1 incorrect) fills unseen first, then other seen eligible rows — 3 distinct', () => {
-    // Unseen = 五, 六 (2 rows) < 3-question shortfall of 2? Here shortfall is 1:
-    // use a pool where only 1 unseen remains so the last slot comes from other seen rows.
-    const pool = rowsOf(['一', '二', '三', '四'])
-    const history: SessionHistoryEntry[] = [
-      { sessionId: 'r1', score: '1/2', results: [{ character: '一', correct: true }, { character: '二', correct: false }] },
-      { sessionId: 'r2', score: '0/1', results: [{ character: '三', correct: false }] },
-    ]
-    const decision = nextSetDecision({ history, pool, size: 3, llmOutput: null, game: 'pinyin_quest' })
-    expect(decision.status).toBe(200)
-    expect(decision.body.fallback).toBe(true)
-    const chars = charsOf(decision)
-    expect(new Set(chars).size).toBe(3)
-    expect(chars).toEqual(expect.arrayContaining(['一', '二', '四']))
-  })
-
-  it('AC #3: first-time runs for all three games keep unseen-first complexity-1 selection (size=3 pinyin_quest, fallback: false)', () => {
-    const mixedPool = [...bigPool.slice(0, 3), { character: '龘', pinyin: ['dá'], complexity: 9 }]
-    for (const [game, size] of [['char_quest', 2], ['pinyin_quest', 3], ['pinyin_pop', 2]] as const) {
-      const decision = nextSetDecision({ history: [], pool: mixedPool, size, llmOutput: null, game })
+  it('first-time attempt for all three games returns exactly 10 (or 16) distinct complexity-1 rows, fallback: false', () => {
+    for (const [game, size] of [['char_quest', 10], ['pinyin_quest', 10], ['pinyin_pop', 16]] as const) {
+      const decision = nextSetDecision({ history: [], pool: bigPool, size, llmOutput: null, game })
       expect(decision.body.fallback).toBe(false)
       expect(decision.body.characters).toHaveLength(size)
+      expect(new Set(charsOf(decision)).size).toBe(size)
       expect(decision.body.characters.every((r) => r.complexity === 1)).toBe(true)
     }
   })
 
-  it('AC #4: exhausted pool (1/1 correct, 0 incorrect, all seen) still returns 3 distinct repeats and rotates; tiny pool returns whole pool', () => {
-    const smallPool = rowsOf(['一', '二', '三', '四'])
-    const history1 = [{ sessionId: 'r1', score: '1/1', results: [{ character: '一', correct: true }] }]
-    const run1 = nextSetDecision({ history: history1, pool: smallPool, size: 3, llmOutput: null, game: 'pinyin_quest' })
-    expect(run1.status).toBe(200)
-    expect(new Set(charsOf(run1)).size).toBe(3)
-
-    const history2 = [
-      { sessionId: 'r2', score: '2/3', results: [{ character: '二', correct: true }, { character: '三', correct: true }, { character: '四', correct: false }] },
-      ...history1,
-    ]
-    const run2 = nextSetDecision({ history: history2, pool: smallPool, size: 3, llmOutput: null, game: 'pinyin_quest' })
-    expect(run2.status).toBe(200)
-    expect(new Set(charsOf(run2)).size).toBe(3)
-    expect(charsOf(run2)).not.toEqual(charsOf(run1))
-
-    const tiny = nextSetDecision({ history: history1, pool: rowsOf(['一', '二']), size: 3, llmOutput: null, game: 'pinyin_quest' })
-    expect(tiny.status).toBe(200)
-    expect(charsOf(tiny)).toHaveLength(2)
+  it('80% boundary with full tier-1 coverage promotes to tier 2: 2 review + 8 unseen tier-2 rows = 10', () => {
+    const history = [session('s1', T1.slice(0, 8), T1.slice(8))]
+    const decision = nextSetDecision({ history, pool: bigPool, size: 10, llmOutput: null, game: 'char_quest' })
+    const chars = charsOf(decision)
+    expect(decision.body.fallback).toBe(true)
+    expect(chars).toHaveLength(10)
+    expect(new Set(chars).size).toBe(10)
+    expect(countIn(chars, T2)).toBe(8)
+    expect(countIn(chars, ['九', '十'])).toBe(2)
   })
 
-  it('scaled caps: 6 correct + 4 wrong yields ≤2 correct + ≤2 wrong from that run (size 10 and 16), topped up with unseen; pinyin_pop returns 16 distinct rows', () => {
-    const correct = CHARS.slice(0, 6)
-    const wrong = CHARS.slice(6, 10)
-    const history = [{ sessionId: 'r1', score: '6/10', results: [...correct.map((character) => ({ character, correct: true })), ...wrong.map((character) => ({ character, correct: false }))] }]
-    for (const [game, size] of [['char_quest', 10], ['pinyin_pop', 16]] as const) {
-      const echoed = nextSetDecision({ history, pool: bigPool, size, llmOutput: [...correct, ...wrong], game })
-      expect(echoed.body.fallback).toBe(true)
-      const chars = charsOf(echoed)
-      expect(new Set(chars).size).toBe(size)
-      expect(countIn(chars, correct)).toBeLessThanOrEqual(2)
-      expect(countIn(chars, wrong)).toBeLessThanOrEqual(2)
-      expect(countIn(chars, CHARS.slice(10))).toBeGreaterThan(0)
-    }
+  it('below 80% retains tier 1 even with full coverage: 2 review + 8 unseen tier-1 rows', () => {
+    const history = [session('s1', T1.slice(0, 7), T1.slice(7))]
+    const decision = nextSetDecision({ history, pool: bigPool, size: 10, llmOutput: null, game: 'pinyin_quest' })
+    const chars = charsOf(decision)
+    expect(countIn(chars, T1)).toBe(10)
+    expect(countIn(chars, T2)).toBe(0)
   })
 
-  it('LLM set within caps passes through (fallback: false); exceeding the correct cap falls back (fallback: true)', () => {
-    const history = [{ sessionId: 'r1', score: '2/4', results: [{ character: '一', correct: true }, { character: '二', correct: true }, { character: '三', correct: false }, { character: '四', correct: false }] }]
-    const within = nextSetDecision({ history, pool: bigPool, size: 3, llmOutput: ['一', '三', '五'], game: 'pinyin_quest' })
-    expect(within.body.fallback).toBe(false)
-    expect(charsOf(within)).toEqual(['一', '三', '五'])
+  it('100% accuracy without full tier-1 coverage retains tier 1 and serves the unseen tier-1 rows first', () => {
+    const history = [session('s1', T1.slice(0, 9))]
+    const decision = nextSetDecision({ history, pool: bigPool, size: 10, llmOutput: null, game: 'char_quest' })
+    const chars = charsOf(decision)
+    expect(chars).toHaveLength(10)
+    expect(countIn(chars, T1)).toBe(10)
+    expect(chars).toContain('十')
+  })
 
-    const overCap = nextSetDecision({ history, pool: bigPool, size: 3, llmOutput: ['一', '二', '五'], game: 'pinyin_quest' })
-    expect(overCap.body.fallback).toBe(true)
-    expect(countIn(charsOf(overCap), ['一', '二'])).toBe(1)
+  it('a valid LLM set containing the required review items + target-tier rows passes through in LLM order', () => {
+    const history = [session('s1', T1.slice(0, 8), T1.slice(8))]
+    const llmSet = ['十', T2[0], '九', ...T2.slice(1, 8)]
+    const decision = nextSetDecision({ history, pool: bigPool, size: 10, llmOutput: llmSet, game: 'pinyin_quest' })
+    expect(decision.body.fallback).toBe(false)
+    expect(charsOf(decision)).toEqual(llmSet)
+  })
+
+  it('an LLM set missing required review items or regressing to tier 1 falls back deterministically', () => {
+    const history = [session('s1', T1.slice(0, 8), T1.slice(8))]
+    const missingReview = nextSetDecision({ history, pool: bigPool, size: 10, llmOutput: T2, game: 'char_quest' })
+    expect(missingReview.body.fallback).toBe(true)
+    expect(charsOf(missingReview)).toHaveLength(10)
+    expect(countIn(charsOf(missingReview), ['九', '十'])).toBe(2)
+
+    const regressed = nextSetDecision({ history, pool: bigPool, size: 10, llmOutput: [...T1], game: 'char_quest' })
+    expect(regressed.body.fallback).toBe(true)
+    expect(countIn(charsOf(regressed), T2)).toBe(8)
+  })
+
+  it('a later correct outcome clears an earlier miss from review slots', () => {
+    const history = [session('s2', ['九']), session('s1', T1.slice(0, 8), ['九', '十'])]
+    const decision = nextSetDecision({ history, pool: bigPool, size: 10, llmOutput: null, game: 'char_quest' })
+    const chars = charsOf(decision)
+    expect(countIn(chars, ['九'])).toBe(1)
+    expect(countIn(chars, ['十'])).toBe(1)
+  })
+
+  it('per-quest isolation: high-accuracy tier-1 history in one quest never promotes another quest with unseen tier-1 rows', () => {
+    const charHistory = [session('cq-1', T1)]
+    const pinyinHistory = [session('pq-1', T1.slice(0, 8), T1.slice(8, 9))] // 8/9, but 十 unseen
+    const charSet = nextSetDecision({ history: charHistory, pool: bigPool, size: 10, llmOutput: null, game: 'char_quest' })
+    const pinyinSet = nextSetDecision({ history: pinyinHistory, pool: bigPool, size: 10, llmOutput: null, game: 'pinyin_quest' })
+    expect(countIn(charsOf(charSet), T2)).toBe(8)
+    expect(countIn(charsOf(pinyinSet), T2)).toBe(0)
+    expect(pinyinSet.body.based_on_sessions).toEqual(['pq-1'])
   })
 })
 
@@ -795,34 +396,32 @@ describe('nextSetDecision (CYJ-41)', () => {
     expect(decision.body.fallback).toBe(false)
   })
 
-  it('null LLM output → CYJ-93 deterministic reinforcement + unseen fill, fallback: true (AC #7)', () => {
+  it('null LLM output → CYJ-107 deterministic review + target-tier fill, fallback: true (AC #7)', () => {
     const decision = nextSetDecision({ history, pool, size: 3, llmOutput: null })
-    // 一 (recent correct, cap 1) + 学 (recent wrong, cap 1) + 三 (unseen).
-    expect(decision.body.characters.map((r) => r.character)).toEqual(['一', '学', '三'])
+    // 学 (required review) + 爱 (unseen tier 5 above target tier 4) + 三 (non-promoted lower-tier backfill).
+    expect(decision.body.characters.map((r) => r.character)).toEqual(['学', '爱', '三'])
     expect(decision.body.based_on_sessions).toEqual(['s-1', 's-2'])
     expect(decision.body.fallback).toBe(true)
   })
 
   it('LLM output with only unknown characters → fallback: true, never an empty set (AC #6/#7)', () => {
     const decision = nextSetDecision({ history, pool, size: 2, llmOutput: ['龘', '齉'] })
-    expect(decision.body.characters.map((r) => r.character)).toEqual(['一', '学'])
+    expect(decision.body.characters.map((r) => r.character)).toEqual(['学', '爱'])
     expect(decision.body.fallback).toBe(true)
   })
 
   it('LLM output with fewer valid picks than size → fallback: true (never short-and-silent)', () => {
     const decision = nextSetDecision({ history, pool, size: 3, llmOutput: ['爱', '龘'] })
     expect(decision.body.fallback).toBe(true)
-    expect(decision.body.characters.map((r) => r.character)).toEqual(['一', '学', '三'])
+    expect(decision.body.characters.map((r) => r.character)).toEqual(['学', '爱', '三'])
   })
 
-  it('fallback never returns empty: exhausted pool repeats rotated characters within caps (AC #7)', () => {
+  it('a promoted learner is never padded back down to tier 1 when the pool above tier 1 is sparse', () => {
     const fullHistory: SessionHistoryEntry[] = [
       { sessionId: 's-1', score: '5/5', results: pool.map((row) => ({ character: row.character, correct: true })) },
     ]
     const decision = nextSetDecision({ history: fullHistory, pool, size: 3, llmOutput: null })
-    // Cap 1 recent correct (二 at rotation offset 5 % 3 = 2; 三 sorts before 二) + 2 seen fillers.
-    expect(decision.body.characters.map((r) => r.character)).toEqual(['二', '学', '爱'])
-    expect(decision.body.characters.length).toBeGreaterThan(0)
+    expect(decision.body.characters.map((r) => r.character)).toEqual(['学', '爱'])
     expect(decision.body.fallback).toBe(true)
     expect(decision.body.based_on_sessions).toEqual(['s-1'])
   })
@@ -830,7 +429,7 @@ describe('nextSetDecision (CYJ-41)', () => {
   it('based_on_sessions carries ONLY the ids of the history it was given (cross-user isolation, AC #9)', () => {
     // The transport filters history by the caller's user_id; the decision
     // layer must never invent or retain ids beyond that input.
-    const decision = nextSetDecision({ history, pool, size: 1, llmOutput: ['爱'] })
+    const decision = nextSetDecision({ history, pool, size: 1, llmOutput: ['学'] })
     expect(decision.body.based_on_sessions).toEqual(['s-1', 's-2'])
     const empty = nextSetDecision({ history: [], pool, size: 1, llmOutput: null })
     expect(empty.body.based_on_sessions).toEqual([])
@@ -855,30 +454,32 @@ describe('nextSetDecision (CYJ-41)', () => {
     expect(decisionB.body.based_on_sessions).not.toContain('a-1')
   })
 
-  it('only the last 5 session ids appear when more history exists (transport limits; decision passes through)', () => {
-    const five: SessionHistoryEntry[] = ['s-1', 's-2', 's-3', 's-4', 's-5'].map((id) => ({
-      sessionId: id,
-      score: '1/2',
+  it('at most the latest 10 session ids appear when 12 history entries are passed (AC #1)', () => {
+    const twelve: SessionHistoryEntry[] = Array.from({ length: 12 }, (_, i) => ({
+      sessionId: `s-${i + 1}`,
+      score: '1/1',
       results: [{ character: '一', correct: true }],
     }))
-    const decision = nextSetDecision({ history: five, pool, size: 1, llmOutput: ['爱'] })
-    expect(decision.body.based_on_sessions).toEqual(['s-1', 's-2', 's-3', 's-4', 's-5'])
+    const decision = nextSetDecision({ history: twelve, pool, size: 2, llmOutput: null })
+    expect(decision.body.based_on_sessions).toEqual([
+      's-1', 's-2', 's-3', 's-4', 's-5', 's-6', 's-7', 's-8', 's-9', 's-10',
+    ])
   })
 })
 
-describe('recentSessionsPath (CYJ-45 read scoping + last-5 selection)', () => {
+describe('recentSessionsPath (CYJ-45 read scoping + last-10 selection)', () => {
   // The Edge Function fetches history via this builder verbatim, so these
   // assertions cover the exact query PostgREST receives: the only user the
   // query can return rows for is the session-derived caller.
   const USER_A = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa'
   const USER_B = 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb'
 
-  it('targets game_results, newest-first by timestamp, capped at exactly 5 (AC #4/#5)', () => {
+  it('targets game_results, newest-first by timestamp, capped at exactly 10 (AC #1)', () => {
     // The select list carries only the columns the row consumer reads — the
     // quoted "timestamp" is needed only in the order clause (PostgREST does
     // not require ordering columns in the select list).
     expect(recentSessionsPath(USER_A, 'char_quest')).toBe(
-      `/game_results?user_id=eq.${USER_A}&game_enum=eq.char_quest&select=id,result,score&order="timestamp".desc&limit=5`,
+      `/game_results?user_id=eq.${USER_A}&game_enum=eq.char_quest&select=id,result,score&order="timestamp".desc&limit=10`,
     )
   })
 
@@ -897,7 +498,7 @@ describe('recentSessionsPath (CYJ-45 read scoping + last-5 selection)', () => {
     expect(pathB).not.toContain(USER_A)
   })
 
-  // CYJ-49 (AC #8): each game passes only its OWN last-5 results to the Kimi
+  // CYJ-49 (AC #8): each game passes only its OWN last-10 results to the Kimi
   // prompt — the game_enum filter is the per-game scoping boundary.
   it('scopes the history query to the requested game via game_enum=eq.<gameType>', () => {
     expect(recentSessionsPath(USER_A, 'char_quest')).toContain('game_enum=eq.char_quest')
@@ -926,12 +527,12 @@ describe('gameResultRowToHistoryEntry (CYJ-45 jsonb → history mapping)', () =>
     })
   })
 
-  it('mapped rows feed nextSetDecision unchanged: y/n outcomes drive the CYJ-93 caps', () => {
+  it('mapped rows feed nextSetDecision unchanged: y/n outcomes drive the 2-item review slots', () => {
     const history = [
       gameResultRowToHistoryEntry({ id: 'r-1', score: '1/3', result: { 一: 'y', 学: 'n', 二: 'n' } }),
     ]
     const decision = nextSetDecision({ history, pool, size: 2, llmOutput: null })
-    expect(decision.body.characters.map((r) => r.character)).toEqual(['一', '学'])
+    expect(decision.body.characters.map((r) => r.character)).toEqual(['学', '二'])
     expect(decision.body.based_on_sessions).toEqual(['r-1'])
     expect(decision.body.fallback).toBe(true)
   })
@@ -970,9 +571,9 @@ describe('CYJ-67 record → decision round-trip (AC #3)', () => {
         llmOutput: null,
         game,
       })
-      // CYJ-93: at size=1 the recent correct pick 一 leads (cap 1, wrong cap 0).
+      // CYJ-107: at size=1 the missed review item 学 leads.
       expect(decision.body.based_on_sessions).toEqual([`row-${game}`])
-      expect(decision.body.characters.map((r) => r.character)).toEqual(['一'])
+      expect(decision.body.characters.map((r) => r.character)).toEqual(['学'])
     })
   }
 })
