@@ -379,6 +379,34 @@ describe('PinyinPop screen (CYJ-60)', () => {
     const gameCalls = spy.mock.calls.filter(([url]) => String(url).includes('/char-quest/'))
     expect(gameCalls).toHaveLength(0)
   })
+
+  it('CYJ-107 AC #6: consecutive guest runs draw randomized 16-tile subsets of CHAR_CARDS with zero /next-set or /result calls', async () => {
+    const spy = stubFetch(false)
+    const container = await renderGame()
+    const deckChars = new Set(CHAR_CARDS.map((c) => c.char))
+    const seenGrids = new Set<string>()
+
+    for (let run = 0; run < 3; run++) {
+      const tiles = tilesOf(container)
+      expect(tiles).toHaveLength(16)
+      const chars = tiles.map((t) => t.textContent!.trim())
+      expect(new Set(chars).size).toBe(16)
+      for (const c of chars) expect(deckChars.has(c)).toBe(true)
+      seenGrids.add(chars.join(','))
+
+      const wrong = guestNonMatchingTile(container)
+      await click(wrong)
+      await click(wrong)
+      await click(wrong)
+      expect(container.querySelector('.pp-over')).not.toBeNull()
+      const playAgain = Array.from(container.querySelectorAll('button')).find((b) => b.textContent === 'Play again')!
+      await click(playAgain)
+    }
+
+    expect(seenGrids.size).toBeGreaterThan(1)
+    const gameCalls = spy.mock.calls.filter(([url]) => String(url).includes('/char-quest/'))
+    expect(gameCalls).toHaveLength(0)
+  })
 })
 
 // CYJ-65: the Hint control. Each use highlights tiles that are valid moves

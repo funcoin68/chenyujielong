@@ -2481,6 +2481,58 @@ describe('Pinyin Quest (CYJ-49)', () => {
     }
   })
 
+  it('CYJ-107 AC #6: signed-out Pinyin Quest and Character Quest draw random local CHAR_CARDS questions with zero /next-set or /result calls', async () => {
+    const fetchSpy = defaultFetchStub()
+    vi.stubGlobal('fetch', fetchSpy)
+    const container = await renderLanding('/')
+    await flushMicrotasks()
+
+    for (const questName of ['Pinyin Quest', 'Char Quest'] as const) {
+      const answerChars: string[] = []
+      await act(async () => {
+        findButton(gameCard(container, questName), 'Play')!.click()
+        for (let i = 0; i < 10; i++) await Promise.resolve()
+      })
+      vi.useFakeTimers()
+      try {
+        for (let i = 0; i < 10; i++) {
+          const prompt = container.querySelector('.cq-card--expanded .cq-char')?.textContent
+          expect(prompt).toBeTruthy()
+          let answerChar: string
+          if (questName === 'Pinyin Quest') {
+            expect([...pinyinOf.values()]).toContain(prompt)
+            answerChar = guestCorrectOption(container).textContent!
+          } else {
+            expect(CHAR_CARDS.map((c) => c.char)).toContain(prompt)
+            answerChar = prompt!
+          }
+          answerChars.push(answerChar)
+          await act(async () => {
+            if (questName === 'Pinyin Quest') guestCorrectOption(container).click()
+            else {
+              const target = CHAR_CARDS.find((c) => c.char === prompt)!.pinyin
+              Array.from(container.querySelectorAll<HTMLButtonElement>('.cq-card--expanded .cq-option'))
+                .find((b) => b.textContent === target)!.click()
+            }
+            vi.advanceTimersByTime(1000)
+          })
+        }
+      } finally {
+        vi.useRealTimers()
+      }
+      await flushMicrotasks()
+      expect(answerChars).toHaveLength(10)
+      expect(new Set(answerChars).size).toBe(10)
+      await act(async () => {
+        findButton(container, 'Take a break')!.click()
+        for (let i = 0; i < 10; i++) await Promise.resolve()
+      })
+    }
+
+    expect(nextSetCallsOf(fetchSpy)).toHaveLength(0)
+    expect(resultCallsOf(fetchSpy)).toHaveLength(0)
+  })
+
   // AC #4/#5/#6: a completed guest round shows the result in the enlarged
   // card, saves nothing, tracks its own best score, and Take a break
   // restores the original non-enlarged Landing layout.

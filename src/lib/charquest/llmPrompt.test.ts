@@ -69,21 +69,24 @@ describe('buildNextSetPrompt (CYJ-41)', () => {
     expect(prompt).toContain('Session 1: (no recorded outcomes) — score 0/0')
   })
 
-  it('CYJ-93: states the reinforcement caps and wrong-or-unseen priority when caps are passed', () => {
-    const prompt = buildNextSetPrompt(history, 3, pool, { maxCorrect: 1, maxWrong: 2 })
-    expect(prompt).toContain('at most 1')
-    expect(prompt).toContain('at most 2')
-    expect(prompt).toMatch(/wrong or have not seen|wrong last run or have not seen/i)
-  })
-
-  it('CYJ-94: pinyin_quest size-10 retake prompt requests an exact 3-correct / 7-incorrect split', () => {
-    const prompt = buildNextSetPrompt(history, 10, pool, { maxCorrect: 3, maxWrong: 7 }, 'pinyin_quest')
-    expect(prompt).toMatch(/exactly 3 characters they got right in Session 1/)
-    expect(prompt).toMatch(/7 they got wrong in Session 1/)
-    expect(prompt).toMatch(/unseen/i)
-
-    const charQuestPrompt = buildNextSetPrompt(history, 10, pool, { maxCorrect: 3, maxWrong: 6 }, 'char_quest')
-    expect(charQuestPrompt).not.toContain('exactly 3 characters they got right')
+  it('CYJ-107: states the target tier, required review characters, and unseen target-tier candidates', () => {
+    const richPool: CharacterPoolRow[] = [
+      { character: '一', pinyin: ['yī'], complexity: 1 },
+      { character: '二', pinyin: ['èr'], complexity: 1 },
+      { character: '人', pinyin: ['rén'], complexity: 2 },
+      { character: '口', pinyin: ['kǒu'], complexity: 2 },
+      { character: '手', pinyin: ['shǒu'], complexity: 2 },
+    ]
+    const prompt = buildNextSetPrompt(history, 10, richPool, {
+      targetTier: 2,
+      requiredReview: ['一', '二'],
+      seenCharacters: ['一', '二', '人'],
+    })
+    expect(prompt).toMatch(/complexity tier: 2/i)
+    expect(prompt).toContain('一、二')
+    expect(prompt).toMatch(/Unseen characters at complexity 2: 口、手/)
+    expect(prompt).not.toContain('at most')
+    expect(prompt).not.toContain('exactly 3 characters they got right')
   })
 })
 

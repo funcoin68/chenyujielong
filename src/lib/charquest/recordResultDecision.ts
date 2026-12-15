@@ -25,7 +25,7 @@ export interface GameResultInsertRow {
 }
 
 // Max age/skew tolerated on a client-supplied result timestamp (review round
-// 2). The stored timestamp is the ordering key of the caller's last-5
+// 2). The stored timestamp is the ordering key of the caller's last-10
 // history window (recentSessionsPath), so an unclamped far-future value
 // would pin a row into every future window and a far-past one would evict
 // rows from it. Impact is confined to the caller's own rows, but the stored
