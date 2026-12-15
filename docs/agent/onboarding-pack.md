@@ -2,7 +2,7 @@
 <!-- GENERATED FILE — do not edit by hand. Narrative sections come from
      docs/agent/pack-curated.md; mechanical sections from git. Regenerate:
      python scripts/build_context_pack.py (nightly workflow opens the PR). -->
-<!-- source commit: d3d92de · generated: 2026-12-14 · pack owner: funcoin68 -->
+<!-- source commit: 182ef00 · generated: 2026-12-15 · pack owner: funcoin68 -->
 
 ## 0. Mission
 成语接龙 (Chinese idiom-chain) multiplayer web game — players take turns
@@ -128,7 +128,7 @@ App code (most-changed first, last 90d — high churn = review carefully, keep t
 - `src/App.tsx` — 11 commits
 
 Pipeline infrastructure (churn here = pipeline debugging, not app risk):
-- `docs/agent/onboarding-pack.md` — 13 commits
+- `docs/agent/onboarding-pack.md` — 14 commits
 - `.github/workflows/stage5-implement.yml` — 11 commits
 - `scripts/post_proposal.py` — 9 commits
 - `.github/workflows/stage7-fix.yml` — 9 commits
@@ -137,6 +137,7 @@ Pipeline infrastructure (churn here = pipeline debugging, not app risk):
 Ownership: single service `idiom-game` (repo-registry.yaml), owner funcoin68, risk tier 3. `.github/workflows/` is human-owned — workflow diffs from an agent are auto-reverted.
 
 ## 8. Recent decisions (rolling, last 90 days, from git log)
+- 2026-12-14 — chore: regenerate onboarding pack (2026-12-14)
 - 2026-12-13 — CYJ-106 checkpoint 2: remove landing newsletter card, Reading Nook Notify me CTA, and dead CSS
 - 2026-12-13 — CYJ-106 checkpoint 1: failing-first tests — newsletter section removal and Reading Nook CTA
 - 2026-12-13 — agent: address review comments (round 2)
@@ -156,7 +157,6 @@ Ownership: single service `idiom-game` (repo-registry.yaml), owner funcoin68, ri
 - 2026-12-13 — chore: regenerate onboarding pack (2026-12-13)
 - 2026-12-13 — agent: address review comments (round 1)
 - 2026-12-13 — CYJ-101 checkpoint 2: English-only meaning validator, ingest planner + CLI, and word-bank cleanup migration
-- 2026-12-13 — CYJ-101 checkpoint 1: failing-first tests — English-only validator, ingest planner, migration audit, 一块儿 render
 
 ## 9. Open risks / known debt
 - Persistence exists for AUTH only (users/sessions): game state is still
