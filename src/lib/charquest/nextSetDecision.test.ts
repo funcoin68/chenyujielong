@@ -23,8 +23,8 @@ const history: SessionHistoryEntry[] = [
   },
   {
     sessionId: 's-2',
-    score: '0/1',
-    results: [{ character: '二', correct: false }],
+    score: '1/1',
+    results: [{ character: '二', correct: true }],
   },
 ]
 
@@ -54,14 +54,14 @@ describe('CYJ-64 first-pinyin-only responses', () => {
 
   it('LLM-derived path exposes only the first pinyin entry per character (AC #1)', () => {
     const decision = nextSetDecision({
-      history,
+      history: [history[0]],
       pool: polyPool,
       size: 2,
-      llmOutput: ['好', '长'],
+      llmOutput: ['学', '好'],
     })
     expect(decision.body.fallback).toBe(false)
     assertFirstOnly(decision.body.characters)
-    expect(decision.body.characters.map((r) => r.pinyin)).toEqual([['hǎo'], ['cháng']])
+    expect(decision.body.characters.map((r) => r.pinyin)).toEqual([['xué'], ['hǎo']])
   })
 
   it('fallback path exposes only the first pinyin entry per character (AC #1)', () => {
@@ -189,7 +189,7 @@ describe('CYJ-107 Pinyin Pop 16-tile adaptive composition (supersedes CYJ-66/93)
   ]
   const popPool: CharacterPoolRow[] = [
     ...POP_CHARS.map((c, i) => ({ character: c, pinyin: [`p${i}`], complexity: 1 })),
-    ...['龘', '齉', '靐', '麤', '毳', '淼', '焱', '垚'].map((c, i) => ({ character: c, pinyin: [`h${i}`], complexity: 8 })),
+    ...['龘', '齉', '靐', '麤', '毳', '淼', '焱', '垚', '爨', '鬱', '鸞', '黷', '鑿', '鷹', '麒', '麟'].map((c, i) => ({ character: c, pinyin: [`h${i}`], complexity: 8 })),
   ]
   const TIER1 = POP_CHARS.slice(0, 16)
   const TIER8 = popPool.filter((r) => r.complexity === 8).map((r) => r.character)
@@ -220,7 +220,7 @@ describe('CYJ-107 Pinyin Pop 16-tile adaptive composition (supersedes CYJ-66/93)
   it('>=80% with all tier-1 characters seen → promotes to tier 8 (nearest non-empty higher tier): 2 review + 14 tier-8 rows = 16', () => {
     const wrong = ['一', '二']
     const history = [session('pp-promote', TIER1.filter((c) => !wrong.includes(c)), wrong)]
-    const decision = nextSetDecision({ history, pool: popPool, size: 16, llmOutput: null, game: 'pinyin_pop' })
+    const decision = nextSetDecision({ history, pool: popPool, size: 16, llmOutput: null, game: 'pinyin_pop', seenCharacters: POP_CHARS })
     const chars = charsOf(decision)
     expect(decision.body.fallback).toBe(true)
     expect(chars).toHaveLength(16)
@@ -232,7 +232,7 @@ describe('CYJ-107 Pinyin Pop 16-tile adaptive composition (supersedes CYJ-66/93)
   it('valid LLM output with the 2 required review items + 14 target-tier items passes through in LLM order', () => {
     const history = [session('pp-llm', TIER1.filter((c) => c !== '一' && c !== '二'), ['一', '二'])]
     const llmSet = ['二', TIER8[0], '一', ...TIER8.slice(1, 14)]
-    const decision = nextSetDecision({ history, pool: popPool, size: 16, llmOutput: llmSet, game: 'pinyin_pop' })
+    const decision = nextSetDecision({ history, pool: popPool, size: 16, llmOutput: llmSet, game: 'pinyin_pop', seenCharacters: POP_CHARS })
     expect(decision.body.fallback).toBe(false)
     expect(charsOf(decision)).toEqual(llmSet)
   })
@@ -245,6 +245,7 @@ describe('CYJ-107 Pinyin Pop 16-tile adaptive composition (supersedes CYJ-66/93)
       size: 16,
       llmOutput: TIER8.slice(0, 16),
       game: 'pinyin_pop',
+      seenCharacters: POP_CHARS,
     })
     expect(missingReview.body.fallback).toBe(true)
     expect(charsOf(missingReview)).toHaveLength(16)
@@ -255,6 +256,7 @@ describe('CYJ-107 Pinyin Pop 16-tile adaptive composition (supersedes CYJ-66/93)
       size: 16,
       llmOutput: ['一', '二', ...POP_CHARS.slice(2, 16)],
       game: 'pinyin_pop',
+      seenCharacters: POP_CHARS,
     })
     expect(tierRegression.body.fallback).toBe(true)
     expect(charsOf(tierRegression).filter((c) => TIER8.includes(c))).toHaveLength(14)
@@ -275,6 +277,7 @@ describe('CYJ-107 10-question adaptive composition (supersedes CYJ-92/93/94)', (
   const T1 = CHARS.slice(0, 10)
   const T2 = CHARS.slice(10, 20)
   const T3 = CHARS.slice(20)
+  const twentyTier1Pool: CharacterPoolRow[] = [...T1, ...T2].map((c, i) => ({ character: c, pinyin: [`t1-${i}`], complexity: 1 }))
   const charsOf = (decision: ReturnType<typeof nextSetDecision>) => decision.body.characters.map((r) => r.character)
   const countIn = (chars: string[], subset: string[]) => chars.filter((c) => subset.includes(c)).length
   const session = (id: string, correct: string[], wrong: string[] = []): SessionHistoryEntry => ({
@@ -288,7 +291,7 @@ describe('CYJ-107 10-question adaptive composition (supersedes CYJ-92/93/94)', (
 
   it('first-time attempt for all three games returns exactly 10 (or 16) distinct complexity-1 rows, fallback: false', () => {
     for (const [game, size] of [['char_quest', 10], ['pinyin_quest', 10], ['pinyin_pop', 16]] as const) {
-      const decision = nextSetDecision({ history: [], pool: bigPool, size, llmOutput: null, game })
+      const decision = nextSetDecision({ history: [], pool: twentyTier1Pool, size, llmOutput: null, game })
       expect(decision.body.fallback).toBe(false)
       expect(decision.body.characters).toHaveLength(size)
       expect(new Set(charsOf(decision)).size).toBe(size)
@@ -345,11 +348,11 @@ describe('CYJ-107 10-question adaptive composition (supersedes CYJ-92/93/94)', (
   })
 
   it('a later correct outcome clears an earlier miss from review slots', () => {
-    const history = [session('s2', ['九']), session('s1', T1.slice(0, 8), ['九', '十'])]
+    const history = [session('s2', ['九']), session('s1', T1.slice(0, 7), ['八', '九', '十'])]
     const decision = nextSetDecision({ history, pool: bigPool, size: 10, llmOutput: null, game: 'char_quest' })
     const chars = charsOf(decision)
-    expect(countIn(chars, ['九'])).toBe(1)
-    expect(countIn(chars, ['十'])).toBe(1)
+    expect(countIn(chars, ['八', '十'])).toBe(2)
+    expect(countIn(chars, T1)).toBe(10)
   })
 
   it('per-quest isolation: high-accuracy tier-1 history in one quest never promotes another quest with unseen tier-1 rows', () => {
@@ -357,7 +360,7 @@ describe('CYJ-107 10-question adaptive composition (supersedes CYJ-92/93/94)', (
     const pinyinHistory = [session('pq-1', T1.slice(0, 8), T1.slice(8, 9))] // 8/9, but 十 unseen
     const charSet = nextSetDecision({ history: charHistory, pool: bigPool, size: 10, llmOutput: null, game: 'char_quest' })
     const pinyinSet = nextSetDecision({ history: pinyinHistory, pool: bigPool, size: 10, llmOutput: null, game: 'pinyin_quest' })
-    expect(countIn(charsOf(charSet), T2)).toBe(8)
+    expect(countIn(charsOf(charSet), T2)).toBe(10)
     expect(countIn(charsOf(pinyinSet), T2)).toBe(0)
     expect(pinyinSet.body.based_on_sessions).toEqual(['pq-1'])
   })
@@ -532,7 +535,7 @@ describe('gameResultRowToHistoryEntry (CYJ-45 jsonb → history mapping)', () =>
       gameResultRowToHistoryEntry({ id: 'r-1', score: '1/3', result: { 一: 'y', 学: 'n', 二: 'n' } }),
     ]
     const decision = nextSetDecision({ history, pool, size: 2, llmOutput: null })
-    expect(decision.body.characters.map((r) => r.character)).toEqual(['学', '二'])
+    expect(decision.body.characters.map((r) => r.character)).toEqual(['二', '学'])
     expect(decision.body.based_on_sessions).toEqual(['r-1'])
     expect(decision.body.fallback).toBe(true)
   })

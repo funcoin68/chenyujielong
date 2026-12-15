@@ -135,7 +135,7 @@ describe('CYJ-107 selectTargetTier (promotion gated on >=80% AND full tier cover
 describe('CYJ-107 deriveReviewCharacters + composeQuestSet (review backfill)', () => {
   it('returns characters whose latest outcome in the window is a miss, most-recent-miss first; a later correct clears an earlier miss', () => {
     const history = [
-      session('s3', ['二'], ['一', '三']),
+      session('s3', ['二', '四'], ['一', '三']),
       session('s2', ['三'], ['一', '四']),
       session('s1', ['四'], ['二']),
     ]
@@ -152,26 +152,25 @@ describe('CYJ-107 deriveReviewCharacters + composeQuestSet (review backfill)', (
   })
 
   it('>=2 missed review items → exactly 2 review + 8 base-tier rows = 10 distinct rows for 10-question quizzes', () => {
-    const history = [session('s1', TIER1_CHARS.slice(2, 10), TIER1_CHARS.slice(0, 2))]
+    const history = [session('s1', TIER1_CHARS.slice(0, 7), TIER1_CHARS.slice(7))]
     const result = composeQuestSet({ history, pool, size: 10, seenCharacters: TIER1_CHARS })
     const chars = charsOf(result.characters)
     expect(result.targetTier).toBe(1)
-    expect(result.requiredReview).toEqual(['一', '二'])
+    expect(result.requiredReview).toEqual(['九', '八'])
     expect(chars).toHaveLength(10)
     expect(new Set(chars).size).toBe(10)
-    expect(countIn(chars, ['一', '二'])).toBe(2)
+    expect(countIn(chars, ['八', '九'])).toBe(2)
     expect(chars.every((c) => TIER1_CHARS.includes(c))).toBe(true)
   })
 
   it('Pinyin Pop size 16 → 2 review + 14 base-tier rows = 16 distinct rows', () => {
-    const bigPool: CharacterPoolRow[] = [
-      ...Array.from({ length: 20 }, (_, i) => String.fromCodePoint(0x4e00 + i)).map((character, i) => ({
-        character,
-        pinyin: [`p1-${i}`],
-        complexity: 1,
-      })),
-    ]
-    const history = [session('s1', bigPool.slice(2).map((r) => r.character), bigPool.slice(0, 2).map((r) => r.character))]
+    const twentyTier1 = [...TIER1_CHARS, ...TIER2_CHARS]
+    const bigPool: CharacterPoolRow[] = twentyTier1.map((character, i) => ({
+      character,
+      pinyin: [`p1-${i}`],
+      complexity: 1,
+    }))
+    const history = [session('s1', twentyTier1.slice(2), twentyTier1.slice(0, 2))]
     const result = composeQuestSet({ history, pool: bigPool, size: 16 })
     const chars = charsOf(result.characters)
     expect(chars).toHaveLength(16)
@@ -205,17 +204,24 @@ describe('CYJ-107 deriveReviewCharacters + composeQuestSet (review backfill)', (
   it('serves unseen target-tier rows first, then rotates already-seen same-tier rows without dropping to tier 1', () => {
     // Only 10 tier-2 rows exist and all have been seen; a promoted learner at
     // tier 2 must receive rotated tier-2 rows, never tier-1 padding.
+    // Latest set is a 10/10 tier-1 clear with full coverage → promotes to tier 2,
+    // whose 10 rows were all seen earlier. Rotation must stay at tier 2.
     const history = [
-      session('s2', TIER2_CHARS.slice(0, 8), TIER2_CHARS.slice(8, 10)),
-      session('s1', TIER1_CHARS),
+      session('s2', TIER1_CHARS),
+      session('s1', TIER2_CHARS.slice(0, 8), TIER2_CHARS.slice(8, 10)),
     ]
     const seen = [...TIER1_CHARS, ...TIER2_CHARS]
-    const run1 = composeQuestSet({ history, pool, size: 10, seenCharacters: seen })
+    const twoTierPool = pool.filter((r) => r.complexity <= 2)
+    const run1 = composeQuestSet({ history, pool: twoTierPool, size: 10, seenCharacters: seen })
     expect(run1.targetTier).toBe(2)
     expect(run1.characters.every((r) => r.complexity === 2)).toBe(true)
 
-    const nextHistory = [session('s3', run1.characters.map((r) => r.character)), ...history]
-    const run2 = composeQuestSet({ history: nextHistory, pool, size: 10, seenCharacters: seen })
+    // A follow-up set rotates the seen tier-2 window rather than repeating run1.
+    const nextHistory = [
+      session('s3', run1.characters.slice(0, 7).map((r) => r.character), run1.characters.slice(7).map((r) => r.character)),
+      ...history,
+    ]
+    const run2 = composeQuestSet({ history: nextHistory, pool: twoTierPool, size: 10, seenCharacters: seen })
     expect(run2.targetTier).toBe(2)
     expect(run2.characters.every((r) => r.complexity === 2)).toBe(true)
     expect(charsOf(run2.characters)).not.toEqual(charsOf(run1.characters))

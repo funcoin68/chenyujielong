@@ -9,8 +9,9 @@ import type { GameType } from '../../../src/lib/charquest/parseResultBody.ts'
 import { recordResultDecision, gameResultInsertRow, clampResultTimestamp } from '../../../src/lib/charquest/recordResultDecision.ts'
 import { awardXpDecision, sumXpAwarded } from '../../../src/lib/charquest/awardXpDecision.ts'
 import type { XpAward } from '../../../src/lib/charquest/awardXpDecision.ts'
-import { nextSetDecision, recentSessionsPath, gameResultRowToHistoryEntry, reinforcementCaps, pinyinQuestRetakeTarget } from '../../../src/lib/charquest/nextSetDecision.ts'
+import { nextSetDecision, recentSessionsPath, gameResultRowToHistoryEntry } from '../../../src/lib/charquest/nextSetDecision.ts'
 import type { GameResultRow, SessionHistoryEntry } from '../../../src/lib/charquest/nextSetDecision.ts'
+import { QUEST_WINDOW_SIZE, REVIEW_ITEM_COUNT, selectTargetTier } from '../../../src/lib/charquest/complexityTier.ts'
 import type { CharacterPoolRow } from '../../../src/lib/charquest/deterministicSet.ts'
 import { buildNextSetPrompt, parseLlmCharacterList } from '../../../src/lib/charquest/llmPrompt.ts'
 import { buildQuestionGenerationPrompt, parseGeneratedQuestions } from '../../../src/lib/charquest/questionGeneration.ts'
@@ -207,8 +208,8 @@ async function selectTotalXp(
   return { ok: true, totalXp }
 }
 
-// The caller's last 5 game_results rows for ONE game — one round trip. The
-// path (user scoping, CYJ-49 game_enum scoping, timestamp ordering, limit=5)
+// The caller's last 10 game_results rows for ONE game — one round trip. The
+// path (user scoping, CYJ-49 game_enum scoping, timestamp ordering, limit=10)
 // comes from the shared recentSessionsPath builder and the jsonb→history
 // mapping from gameResultRowToHistoryEntry; both are Vitest-covered in
 // src/lib, so userId is always the server-derived session row id and the
@@ -223,7 +224,41 @@ async function selectRecentSessions(
     return { ok: false }
   }
   const rows = (await res.json()) as GameResultRow[]
-  return { ok: true, sessions: rows.map(gameResultRowToHistoryEntry) }
+  return { ok: true, sessions: rows.map(gameResultRowToHistoryEntry).slice(0, QUEST_WINDOW_SIZE) }
+}
+
+// CYJ-107: full-quest seen + latest-10 review aggregation runs INSIDE
+// Postgres via one single-row RPC — never streaming unbounded game_results
+// rows to the Edge Function. Both user_id and game_enum are server-derived,
+// and EXECUTE is granted only to service_role.
+interface QuestSetContextRow {
+  seen_characters: string[]
+  review_characters: string[]
+}
+
+async function selectQuestSetContext(
+  userId: string,
+  gameType: GameType,
+): Promise<{ ok: true; context: QuestSetContextRow } | { ok: false }> {
+  const res = await rest('/rpc/quest_set_context', {
+    method: 'POST',
+    body: JSON.stringify({
+      p_user_id: userId,
+      p_game_type: gameType,
+      p_window_limit: QUEST_WINDOW_SIZE,
+    }),
+  })
+  if (!res.ok) {
+    console.error(`char-quest: quest context lookup failed: HTTP ${res.status}`)
+    return { ok: false }
+  }
+  const rows = (await res.json()) as QuestSetContextRow[]
+  const row = rows?.[0]
+  if (!row || !Array.isArray(row.seen_characters) || !Array.isArray(row.review_characters)) {
+    console.error('char-quest: quest context lookup returned an invalid shape')
+    return { ok: false }
+  }
+  return { ok: true, context: row }
 }
 
 async function selectCharacterPool(): Promise<{ ok: true; pool: CharacterPoolRow[] } | { ok: false }> {
@@ -421,9 +456,10 @@ const DEFAULT_SET_SIZE = 10
 const MAX_SET_SIZE = 50
 
 // GET /next-set: the adaptive question set (AC #4/#5/#7). No history →
-// deterministic complexity-1 set (no LLM call). With history → the LLM picks
-// under the CYJ-93 33%/66% previous-run caps; any LLM failure or over-cap
-// reply degrades to the deterministic fallback with fallback: true.
+// deterministic complexity-1 set (no LLM call). With history → the latest
+// <=10 sets + the single-row quest_set_context RPC determine the target tier
+// and up to 2 review items; any LLM failure or off-target reply degrades to
+// the deterministic fallback with fallback: true.
 async function handleNextSet(req: Request): Promise<Response> {
   const headers = withCors(new Headers())
 
@@ -468,10 +504,14 @@ async function handleNextSet(req: Request): Promise<Response> {
     return json({ error: 'too many next-set requests, try again in a minute' }, 429, headers)
   }
 
-  const history = await selectRecentSessions(userId, gameType)
-  if (!history.ok) {
+  const [history, contextResult] = await Promise.all([
+    selectRecentSessions(userId, gameType),
+    selectQuestSetContext(userId, gameType),
+  ])
+  if (!history.ok || !contextResult.ok) {
     return json({ error: 'history lookup failed' }, 500, headers)
   }
+  const { context } = contextResult
   const pool = await selectCharacterPool()
   if (!pool.ok) {
     return json({ error: 'character pool lookup failed' }, 500, headers)
@@ -483,23 +523,32 @@ async function handleNextSet(req: Request): Promise<Response> {
     return json({ error: 'character pool is empty' }, 500, headers)
   }
 
+  const targetTier = selectTargetTier({
+    history: history.sessions,
+    pool: pool.pool,
+    seenCharacters: context.seen_characters,
+  })
+  const reviewSet = new Set(context.review_characters)
   const eligibleCount = (rows: CharacterPoolRow[]) =>
     rows.filter(
       (r) =>
         r.pinyin.length > 0 &&
-        (gameType !== 'pinyin_quest' || history.sessions.length > 0 || r.complexity === 1),
+        (history.sessions.length === 0
+          ? r.complexity === 1
+          : r.complexity >= targetTier || reviewSet.has(r.character)),
     ).length
 
-  // CYJ-94 AC #5/#6: refill a short Pinyin Quest pool once via Kimi, persist
-  // the new rows, and fail loudly (503) if the eligible pool is still < size.
+  // CYJ-94 AC #5/#6 + CYJ-107: refill a short Pinyin Quest pool once via Kimi
+  // at the learner's targetTier, persist the new rows, and fail loudly (503)
+  // if the eligible pool is still < size.
   let poolRows = pool.pool
   let generated = false
   if (gameType === 'pinyin_quest' && eligibleCount(poolRows) < size) {
     generated = true
     const needed = size - eligibleCount(poolRows)
-    const complexity = history.sessions.length === 0 ? 1 : undefined
+    const complexity = targetTier
     const raw = await callKimi(
-      buildQuestionGenerationPrompt(poolRows.map((r) => r.character), needed, complexity ?? 1),
+      buildQuestionGenerationPrompt(poolRows.map((r) => r.character), needed, complexity),
     )
     if (raw === null) {
       return json({ error: 'question generation failed' }, 503, headers)
@@ -530,14 +579,26 @@ async function handleNextSet(req: Request): Promise<Response> {
   if (!generated && history.sessions.length > 0) {
     // When generation already ran, compose deterministically from the
     // augmented pool so the request costs at most one Kimi round trip.
-    const caps =
-      (gameType === 'pinyin_quest' ? pinyinQuestRetakeTarget(history.sessions[0], size) : null) ??
-      reinforcementCaps(history.sessions[0], size)
-    const raw = await callKimi(buildNextSetPrompt(history.sessions, size, poolRows, caps, gameType))
+    const raw = await callKimi(
+      buildNextSetPrompt(history.sessions, size, poolRows, {
+        targetTier,
+        requiredReview: context.review_characters.slice(0, Math.min(REVIEW_ITEM_COUNT, size)),
+        seenCharacters: context.seen_characters,
+        game: gameType,
+      }),
+    )
     llmOutput = raw === null ? null : parseLlmCharacterList(raw)
   }
 
-  const decision = nextSetDecision({ history: history.sessions, pool: poolRows, size, llmOutput, game: gameType })
+  const decision = nextSetDecision({
+    history: history.sessions,
+    pool: poolRows,
+    size,
+    llmOutput,
+    game: gameType,
+    seenCharacters: context.seen_characters,
+    reviewCharacters: context.review_characters,
+  })
   return json(decision.body, decision.status, headers)
 }
 
