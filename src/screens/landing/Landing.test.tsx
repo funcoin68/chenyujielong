@@ -2488,7 +2488,7 @@ describe('Pinyin Quest (CYJ-49)', () => {
     await flushMicrotasks()
 
     for (const questName of ['Pinyin Quest', 'Char Quest'] as const) {
-      const firstPrompts: string[] = []
+      const answerChars: string[] = []
       await act(async () => {
         findButton(gameCard(container, questName), 'Play')!.click()
         for (let i = 0; i < 10; i++) await Promise.resolve()
@@ -2498,12 +2498,15 @@ describe('Pinyin Quest (CYJ-49)', () => {
         for (let i = 0; i < 10; i++) {
           const prompt = container.querySelector('.cq-card--expanded .cq-char')?.textContent
           expect(prompt).toBeTruthy()
-          firstPrompts.push(prompt!)
+          let answerChar: string
           if (questName === 'Pinyin Quest') {
             expect([...pinyinOf.values()]).toContain(prompt)
+            answerChar = guestCorrectOption(container).textContent!
           } else {
             expect(CHAR_CARDS.map((c) => c.char)).toContain(prompt)
+            answerChar = prompt!
           }
+          answerChars.push(answerChar)
           await act(async () => {
             if (questName === 'Pinyin Quest') guestCorrectOption(container).click()
             else {
@@ -2518,8 +2521,8 @@ describe('Pinyin Quest (CYJ-49)', () => {
         vi.useRealTimers()
       }
       await flushMicrotasks()
-      expect(firstPrompts).toHaveLength(10)
-      expect(new Set(firstPrompts).size).toBe(10)
+      expect(answerChars).toHaveLength(10)
+      expect(new Set(answerChars).size).toBe(10)
       await act(async () => {
         findButton(container, 'Take a break')!.click()
         for (let i = 0; i < 10; i++) await Promise.resolve()

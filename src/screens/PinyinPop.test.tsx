@@ -375,6 +375,11 @@ describe('PinyinPop screen (CYJ-60)', () => {
     await click(wrong)
     expect(container.querySelector('.pp-over')).not.toBeNull()
 
+    // …but a guest never touches the session-gated endpoints.
+    const gameCalls = spy.mock.calls.filter(([url]) => String(url).includes('/char-quest/'))
+    expect(gameCalls).toHaveLength(0)
+  })
+
   it('CYJ-107 AC #6: consecutive guest runs draw randomized 16-tile subsets of CHAR_CARDS with zero /next-set or /result calls', async () => {
     const spy = stubFetch(false)
     const container = await renderGame()

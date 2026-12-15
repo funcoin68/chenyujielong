@@ -276,7 +276,6 @@ describe('CYJ-107 10-question adaptive composition (supersedes CYJ-92/93/94)', (
   ]
   const T1 = CHARS.slice(0, 10)
   const T2 = CHARS.slice(10, 20)
-  const T3 = CHARS.slice(20)
   const twentyTier1Pool: CharacterPoolRow[] = [...T1, ...T2].map((c, i) => ({ character: c, pinyin: [`t1-${i}`], complexity: 1 }))
   const charsOf = (decision: ReturnType<typeof nextSetDecision>) => decision.body.characters.map((r) => r.character)
   const countIn = (chars: string[], subset: string[]) => chars.filter((c) => subset.includes(c)).length

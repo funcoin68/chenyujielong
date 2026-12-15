@@ -268,7 +268,7 @@ describe('char-quest edge GET /next-set adaptive composition (CYJ-107)', () => {
   it('Pinyin Pop keeps its 16-tile grid: 2 review + 14 target-tier rows', async () => {
     sessionUserId = 'user-pop-16'
     const popPool = [
-      ...Array.from({ length: 20 }, (_, i) => String.fromCodePoint(0x4e00 + i)).map((character, i) => ({ character, pinyin: [`p${i}`], complexity: 1 })),
+      ...Array.from({ length: 16 }, (_, i) => String.fromCodePoint(0x4e00 + i)).map((character, i) => ({ character, pinyin: [`p${i}`], complexity: 1 })),
       ...Array.from({ length: 20 }, (_, i) => String.fromCodePoint(0x5000 + i)).map((character, i) => ({ character, pinyin: [`q${i}`], complexity: 2 })),
     ]
     poolRows = popPool
@@ -285,17 +285,17 @@ describe('char-quest edge GET /next-set adaptive composition (CYJ-107)', () => {
 
   it('per-quest isolation: char_quest promotion does not change pinyin_quest or pinyin_pop tiers', async () => {
     sessionUserId = 'user-isolated'
-    poolRows = [...makePool(T1), ...makePool(T2, 2)]
+    poolRows = [...makePool([...T1, ...T2]), ...makePool(T2, 2)]
     historyRows = [
-      { id: 'cq-1', game_enum: 'char_quest', score: '10/10', result: Object.fromEntries(T1.map((c) => [c, 'y'])) },
-      { id: 'pq-1', game_enum: 'pinyin_quest', score: '8/10', result: Object.fromEntries(T1.map((c, i) => [c, i < 8 ? 'y' : 'n'])) },
+      { id: 'cq-1', game_enum: 'char_quest', score: '20/20', result: Object.fromEntries([...T1, ...T2].map((c) => [c, 'y'])) },
+      { id: 'pq-1', game_enum: 'pinyin_quest', score: '7/10', result: Object.fromEntries(T1.map((c, i) => [c, i < 7 ? 'y' : 'n'])) },
       { id: 'pp-1', game_enum: 'pinyin_pop', score: '1/1', result: { 一: 'y' } },
     ]
     const cq = await (await handler!(request('/next-set?size=10&game=char_quest'))).json()
     const pq = await (await handler!(request('/next-set?size=10&game=pinyin_quest'))).json()
     const pp = await (await handler!(request('/next-set?size=16&game=pinyin_pop'))).json()
 
-    expect(cq.characters.filter((r: { complexity: number }) => r.complexity === 2)).toHaveLength(8)
+    expect(cq.characters.filter((r: { complexity: number }) => r.complexity === 2)).toHaveLength(10)
     expect(pq.characters.every((r: { complexity: number }) => r.complexity === 1)).toBe(true)
     expect(pp.characters.every((r: { complexity: number }) => r.complexity === 1)).toBe(true)
     expect(rpcCalls.map((c) => c.p_game_type)).toEqual(['char_quest', 'pinyin_quest', 'pinyin_pop'])
@@ -314,7 +314,6 @@ describe('char-quest edge GET /next-set adaptive composition (CYJ-107)', () => {
 })
 
 describe('char-quest edge GET /next-set 10-question Pinyin Quest (CYJ-94 generation)', () => {
-  const POOL_CHARS = ['一', '二', '三', '四', '五', '六', '七', '八', '九', '十', '人', '口']
   const makePool = (chars: string[], complexity = 1) =>
     chars.map((c, i) => ({ character: c, pinyin: [`p${i}-${c}`], complexity }))
   const generatedReply = (chars: string[], complexity = 1) =>
