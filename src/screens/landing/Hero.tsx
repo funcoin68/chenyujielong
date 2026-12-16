@@ -68,7 +68,9 @@ export function Hero({
 
         <div className="rise">
           <CharQuest signedIn={signedIn} />
-          <p className="lz-guest-note mono">Guest mode · scores stay on this device</p>
+          {!signedIn && (
+            <p className="lz-guest-note mono">Guest mode · scores stay on this device</p>
+          )}
         </div>
       </div>
     </section>
