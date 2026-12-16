@@ -945,6 +945,85 @@ describe('Landing hero sign-up emphasis (CYJ-82)', () => {
   })
 })
 
+// ---- CYJ-108: guest-mode device note hidden after sign-in ----
+
+describe('Landing guest-mode note (CYJ-108)', () => {
+  const CYJ108_USER = {
+    id: 'u1',
+    email: 'janedoe@example.com',
+    display_name: 'Jane Doe',
+    avatar_url: null,
+  }
+
+  function sessionFetchStub(user: Record<string, unknown> | null, status = 200) {
+    return vi.fn((input: RequestInfo | URL) => {
+      const url = String(input)
+      if (url.endsWith('/auth/me')) {
+        return Promise.resolve(
+          new Response(JSON.stringify(user ? { user } : { error: 'no session' }), { status }),
+        )
+      }
+      return Promise.resolve(
+        new Response(JSON.stringify({ error: 'unauthorized' }), { status: 401 }),
+      )
+    })
+  }
+
+  it('signed-out: renders the guest-mode device note alongside the hero CTAs', async () => {
+    vi.stubGlobal('fetch', sessionFetchStub(null, 401))
+    const container = await renderLanding('/')
+    await flushMicrotasks()
+
+    const note = container.querySelector('.lz-hero .lz-guest-note')
+    expect(note).not.toBeNull()
+    expect(note!.textContent).toBe('Guest mode · scores stay on this device')
+
+    const explore = container.querySelector('.lz-hero-ctas a[href="#games"]')
+    expect(explore).not.toBeNull()
+    expect(explore!.textContent?.trim()).toBe('Explore the Games')
+    const track = container.querySelector('.lz-hero-ctas a[href="#progress"]')
+    expect(track).not.toBeNull()
+    expect(track!.textContent?.trim()).toBe('Track your progress')
+  })
+
+  it('signed-in: omits the guest-mode note without removing hero controls or leaving an empty note element', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((input: RequestInfo | URL) => {
+        const url = String(input)
+        if (url.endsWith('/auth/me')) {
+          return Promise.resolve(
+            new Response(JSON.stringify({ user: CYJ108_USER }), { status: 200 }),
+          )
+        }
+        if (url.endsWith('/char-quest/progress')) {
+          return Promise.resolve(new Response(JSON.stringify({ totalXp: 60 }), { status: 200 }))
+        }
+        return Promise.resolve(
+          new Response(JSON.stringify({ error: 'unauthorized' }), { status: 401 }),
+        )
+      }),
+    )
+    const container = await renderLanding('/')
+    await flushMicrotasks()
+
+    const hero = container.querySelector('.lz-hero')
+    expect(hero).not.toBeNull()
+    expect(hero!.querySelector('.lz-guest-note')).toBeNull()
+    expect(hero!.textContent).not.toContain('Guest mode')
+    expect(hero!.textContent).not.toContain('scores stay on this device')
+
+    expect(hero!.querySelector('.cq-card')).not.toBeNull()
+    const explore = hero!.querySelector('.lz-hero-ctas a[href="#games"]')
+    expect(explore).not.toBeNull()
+    expect(explore!.textContent?.trim()).toBe('Explore the Games')
+    const levelButton = hero!.querySelector('.lz-hero-ctas button')
+    expect(levelButton).not.toBeNull()
+    expect(levelButton!.textContent?.trim()).toContain('Level')
+    expect(hero!.querySelector('.lz-hero-ctas a[href="#progress"]')).toBeNull()
+  })
+})
+
 // ---- CYJ-83: flashcard count copy updated to 5000+ (deck data unchanged) ----
 
 describe('Landing flashcard count copy (CYJ-83)', () => {
