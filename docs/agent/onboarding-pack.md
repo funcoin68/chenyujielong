@@ -2,7 +2,7 @@
 <!-- GENERATED FILE — do not edit by hand. Narrative sections come from
      docs/agent/pack-curated.md; mechanical sections from git. Regenerate:
      python scripts/build_context_pack.py (nightly workflow opens the PR). -->
-<!-- source commit: 182ef00 · generated: 2026-12-15 · pack owner: funcoin68 -->
+<!-- source commit: b5ae8b2 · generated: 2026-12-19 · pack owner: funcoin68 -->
 
 ## 0. Mission
 成语接龙 (Chinese idiom-chain) multiplayer web game — players take turns
@@ -12,7 +12,7 @@ infrastructure (scripts/, .github/workflows/) lives in the same repo as the
 game. Keep game code and pipeline code conceptually separate.
 
 ## 1. Module map
-- `src/lib/` (82 files) — Shared rule primitives (Deno Edge Function + Vitest both import). activeRoom.test.ts, activeRoom.ts, awardXpDecision.test.ts, awardXpDecision.ts, capitalizeName.test.ts, capitalizeName.ts, chain.test.ts, chain.ts … (+74)
+- `src/lib/` (84 files) — Shared rule primitives (Deno Edge Function + Vitest both import). activeRoom.test.ts, activeRoom.ts, awardXpDecision.test.ts, awardXpDecision.ts, capitalizeName.test.ts, capitalizeName.ts, chain.test.ts, chain.ts … (+76)
 - `src/lib/auth/` (8 files) — Google OAuth flow + session logic (shared Deno + Vitest, CYJ-7). edgeCallback.test.ts, flow.test.ts, flow.ts, googleIdToken.test.ts, googleIdToken.ts, session.test.ts, session.ts, sessionResolutionShared.test.ts
 - `src/screens/` (46 files) — Route-level screens (spec §3). AuthCallback.css, AuthCallback.test.tsx, AuthCallback.tsx, CharQuest.tsx, DictationPro.css, DictationPro.test.tsx, DictationPro.tsx, Footer.tsx … (+38)
 - `src/ui/` (14 files) — Reusable components (one CSS per component). ChainView.css, ChainView.tsx, CodeInput.css, CodeInput.tsx, IdiomTile.css, IdiomTile.test.tsx, IdiomTile.tsx, Modal.css … (+6)
@@ -60,7 +60,7 @@ apply (CLAUDE.md). Planned entities NOT yet migrated: rooms, players, moves.
 Trust the mechanical migrations list below over this prose.
 
 ### Migrations on disk (mechanical — regenerated every run; trust this over any prose above)
-- `supabase/migrations/` — 15 file(s): `20261122000000_auth_users_sessions.sql`, `20261123000000_rooms.sql`, `20261123000001_session_cap.sql`, `20261124000000_room_players.sql`, `20261208000000_chinese_characters.sql`, `20261208123732_char_quest.sql`, `20261208200000_game_results.sql`, `20261209022538_pinyin_quest_enum.sql`, `20261209120000_pinyin_pop_enum.sql`, `20261210200000_learner_xp.sql`, `20261213000000_word_factory.sql`, `20261213000001_word_factory_seed.sql`, `20261213000002_word_factory_game_type.sql`, `20261213000003_word_factory_english_meanings.sql`, `20261213000004_dictation_pro_game_type.sql`
+- `supabase/migrations/` — 16 file(s): `20261122000000_auth_users_sessions.sql`, `20261123000000_rooms.sql`, `20261123000001_session_cap.sql`, `20261124000000_room_players.sql`, `20261208000000_chinese_characters.sql`, `20261208123732_char_quest.sql`, `20261208200000_game_results.sql`, `20261209022538_pinyin_quest_enum.sql`, `20261209120000_pinyin_pop_enum.sql`, `20261210200000_learner_xp.sql`, `20261213000000_word_factory.sql`, `20261213000001_word_factory_seed.sql`, `20261213000002_word_factory_game_type.sql`, `20261213000003_word_factory_english_meanings.sql`, `20261213000004_dictation_pro_game_type.sql`, `20261215083546_quest_set_context.sql`
 
 ## 4. API / interface contracts
 - POST /functions/v1/validate-move — body {previousIdiom: string, move: string}.
@@ -111,24 +111,24 @@ Trust the mechanical migrations list below over this prose.
 
 ## 7. Hotspots & ownership
 App code (most-changed first, last 90d — high churn = review carefully, keep tests close):
-- `src/screens/landing/Landing.test.tsx` — 57 commits
+- `src/screens/landing/Landing.test.tsx` — 60 commits
+- `src/lib/charquest/nextSetDecision.test.ts` — 23 commits
 - `src/screens/Lobby.tsx` — 23 commits
 - `src/screens/Lobby.test.tsx` — 21 commits
 - `src/screens/landing/Landing.css` — 20 commits
-- `src/lib/charquest/nextSetDecision.test.ts` — 20 commits
+- `src/screens/PinyinPop.test.tsx` — 17 commits
+- `supabase/functions/char-quest/index.ts` — 17 commits
 - `src/screens/landing/CharQuest.tsx` — 17 commits
 - `supabase/functions/room-authority/index.ts` — 17 commits
-- `supabase/functions/char-quest/index.ts` — 16 commits
 - `src/screens/landing/GamePlaza.tsx` — 15 commits
-- `src/screens/PinyinPop.test.tsx` — 15 commits
 - `src/screens/landing/Landing.tsx` — 15 commits
-- `src/lib/charquest/nextSetDecision.ts` — 13 commits
+- `src/lib/charquest/nextSetDecision.ts` — 14 commits
 - `src/App.render.test.tsx` — 12 commits
 - `src/tokens.test.ts` — 12 commits
 - `src/App.tsx` — 11 commits
 
 Pipeline infrastructure (churn here = pipeline debugging, not app risk):
-- `docs/agent/onboarding-pack.md` — 14 commits
+- `docs/agent/onboarding-pack.md` — 15 commits
 - `.github/workflows/stage5-implement.yml` — 11 commits
 - `scripts/post_proposal.py` — 9 commits
 - `.github/workflows/stage7-fix.yml` — 9 commits
@@ -137,6 +137,12 @@ Pipeline infrastructure (churn here = pipeline debugging, not app risk):
 Ownership: single service `idiom-game` (repo-registry.yaml), owner funcoin68, risk tier 3. `.github/workflows/` is human-owned — workflow diffs from an agent are auto-reverted.
 
 ## 8. Recent decisions (rolling, last 90 days, from git log)
+- 2026-12-16 — CYJ-108 checkpoint 2: hide hero guest-mode device note when signed in
+- 2026-12-16 — CYJ-108 checkpoint 1: failing-first tests for guest-mode note visibility by session
+- 2026-12-15 — CYJ-107 checkpoint 3: final Edge and guest-randomization test assertions; lint and build clean
+- 2026-12-15 — CYJ-107 checkpoint 2: adaptive tier/review logic, quest_set_context RPC migration, and Edge Function wiring
+- 2026-12-15 — CYJ-107 checkpoint 1: failing-first tests for 10-set window, 80% promotion, coverage gate, review backfill, and guest mock behavior
+- 2026-12-15 — chore: regenerate onboarding pack (2026-12-15)
 - 2026-12-14 — chore: regenerate onboarding pack (2026-12-14)
 - 2026-12-13 — CYJ-106 checkpoint 2: remove landing newsletter card, Reading Nook Notify me CTA, and dead CSS
 - 2026-12-13 — CYJ-106 checkpoint 1: failing-first tests — newsletter section removal and Reading Nook CTA
@@ -151,12 +157,6 @@ Ownership: single service `idiom-game` (repo-registry.yaml), owner funcoin68, ri
 - 2026-12-13 — CYJ-104 checkpoint 1: failing-first tests — Dictation Pro logic, UI, and Game Plaza wiring
 - 2026-12-13 — CYJ-103 checkpoint 2: increase Word Factory auto-advance delay to 10s
 - 2026-12-13 — CYJ-103 checkpoint 1: failing-first tests pinning 10s Word Factory auto-advance
-- 2026-12-13 — agent: address review comments (round 1)
-- 2026-12-13 — CYJ-102 checkpoint 2: Word Factory click-to-pronounce feedback + 5s auto-advance
-- 2026-12-13 — CYJ-102 checkpoint 1: 4-word randomly sampled Word Factory reinforcement mix
-- 2026-12-13 — chore: regenerate onboarding pack (2026-12-13)
-- 2026-12-13 — agent: address review comments (round 1)
-- 2026-12-13 — CYJ-101 checkpoint 2: English-only meaning validator, ingest planner + CLI, and word-bank cleanup migration
 
 ## 9. Open risks / known debt
 - Persistence exists for AUTH only (users/sessions): game state is still
