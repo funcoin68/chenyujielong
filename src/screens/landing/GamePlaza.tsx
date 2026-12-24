@@ -5,6 +5,7 @@ import { Modal } from '../../ui/Modal'
 import PinyinPop from '../PinyinPop'
 import WordFactory from '../WordFactory'
 import DictationPro from '../DictationPro'
+import ReadingNook from '../ReadingNook'
 
 interface Game {
   id: string
@@ -115,13 +116,15 @@ const GAMES: Game[] = [
       </svg>
     ),
   },
+  // CYJ-109: Reading Nook 阅读小书屋 flips from Coming soon to a live local
+  // reading-comprehension mock in the locked shared Modal.
   {
     id: 'reading',
     name: 'Reading Nook',
     cn: '阅读小书屋',
     desc: 'Three-line stories with three questions each. The feeling of getting them all right is how reading confidence starts.',
     skill: 'Reading comprehension',
-    status: 'soon',
+    status: 'live',
     accent: 'pink',
     icon: (
       <svg {...ICON_PROPS}>
@@ -187,6 +190,17 @@ export function GamePlaza({
   const closeDictation = () => {
     setDictationOpen(false)
     if (location.pathname === '/games/dictation-pro') navigate('/')
+  }
+  // CYJ-109: Reading Nook session — same local open + deep-link close pattern
+  // as Dictation Pro above, hosted in a locked shared Modal. Local-only deck,
+  // so Play is never gated on sessionReady: AC #8 forbids any authentication
+  // involvement in this game.
+  const [readingOpen, setReadingOpen] = useState(
+    () => location.pathname === '/games/reading-nook',
+  )
+  const closeReading = () => {
+    setReadingOpen(false)
+    if (location.pathname === '/games/reading-nook') navigate('/')
   }
   // CYJ-51: either playable quiz card (CYJ-49 Pinyin Quest, CYJ-51 Char
   // Quest) mounts and auto-starts inside this section on Play; "Take a
@@ -258,6 +272,17 @@ export function GamePlaza({
                 type="button"
                 onClick={() => setDictationOpen(true)}
                 disabled={!sessionReady}
+                className="push-btn lz-game-btn"
+              >
+                Play
+              </button>
+            ) : g.id === 'reading' ? (
+              // CYJ-109: Reading Nook is a local-only mock — Play opens it
+              // immediately, without the sessionReady gate the backend-routed
+              // games need (AC #8: no authentication involvement).
+              <button
+                type="button"
+                onClick={() => setReadingOpen(true)}
                 className="push-btn lz-game-btn"
               >
                 Play
@@ -342,6 +367,20 @@ export function GamePlaza({
           dismissable={false}
         >
           <DictationPro embedded onExit={closeDictation} />
+        </Modal>
+      )}
+
+      {/* CYJ-109: Reading Nook plays a local 3-question comprehension session
+          in a locked shared Modal; mid-session exits go through its End Game
+          confirmation. */}
+      {readingOpen && (
+        <Modal
+          open
+          onClose={closeReading}
+          title="Reading Nook 阅读小书屋"
+          dismissable={false}
+        >
+          <ReadingNook embedded onExit={closeReading} />
         </Modal>
       )}
     </section>

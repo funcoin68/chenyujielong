@@ -31,6 +31,9 @@ export function AppRoutes() {
       {/* CYJ-104: Dictation Pro 听写小达人 — flagless Game Plaza mockup in a
           Landing Modal; the route stays live as a deep link. */}
       <Route path="/games/dictation-pro" element={<Landing />} />
+      {/* CYJ-109: Reading Nook 阅读小书屋 — flagless Game Plaza mockup in a
+          Landing Modal; the route stays live as a deep link. */}
+      <Route path="/games/reading-nook" element={<Landing />} />
       {/* CYJ-77: /profile is not a route anymore — the profile is a modal on
           Landing; this catch-all serves the deep link by rendering Landing,
           which opens the modal and replaces the URL with /. */}
