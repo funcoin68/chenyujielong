@@ -1,0 +1,370 @@
+/* Reading Nook 阅读小书屋 (CYJ-109) — landing-palette mockup composing the
+   shared Modal via :has(.rn) so no other Modal consumer moves (CYJ-104
+   Dictation Pro precedent). Plain vertical stacking: the passage block
+   renders first, then the question block; no fixed widths, and the passage
+   wraps so nothing overflows horizontally at mobile or desktop widths. */
+
+.rn {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  max-width: 560px;
+  margin: 0 auto;
+  padding: var(--space-3);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.rn-topbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.rn-title {
+  margin: 0;
+  font-size: 1.35rem;
+}
+
+.rn-title span {
+  font-family: var(--font-idiom);
+}
+
+/* ---- intro ---- */
+
+.rn-intro {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-3) 0;
+  text-align: center;
+}
+
+.rn-intro-kicker,
+.rn-intro-line {
+  margin: 0;
+  font-weight: 700;
+}
+
+.rn-intro-kicker {
+  color: hsl(var(--lz-pink-deep));
+  font-size: 1.15rem;
+}
+
+.rn-intro-line {
+  color: hsl(var(--lz-ink) / 0.75);
+  font-weight: 500;
+}
+
+/* ---- passage (always first, above the question) ---- */
+
+.rn-passage {
+  min-width: 0;
+  padding: var(--space-3);
+  border: 2px solid hsl(var(--lz-ink));
+  border-radius: 1rem;
+  background: hsl(var(--lz-bg));
+}
+
+.rn-passage-title {
+  margin: 0 0 var(--space-2);
+  font-family: var(--font-idiom);
+  font-size: 1.25rem;
+}
+
+.rn-passage-text {
+  margin: 0;
+  font-family: var(--font-idiom);
+  font-size: 1.15rem;
+  line-height: 1.8;
+  /* AC #7: long CJK runs must never force horizontal overflow. */
+  overflow-wrap: anywhere;
+}
+
+/* ---- question ---- */
+
+.rn-question {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.rn-progress {
+  margin: 0;
+  text-align: center;
+  font-family: 'Space Mono', 'Noto Sans SC', monospace;
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: hsl(var(--lz-ink) / 0.75);
+}
+
+.rn-prompt {
+  margin: 0;
+  text-align: center;
+  font-family: var(--font-idiom);
+  font-size: 1.25rem;
+  font-weight: 700;
+}
+
+.rn-options {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.rn-option {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  padding: var(--space-2) var(--space-3);
+  font-family: var(--font-idiom);
+  font-size: 1.15rem;
+  line-height: 1.4;
+  text-align: start;
+  overflow-wrap: anywhere;
+  background: hsl(var(--lz-bg));
+  color: hsl(var(--lz-ink));
+  border: 2px solid hsl(var(--lz-ink));
+  border-radius: 0.75rem;
+  cursor: pointer;
+  transition: transform 150ms var(--spring), box-shadow 150ms ease-out,
+    background-color 150ms ease-out;
+}
+
+.rn-option:hover:not(:disabled) {
+  transform: translateY(-2px);
+  background: hsl(var(--lz-pink-ghost));
+  box-shadow: 3px 3px 0 0 hsl(var(--lz-ink));
+}
+
+.rn-option:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
+.rn-option:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
+.rn-option--correct {
+  opacity: 1;
+  background: hsl(var(--lz-pink-ghost));
+  border-color: hsl(var(--lz-ink));
+  box-shadow: 3px 3px 0 0 hsl(var(--lz-ink));
+}
+
+.rn-option--wrong {
+  opacity: 1;
+  border-color: hsl(var(--lz-destructive));
+  color: hsl(var(--lz-destructive));
+  text-decoration: line-through;
+}
+
+.rn-controls {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--space-2);
+}
+
+.rn-feedback {
+  margin: 0;
+  font-weight: 700;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+.rn-feedback--ok {
+  color: hsl(var(--lz-ink));
+}
+
+.rn-feedback--bad {
+  color: hsl(var(--lz-destructive));
+}
+
+/* ---- results ---- */
+
+.rn-results {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3) 0;
+  text-align: center;
+}
+
+.rn-results-kicker {
+  margin: 0;
+  font-weight: 700;
+  color: hsl(var(--lz-pink-deep));
+  font-size: 1.15rem;
+}
+
+.rn-score {
+  margin: 0;
+  font-family: 'Space Mono', 'Noto Sans SC', monospace;
+  font-size: 2.5rem;
+  font-weight: 800;
+  line-height: 1.1;
+}
+
+.rn-review {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  text-align: start;
+}
+
+.rn-review-item {
+  min-width: 0;
+  padding: var(--space-2) var(--space-3);
+  border: 2px solid hsl(var(--lz-ink) / 0.25);
+  border-radius: 0.75rem;
+  background: hsl(var(--lz-bg));
+}
+
+.rn-review-item--miss {
+  border-color: hsl(var(--lz-destructive));
+}
+
+.rn-review-prompt,
+.rn-review-answer {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.rn-review-prompt {
+  font-family: var(--font-idiom);
+  font-weight: 700;
+}
+
+.rn-review-item--ok .rn-review-answer {
+  color: hsl(var(--lz-ink));
+}
+
+.rn-review-item--miss .rn-review-answer {
+  color: hsl(var(--lz-destructive));
+}
+
+.rn-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+}
+
+.rn-end {
+  display: flex;
+  justify-content: center;
+}
+
+/* ---- error panel (malformed fixture — loud, never silent; rule 12) ---- */
+
+.rn-panel {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.rn-error {
+  margin: 0;
+  color: hsl(var(--lz-destructive));
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+/* ---- landing-primitive overrides (scoped to this game, Dictation Pro precedent) ---- */
+
+.rn .btn-primary {
+  background: hsl(var(--lz-pink));
+  color: hsl(var(--lz-ink));
+  border: 2px solid hsl(var(--lz-ink));
+  border-radius: 999px;
+  box-shadow: 4px 4px 0 0 hsl(var(--lz-ink));
+  font-weight: 800;
+  text-decoration: none;
+}
+
+.rn .btn-primary:hover:not(:disabled) {
+  background: hsl(var(--lz-pink-ghost));
+  transform: translate(2px, 2px);
+  box-shadow: 2px 2px 0 0 hsl(var(--lz-ink));
+}
+
+.rn .btn-primary:active:not(:disabled) {
+  transform: translate(4px, 4px);
+  box-shadow: 0 0 0 0 hsl(var(--lz-ink));
+}
+
+.rn .btn-outline {
+  background: hsl(var(--lz-bg));
+  color: hsl(var(--lz-ink));
+  border: 2px solid hsl(var(--lz-ink));
+  border-radius: 999px;
+  box-shadow: 4px 4px 0 0 hsl(var(--lz-ink));
+  font-weight: 800;
+  text-decoration: none;
+}
+
+.rn .btn-outline:hover:not(:disabled) {
+  background: hsl(var(--lz-pink-ghost));
+  transform: translate(2px, 2px);
+  box-shadow: 2px 2px 0 0 hsl(var(--lz-ink));
+}
+
+.rn .btn-outline:active:not(:disabled) {
+  transform: translate(4px, 4px);
+  box-shadow: 0 0 0 0 hsl(var(--lz-ink));
+}
+
+.rn .btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+/* ---- shared-Modal presentation, only while it holds this game ---- */
+
+.modal-scrim:has(.rn) {
+  align-items: center;
+  justify-content: center;
+  padding: var(--space-3);
+  z-index: 60;
+}
+
+.modal-panel:has(.rn) {
+  min-width: 0;
+  max-height: calc(100dvh - 2 * var(--space-3));
+  background: hsl(var(--lz-bg));
+  border: 2px solid hsl(var(--lz-ink));
+  border-radius: var(--radius-modal);
+  box-shadow: 7px 7px 0 0 hsl(var(--lz-ink));
+}
+
+.modal-panel:has(.rn) .modal-body {
+  min-width: 0;
+}
+
+@media (max-width: 480px) {
+  .modal-panel:has(.rn) {
+    padding: var(--space-3);
+  }
+
+  .modal-panel:has(.rn) .rn {
+    padding: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rn-option {
+    transition: none;
+  }
+}
