@@ -2976,6 +2976,7 @@ describe('Game Plaza Char Quest (CYJ-51)', () => {
 
   // AC #3/#7: the card is playable — Live chip, Play CTA, no Notify me.
   // CYJ-106: 'soon' cards keep only their Coming soon chip (no Notify me).
+  // CYJ-109: Reading Nook is live now too — Live chip + Play, no Notify me.
   it('renders the chars card with a Live chip and Play CTA — no Notify me', async () => {
     const container = await renderLanding('/')
     await flushMicrotasks()
@@ -2984,9 +2985,10 @@ describe('Game Plaza Char Quest (CYJ-51)', () => {
     expect(charsCard.querySelector('.game-chip')?.textContent).toBe('Live')
     expect(findButton(charsCard, 'Play')).toBeDefined()
     expect(findButton(charsCard, 'Notify me')).toBeUndefined()
-    const soonCard = gameCard(container, 'Reading Nook')
-    expect(soonCard.querySelector('.game-chip')?.textContent).toBe('Coming soon')
-    expect(findButton(soonCard, 'Notify me')).toBeUndefined()
+    const readingCard = gameCard(container, 'Reading Nook')
+    expect(readingCard.querySelector('.game-chip')?.textContent).toBe('Live')
+    expect(findButton(readingCard, 'Play')).toBeDefined()
+    expect(findButton(readingCard, 'Notify me')).toBeUndefined()
   })
 
   // CYJ-60 AC #1 + CYJ-62 AC #2: the Pinyin Pop card is live without any
@@ -3470,7 +3472,7 @@ describe('CYJ-95 Game Plaza Word Factory', () => {
     expect(findButton(gameCard(container, 'Pinyin Pop'), 'Play')).toBeDefined()
     expect(findButton(gameCard(container, 'Dictation Pro'), 'Play')).toBeDefined()
     expect(gameCard(container, 'Reading Nook').querySelector('.game-chip')?.textContent).toBe(
-      'Coming soon',
+      'Live',
     )
     expect(findButton(gameCard(container, 'Reading Nook'), 'Notify me')).toBeUndefined()
     expect(gameCard(container, 'Idiom Chain').querySelector('a[href="/idioms"]')).not.toBeNull()
@@ -3723,6 +3725,153 @@ describe('CYJ-104 Game Plaza Dictation Pro', () => {
     const container = await renderWithDictationRoute('/')
     await flushMicrotasks()
     expect(findButton(gameCards(container, 'Dictation Pro')[0], 'Play')!.disabled).toBe(true)
+  })
+})
+
+// ---- CYJ-109: Reading Nook flips from Coming soon to a live local
+// reading-comprehension mock in the shared locked Modal (CYJ-104 Dictation
+// Pro pattern); the route stays a deep link only. ----
+
+describe('CYJ-109 Game Plaza Reading Nook', () => {
+  function findButton(root: ParentNode, label: string) {
+    return Array.from(root.querySelectorAll('button')).find(
+      (b) => b.textContent?.trim() === label,
+    )
+  }
+
+  const gameCards = (container: HTMLElement, name: string) =>
+    Array.from(container.querySelectorAll('.lz-game-card')).filter((c) =>
+      c.querySelector('.lz-game-name')?.textContent?.includes(name),
+    )
+
+  const dialogOf = (container: HTMLElement) => container.querySelector('[role="dialog"]')
+
+  const urlOf = (container: HTMLElement) =>
+    container.querySelector('[data-testid="url-probe"]')!.textContent!
+
+  async function renderWithReadingRoute(route: string): Promise<HTMLElement> {
+    vi.stubGlobal('localStorage', memoryStorage())
+    invalidateSessionCache()
+    if (!(globalThis.fetch as unknown as { mock?: unknown }).mock) {
+      vi.stubGlobal('fetch', defaultFetchStub())
+    }
+    const container = document.createElement('div')
+    const root = createRoot(container)
+    roots.push(root)
+    await act(async () => {
+      root.render(
+        <MemoryRouter initialEntries={[route]}>
+          <Routes>
+            <Route path="/" element={<><Landing /><UrlProbe /></>} />
+            <Route path="/games/reading-nook" element={<><Landing /><UrlProbe /></>} />
+          </Routes>
+        </MemoryRouter>,
+      )
+    })
+    return container
+  }
+
+  it('AC #1: the single Reading Nook card is live and Play opens the locked modal showing the start view', async () => {
+    const container = await renderWithReadingRoute('/')
+    await flushMicrotasks()
+
+    const cards = gameCards(container, 'Reading Nook')
+    expect(cards).toHaveLength(1)
+    const card = cards[0]
+    expect(card.querySelector('.game-chip')?.textContent).toBe('Live')
+    expect(findButton(card, 'Notify me')).toBeUndefined()
+    // Local-only game: Play is NOT gated on the session check resolving.
+    const play = findButton(card, 'Play')!
+    expect(play).toBeDefined()
+    expect(play.disabled).toBe(false)
+    await act(async () => {
+      play.click()
+      for (let i = 0; i < 10; i++) await Promise.resolve()
+    })
+
+    // No navigation: the URL stays on the landing page.
+    expect(urlOf(container)).toBe('/')
+    const dialog = dialogOf(container)!
+    expect(dialog).not.toBeNull()
+    expect(dialog.querySelector('.modal-title')?.textContent).toBe('Reading Nook 阅读小书屋')
+    expect(dialog.querySelector('.modal-close')).toBeNull()
+    // Start view with the Start reading action.
+    expect(dialog.querySelector('.rn-intro')).not.toBeNull()
+    expect(findButton(dialog, 'Start reading')).toBeDefined()
+
+    await act(async () => {
+      findButton(dialog, 'End Game')!.click()
+      for (let i = 0; i < 5; i++) await Promise.resolve()
+    })
+    const dialogs = container.querySelectorAll<HTMLElement>('[role="dialog"]')
+    expect(dialogs).toHaveLength(2)
+    await act(async () => {
+      findButton(dialogs[1], 'End game')!.click()
+      for (let i = 0; i < 5; i++) await Promise.resolve()
+    })
+    expect(dialogOf(container)).toBeNull()
+    expect(urlOf(container)).toBe('/')
+  })
+
+  it('deep link /games/reading-nook initializes the modal open; confirming End Game navigates to /', async () => {
+    const container = await renderWithReadingRoute('/games/reading-nook')
+    await flushMicrotasks()
+    expect(urlOf(container)).toBe('/games/reading-nook')
+    const dialog = dialogOf(container)!
+    expect(dialog.querySelector('.rn')).not.toBeNull()
+    expect(dialog.querySelector('.modal-close')).toBeNull()
+
+    await act(async () => {
+      findButton(dialog, 'End Game')!.click()
+      for (let i = 0; i < 5; i++) await Promise.resolve()
+    })
+    await act(async () => {
+      findButton(container.querySelectorAll('[role="dialog"]')[1], 'End game')!.click()
+      for (let i = 0; i < 5; i++) await Promise.resolve()
+    })
+    expect(dialogOf(container)).toBeNull()
+    expect(urlOf(container)).toBe('/')
+  })
+
+  it('a full session in the modal reaches the results review without any navigation', async () => {
+    const container = await renderWithReadingRoute('/')
+    await flushMicrotasks()
+    await act(async () => {
+      findButton(gameCards(container, 'Reading Nook')[0], 'Play')!.click()
+      for (let i = 0; i < 10; i++) await Promise.resolve()
+    })
+    const dialog = dialogOf(container) as HTMLElement
+
+    await act(async () => {
+      findButton(dialog, 'Start reading')!.click()
+      for (let i = 0; i < 5; i++) await Promise.resolve()
+    })
+    expect(dialog.querySelector('.rn-passage')).not.toBeNull()
+    expect(dialog.querySelector('.rn-progress')?.textContent).toContain('Question 1 of 3')
+
+    for (let q = 0; q < 3; q++) {
+      const option = dialog.querySelector<HTMLButtonElement>('.rn-option:not(:disabled)')!
+      await act(async () => {
+        option.click()
+        for (let i = 0; i < 5; i++) await Promise.resolve()
+      })
+      // The passage stays rendered through every feedback state (AC #4).
+      expect(dialog.querySelector('.rn-passage')).not.toBeNull()
+      const advance = findButton(dialog, q < 2 ? 'Next question' : 'See results')!
+      await act(async () => {
+        advance.click()
+        for (let i = 0; i < 5; i++) await Promise.resolve()
+      })
+    }
+    expect(dialog.querySelector('.rn-score')?.textContent).toContain('/')
+    expect(dialog.querySelectorAll('.rn-review-item')).toHaveLength(3)
+    // Back to Game Plaza closes the modal back on the landing page.
+    await act(async () => {
+      findButton(dialog, 'Back to Game Plaza')!.click()
+      for (let i = 0; i < 5; i++) await Promise.resolve()
+    })
+    expect(dialogOf(container)).toBeNull()
+    expect(urlOf(container)).toBe('/')
   })
 })
 
@@ -4438,7 +4587,7 @@ describe('Landing newsletter section removal (CYJ-106)', () => {
     const readingNook = Array.from(grid.querySelectorAll('.lz-game-card')).find((c) =>
       c.querySelector('.lz-game-name')?.textContent?.includes('Reading Nook'),
     )!
-    expect(readingNook.querySelector('.game-chip')?.textContent).toBe('Coming soon')
+    expect(readingNook.querySelector('.game-chip')?.textContent).toBe('Live')
     expect(findButton(readingNook, 'Notify me')).toBeUndefined()
     expect(Array.from(plaza.children)).toEqual([plaza.querySelector('.lz-plaza-head'), grid])
 
