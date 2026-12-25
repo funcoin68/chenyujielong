@@ -55,11 +55,12 @@ afterEach(() => {
 
 describe('ForParents live learner level (CYJ-84 AC #1–#4)', () => {
   it.each([
-    { xp: 60, level: 'Level 0.6', value: 60, remaining: '40 XP to Level 1' },
-    { xp: 99, level: 'Level 0.9', value: 99, remaining: '1 XP to Level 1' },
-    { xp: 100, level: 'Level 1.0', value: 0, remaining: '100 XP to Level 2' },
-    { xp: 101, level: 'Level 1.0', value: 1, remaining: '99 XP to Level 2' },
-    { xp: 599, level: 'Level 5.9', value: 99, remaining: '1 XP to Level 6' },
+    // CYJ-110: labels re-derive from the threshold curve (L2=100 … L10=3840).
+    { xp: 60, level: 'Level 1.6', value: 60, remaining: '40 XP to Level 2' },
+    { xp: 99, level: 'Level 1.9', value: 99, remaining: '1 XP to Level 2' },
+    { xp: 100, level: 'Level 2.0', value: 0, remaining: '150 XP to Level 3' },
+    { xp: 101, level: 'Level 2.0', value: 0, remaining: '149 XP to Level 3' },
+    { xp: 599, level: 'Level 4.5', value: 59, remaining: '101 XP to Level 5' },
   ])('renders $xp XP as $level with a min=0 max=100 bar at value=$value', async ({ xp, level, value, remaining }) => {
     mockedFetch.mockResolvedValue({ kind: 'ok', totalXp: xp })
     const { container } = await renderPanel({ signedIn: true, userId: 'u1' })
@@ -76,24 +77,26 @@ describe('ForParents live learner level (CYJ-84 AC #1–#4)', () => {
     expect(bar.getAttribute('value')).toBe(String(value))
   })
 
-  it('AC #1: 0 XP renders Level 0.0, an empty bar, and copy explaining completing games or quests earns XP', async () => {
+  it('AC #1: 0 XP renders Level 1.0, an empty bar, and copy explaining completing games or quests earns XP', async () => {
     mockedFetch.mockResolvedValue({ kind: 'ok', totalXp: 0 })
     const { container } = await renderPanel({ signedIn: true, userId: 'u1' })
     await flush()
 
-    expect(container.textContent).toContain('Level 0.0')
+    // CYJ-110: the new table has no Level 0; 0 XP renders Level 1.0.
+    expect(container.textContent).toContain('Level 1.0')
     expect(container.textContent).toMatch(/completing games or quests|Complete games or quests to earn XP/i)
     expect(getBar(container)!.value).toBe(0)
   })
 
-  it('AC #4: 600+ XP renders the capped Level 6.0, a 100% bar, and a max-level state — never 6.1 or 7.0', async () => {
-    for (const xp of [600, 640]) {
+  it('AC #4: 3840+ XP renders the capped Level 10.0, a 100% bar, and a max-level state — never 10.1 or 11.0', async () => {
+    for (const xp of [3840, 4000]) {
       mockedFetch.mockResolvedValue({ kind: 'ok', totalXp: xp })
       const { container, root } = await renderPanel({ signedIn: true, userId: 'u1' })
       await flush()
-      expect(container.textContent).toContain('Level 6.0')
+      // CYJ-110: the max level moved from 6.0 (600 XP) to 10.0 (3840 XP).
+      expect(container.textContent).toContain('Level 10.0')
       expect(container.textContent).toContain('Max level reached!')
-      expect(container.textContent).not.toMatch(/6\.1|7\.0/)
+      expect(container.textContent).not.toMatch(/10\.1|11\.0/)
       expect(getBar(container)!.value).toBe(100)
       await act(async () => root.unmount())
     }
@@ -119,7 +122,7 @@ describe('ForParents error, retry, and live refresh (CYJ-84 AC #6/#7)', () => {
     await flush()
 
     expect(container.querySelector('[role="alert"]')).toBeNull()
-    expect(container.textContent).toContain('Level 0.6')
+    expect(container.textContent).toContain('Level 1.6')
     expect(getBar(container)!.value).toBe(60)
   })
 
@@ -141,14 +144,15 @@ describe('ForParents error, retry, and live refresh (CYJ-84 AC #6/#7)', () => {
     mockedFetch.mockResolvedValue({ kind: 'ok', totalXp: 60 })
     const { container } = await renderPanel({ signedIn: true, userId: 'u1' })
     await flush()
-    expect(container.textContent).toContain('Level 0.6')
+    expect(container.textContent).toContain('Level 1.6')
 
     mockedFetch.mockResolvedValueOnce({ kind: 'ok', totalXp: 100 })
     await act(async () => {
       window.dispatchEvent(new Event('cyj:progress-changed'))
     })
     await flush()
-    expect(container.textContent).toContain('Level 1.0')
+    // CYJ-110: 100 XP crosses the L2=100 threshold → Level 2.0.
+    expect(container.textContent).toContain('Level 2.0')
     expect(getBar(container)!.value).toBe(0)
 
     mockedFetch.mockResolvedValueOnce({ kind: 'ok', totalXp: 101 })
@@ -156,14 +160,15 @@ describe('ForParents error, retry, and live refresh (CYJ-84 AC #6/#7)', () => {
       window.dispatchEvent(new Event('focus'))
     })
     await flush()
-    expect(getBar(container)!.value).toBe(1)
+    // 101 XP is 0% of the 100→250 band (truncated), so the bar stays at 0.
+    expect(getBar(container)!.value).toBe(0)
 
-    mockedFetch.mockResolvedValueOnce({ kind: 'ok', totalXp: 600 })
+    mockedFetch.mockResolvedValueOnce({ kind: 'ok', totalXp: 3840 })
     await act(async () => {
       document.dispatchEvent(new Event('visibilitychange'))
     })
     await flush()
-    expect(container.textContent).toContain('Level 6.0')
+    expect(container.textContent).toContain('Level 10.0')
     expect(container.textContent).toContain('Max level reached!')
   })
 
@@ -171,21 +176,22 @@ describe('ForParents error, retry, and live refresh (CYJ-84 AC #6/#7)', () => {
     mockedFetch.mockResolvedValueOnce({ kind: 'ok', totalXp: 60 })
     const { container, root } = await renderPanel({ signedIn: true, userId: 'u1' })
     await flush()
-    expect(container.textContent).toContain('Level 0.6')
+    expect(container.textContent).toContain('Level 1.6')
 
     let resolveSecond!: (v: { kind: 'ok'; totalXp: number }) => void
     mockedFetch.mockImplementationOnce(() => new Promise((res) => { resolveSecond = res }))
     await act(async () => {
       root.render(<ForParents signedIn userId="u2" />)
     })
-    expect(container.textContent).not.toContain('Level 0.6')
+    expect(container.textContent).not.toContain('Level 1.6')
     expect(container.querySelector('[role="status"]')).not.toBeNull()
 
     await act(async () => {
       resolveSecond({ kind: 'ok', totalXp: 600 })
     })
     await flush()
-    expect(container.textContent).toContain('Level 6.0')
+    // CYJ-110: stored 600 XP re-derives as Level 4.6 (was the capped 6.0).
+    expect(container.textContent).toContain('Level 4.6')
   })
 })
 
@@ -206,7 +212,7 @@ describe('ForParents visibility (CYJ-84 AC #8, CYJ-85)', () => {
     await flush()
     expect(mockedFetch).toHaveBeenCalledTimes(1)
     expect(container.textContent).toContain('Your level')
-    expect(container.textContent).toContain('Level 0.6')
+    expect(container.textContent).toContain('Level 1.6')
     expect(container.textContent).not.toContain('This week · sample')
     expect(getBar(container)!.value).toBe(60)
   })
@@ -339,15 +345,16 @@ describe('ForParents learner panel contrast & visibility (CYJ-86)', () => {
     container.className = 'miaoyu'
 
     const panel = container.querySelector<HTMLElement>('.lz-panel')!
-    expect(panel.textContent).toContain('Level 0.6')
+    expect(panel.textContent).toContain('Level 1.6')
     expect(panel.classList.contains('is-in')).toBe(true)
     expect(getComputedStyle(panel).opacity).toBe('1')
   })
 
   it.each([
-    { xp: 0, level: 'Level 0.0', barValue: 0 },
-    { xp: 60, level: 'Level 0.6', barValue: 60 },
-    { xp: 600, level: 'Level 6.0', barValue: 100 },
+    // CYJ-110: labels/bar re-derive from the threshold curve (L2=100 … L10=3840).
+    { xp: 0, level: 'Level 1.0', barValue: 0 },
+    { xp: 60, level: 'Level 1.6', barValue: 60 },
+    { xp: 3840, level: 'Level 10.0', barValue: 100 },
   ])('resolves WCAG AA text pairs and a distinct >= 3:1 bar fill vs track at $xp XP', async ({ xp, level, barValue }) => {
     loadThemeStyles()
     mockedFetch.mockResolvedValue({ kind: 'ok', totalXp: xp })

@@ -4326,23 +4326,24 @@ describe('CYJ-84 Your Progress learner level (flagless, CYJ-85)', () => {
     return container.querySelector('#progress')!.innerHTML
   }
 
-  it('signed-in learner at / (no query params) sees Level 0.6 and a min=0 max=100 bar at 60 inside #progress only', async () => {
+  it('signed-in learner at / (no query params) sees Level 1.6 and a min=0 max=100 bar at 60 inside #progress only', async () => {
     vi.stubGlobal('fetch', stubProgressFetch(learner, 60))
     const container = await renderLanding('/')
     await flushMicrotasks()
 
     const section = container.querySelector('#progress')!
-    expect(section.textContent).toContain('Level 0.6')
-    expect(section.textContent).toContain('40 XP to Level 1')
+    // CYJ-110: 60 XP is now Level 1.6 under the threshold curve.
+    expect(section.textContent).toContain('Level 1.6')
+    expect(section.textContent).toContain('40 XP to Level 2')
     const bar = section.querySelector('progress')!
     expect(bar.getAttribute('min')).toBe('0')
     expect(bar.getAttribute('max')).toBe('100')
     expect(bar.value).toBe(60)
     // CYJ-89: the hero Level button also shows the label; the XP bar stays
     // exclusively in the learner's own Your Progress panel.
-    expect(container.querySelector('.lz-hero-ctas button')?.textContent?.trim()).toBe('Level 0.6')
+    expect(container.querySelector('.lz-hero-ctas button')?.textContent?.trim()).toBe('Level 1.6')
     expect(container.querySelectorAll('progress')).toHaveLength(1)
-    expect(container.textContent?.match(/Level 0\.6/g)).toHaveLength(2)
+    expect(container.textContent?.match(/Level 1\.6/g)).toHaveLength(2)
   })
 
   it.each(['/', '/?flags=flag-cyj-84', '/?flags=flag-cyj-84,flag-other', '/?flags=unrelated'])(
@@ -4357,7 +4358,7 @@ describe('CYJ-84 Your Progress learner level (flagless, CYJ-85)', () => {
       await flushMicrotasks()
 
       expect(levelMarkup(container)).toBe(baselineHtml)
-      expect(container.querySelector('#progress')!.textContent).toContain('Level 0.6')
+      expect(container.querySelector('#progress')!.textContent).toContain('Level 1.6')
     },
   )
 
@@ -4453,11 +4454,12 @@ describe('CYJ-89 signed-in hero level button & Profile Your Progress', () => {
   })
 
   it.each([
-    { xp: 0, label: 'Level 0.0' },
-    { xp: 60, label: 'Level 0.6' },
-    { xp: 99, label: 'Level 0.9' },
-    { xp: 600, label: 'Level 6.0' },
-    { xp: 640, label: 'Level 6.0' },
+    // CYJ-110: labels re-derive from the threshold curve (0 XP → Level 1.0).
+    { xp: 0, label: 'Level 1.0' },
+    { xp: 60, label: 'Level 1.6' },
+    { xp: 99, label: 'Level 1.9' },
+    { xp: 600, label: 'Level 4.6' },
+    { xp: 640, label: 'Level 4.7' },
   ])(
     'AC #3: $xp XP renders an exact "$label" hero button with no bar, tier name, or XP remaining',
     async ({ xp, label }) => {
@@ -4481,7 +4483,7 @@ describe('CYJ-89 signed-in hero level button & Profile Your Progress', () => {
       expect(container.querySelector('[data-testid="url-probe"]')?.textContent).toBe('/')
 
       const levelBtn = container.querySelector<HTMLButtonElement>('.lz-hero-ctas button')!
-      expect(levelBtn.textContent?.trim()).toBe('Level 0.6')
+      expect(levelBtn.textContent?.trim()).toBe('Level 1.6')
       await act(async () => {
         levelBtn.click()
         for (let i = 0; i < 10; i++) await Promise.resolve()
@@ -4497,7 +4499,7 @@ describe('CYJ-89 signed-in hero level button & Profile Your Progress', () => {
       expect(progressSection!.querySelector('#profile-progress-heading')?.textContent).toBe(
         'Your Progress',
       )
-      expect(progressSection!.textContent).toContain('Level 0.6')
+      expect(progressSection!.textContent).toContain('Level 1.6')
       expect(scrollSpy).toHaveBeenCalledWith({ block: 'start' })
       expect(scrollSpy.mock.contexts).toContain(progressSection)
       expect(container.querySelector('[data-testid="url-probe"]')?.textContent).toBe('/')
@@ -4540,7 +4542,7 @@ describe('CYJ-89 signed-in hero level button & Profile Your Progress', () => {
     await flushMicrotasks()
 
     const levelBtn = () => container.querySelector('.lz-hero-ctas button')
-    expect(levelBtn()?.textContent?.trim()).toBe('Level 0.6')
+    expect(levelBtn()?.textContent?.trim()).toBe('Level 1.6')
     expect(
       fetchSpy.mock.calls.filter(([url]) => String(url).includes('/char-quest/progress')),
     ).toHaveLength(1)
@@ -4550,7 +4552,8 @@ describe('CYJ-89 signed-in hero level button & Profile Your Progress', () => {
       window.dispatchEvent(new Event('cyj:progress-changed'))
       for (let i = 0; i < 10; i++) await Promise.resolve()
     })
-    expect(levelBtn()?.textContent?.trim()).toBe('Level 1.2')
+    // CYJ-110: 125 XP is 16% of the 100→250 band → Level 2.1.
+    expect(levelBtn()?.textContent?.trim()).toBe('Level 2.1')
   })
 })
 

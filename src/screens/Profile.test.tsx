@@ -538,8 +538,9 @@ describe('CYJ-89 Profile Your Progress section', () => {
     const section = dialog.querySelector('#profile-progress')!
     expect(section).not.toBeNull()
     expect(section.querySelector('#profile-progress-heading')?.textContent).toBe('Your Progress')
-    expect(section.textContent).toContain('Level 0.6')
-    expect(section.textContent).toContain('40 XP to Level 1')
+    // CYJ-110: 60 XP renders Level 1.6 under the threshold curve.
+    expect(section.textContent).toContain('Level 1.6')
+    expect(section.textContent).toContain('40 XP to Level 2')
     expect(section.querySelector('progress')?.value).toBe(60)
   })
 
@@ -566,7 +567,8 @@ describe('CYJ-89 Profile Your Progress section', () => {
 
       const section = container.querySelector('#profile-progress')!
       expect(section).not.toBeNull()
-      expect(section.textContent).toContain('Level 1.2')
+      // CYJ-110: 120 XP is 13% of the 100→250 band → Level 2.1.
+      expect(section.textContent).toContain('Level 2.1')
       expect(scrollSpy).toHaveBeenCalledWith({ block: 'start' })
       expect(scrollSpy.mock.contexts).toContain(section)
       expect(container.querySelector('[data-testid="url-probe"]')?.textContent).toBe('/')
@@ -593,7 +595,7 @@ describe('CYJ-90 Profile pop-out scrolling and pinned close', () => {
     expect(header.querySelector('.modal-title')?.textContent).toBe('Profile')
     expect(body.contains(header)).toBe(false)
     expect(body.contains(close)).toBe(false)
-    expect(body.querySelector('#profile-progress')?.textContent).toContain('Level 0.6')
+    expect(body.querySelector('#profile-progress')?.textContent).toContain('Level 1.6')
     const signOut = Array.from(body.querySelectorAll('button')).find(
       (b) => b.textContent?.trim() === 'Sign out',
     )
