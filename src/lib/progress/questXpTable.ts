@@ -4,6 +4,14 @@
  * .ts extensions, zero imports). A wrong or unanswered question always
  * awards 0; a correct answer with no usable tier falls back to that quest's
  * tier-1 value.
+ *
+ * NOT-YET-WIRED (deliberate, per AC #7's "no computed tier"): until the
+ * per-answer result payload carries quest + tier, this table has no
+ * production caller. XP still flows through the server-side per-set award
+ * (src/lib/charquest/awardXpDecision.ts: 15/25/40 by difficulty on
+ * first-time sets, 0 on repeats). A follow-up ticket wires xpForAnswer into
+ * the Edge Function award path; do not read the exported table as live
+ * economy until then.
  */
 
 export type QuestId =

@@ -64,7 +64,8 @@ export function LearnerLevelPanel({
       )}
       <p className="lz-panel-note mono">
         * Earned from your saved quest results. First-time sets award 15, 25, or
-        40 XP by difficulty; repeats award 0 XP.
+        40 XP by difficulty; repeats award 0 XP. Per-answer XP by quest and
+        question tier (4–85 XP) is rolling out and will replace the set awards.
       </p>
     </div>
   )
