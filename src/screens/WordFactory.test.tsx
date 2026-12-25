@@ -920,3 +920,137 @@ describe('Word Factory backend wiring (CYJ-100)', () => {
     expect(container.querySelector('.wf-meaning strong')?.textContent).toBe('api: make a phone call')
   })
 })
+
+describe('Word Factory feedback visuals (CYJ-111)', () => {
+  async function advanceMs(ms: number) {
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(ms)
+    })
+  }
+
+  it('renders filled tiles with a distinct green success style after a correct answer (AC #1)', async () => {
+    const container = await renderGame()
+    // Idle state carries no success/failure tile styles.
+    expect(container.querySelector('.wf-slot--correct')).toBeNull()
+    expect(container.querySelector('.wf-slot--incorrect')).toBeNull()
+
+    await submitAnswer(container, true)
+    const filled = Array.from(container.querySelectorAll<HTMLElement>('.wf-slot--filled'))
+    expect(filled.length).toBeGreaterThan(0)
+    for (const slot of filled) {
+      expect(slot.classList.contains('wf-slot--correct')).toBe(true)
+    }
+    for (const slot of Array.from(container.querySelectorAll<HTMLElement>('.wf-slot'))) {
+      if (!slot.classList.contains('wf-slot--filled')) {
+        expect(slot.classList.contains('wf-slot--correct')).toBe(false)
+      }
+    }
+
+    await click(submitOrThrow(container, 'Next question'))
+    expect(container.querySelector('.wf-slot--correct')).toBeNull()
+  })
+
+  it('renders filled tiles with a distinct red failure style after an incorrect answer (AC #5)', async () => {
+    const container = await renderGame()
+    await submitAnswer(container, false)
+    const filled = Array.from(container.querySelectorAll<HTMLElement>('.wf-slot--filled'))
+    expect(filled.length).toBeGreaterThan(0)
+    for (const slot of filled) {
+      expect(slot.classList.contains('wf-slot--incorrect')).toBe(true)
+      expect(slot.classList.contains('wf-slot--correct')).toBe(false)
+    }
+    // The existing retry cue is unchanged: inline failure text + Next question.
+    expect(container.querySelector('[role="alert"]')?.textContent).toMatch(/not quite/i)
+    expect(controlButton(container, 'Next question')).toBeDefined()
+  })
+
+  it('renders an animated success checkmark on correct answers only (AC #3)', async () => {
+    const container = await renderGame()
+    await submitAnswer(container, true)
+    const status = container.querySelector('[role="status"]')!
+    expect(status.querySelector('.wf-check svg')).not.toBeNull()
+
+    await click(submitOrThrow(container, 'Next question'))
+    await submitAnswer(container, false)
+    expect(container.querySelector('.wf-check')).toBeNull()
+  })
+
+  it('shows a 10s countdown with a draining progress bar on correct answers only, cleared on advance (AC #4)', async () => {
+    vi.useFakeTimers()
+    try {
+      const container = await renderGame()
+      await submitAnswer(container, true)
+      expect(container.querySelector('.wf-countdown')?.textContent).toMatch(/Next question in 10s/)
+      const fill = () => container.querySelector<HTMLElement>('.wf-countdown-fill')!
+      expect(fill().style.width).toBe('100%')
+
+      await advanceMs(1000)
+      expect(container.querySelector('.wf-countdown')?.textContent).toMatch(/Next question in 9s/)
+      expect(fill().style.width).toBe('90%')
+
+      // The CYJ-103 timing is unchanged: the question advances at 10000ms and
+      // the countdown disappears with it.
+      await advanceMs(9000)
+      expect(container.querySelector('.wf-progress')?.textContent).toMatch(/Question 2 of 10/)
+      expect(container.querySelector('.wf-countdown')).toBeNull()
+
+      // Incorrect answers never arm a countdown.
+      await submitAnswer(container, false)
+      await advanceMs(15000)
+      expect(container.querySelector('.wf-countdown')).toBeNull()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('halts the countdown while End Game is open and re-arms it at 10s on Keep playing', async () => {
+    vi.useFakeTimers()
+    try {
+      const onExit = vi.fn()
+      const container = await renderGame(true, onExit)
+      await submitAnswer(container, true)
+      expect(container.querySelector('.wf-countdown')?.textContent).toMatch(/Next question in 10s/)
+
+      await advanceMs(3000)
+      expect(container.querySelector('.wf-countdown')?.textContent).toMatch(/Next question in 7s/)
+
+      await click(controlButton(container, 'End Game')!)
+      expect(container.querySelector('[role="dialog"]')).not.toBeNull()
+      // Frozen: no countdown under the scrim and no ticking while open.
+      expect(container.querySelector('.wf-countdown')).toBeNull()
+      await advanceMs(11000)
+      expect(container.querySelector('.wf-progress')?.textContent).toMatch(/Question 1 of 10/)
+      expect(onExit).not.toHaveBeenCalled()
+
+      const dialog = container.querySelector<HTMLElement>('[role="dialog"]')!
+      await click(controlButton(dialog, 'Keep playing')!)
+      expect(container.querySelector('.wf-countdown')?.textContent).toMatch(/Next question in 10s/)
+      await advanceMs(9999)
+      expect(container.querySelector('.wf-progress')?.textContent).toMatch(/Question 1 of 10/)
+      await advanceMs(1)
+      expect(container.querySelector('.wf-progress')?.textContent).toMatch(/Question 2 of 10/)
+      expect(container.querySelector('.wf-countdown')).toBeNull()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('reads "See results in {n}s" on the final question and clears on results', async () => {
+    vi.useFakeTimers()
+    try {
+      const container = await renderGame()
+      for (let q = 1; q <= 9; q++) {
+        await submitAnswer(container, true)
+        await click(submitOrThrow(container, 'Next question'))
+      }
+      await submitAnswer(container, true)
+      expect(container.querySelector('.wf-countdown')?.textContent).toMatch(/See results in 10s/)
+
+      await advanceMs(10000)
+      expect(container.querySelector('.wf-results')).not.toBeNull()
+      expect(container.querySelector('.wf-countdown')).toBeNull()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+})
