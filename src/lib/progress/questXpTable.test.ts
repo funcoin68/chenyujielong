@@ -1,11 +1,23 @@
 import { describe, expect, it } from 'vitest'
 import { learnerLevelForXp } from './learnerLevel.ts'
-import { QUEST_HARDNESS_ORDER, QUEST_XP_TABLE, xpForAnswer } from './questXpTable.ts'
+import { QUEST_XP_TABLE, xpForAnswer } from './questXpTable.ts'
 import type { QuestId } from './questXpTable.ts'
 
 // CYJ-110 AC #1–#3, #5, #8: per-quest, per-tier XP awards and monotonicity.
 // Every assertion ties to behavior: the exact award for a correct answer at a
 // quest × tier combination, 0 for wrong/unanswered, tier-1 fallback.
+
+/** Easiest → hardest quest; drives the cross-quest monotonicity check (a
+ *  harder quest never awards less at the same tier). Test-local per rule 2 —
+ *  the production module exports only what a caller needs. */
+const QUEST_HARDNESS_ORDER: readonly QuestId[] = [
+  'pinyin_pop',
+  'pinyin_quest',
+  'char_quest',
+  'word_factory',
+  'dictation_pro',
+  'reading_nook',
+]
 
 const EXPECTED: Record<QuestId, readonly [number, number, number, number, number]> = {
   pinyin_pop: [4, 8, 15, 25, 35],

@@ -63,8 +63,8 @@ export function LearnerLevelPanel({
         </div>
       )}
       <p className="lz-panel-note mono">
-        * Earned from your saved quest results. Each correct answer awards XP by
-        quest and question tier; wrong or unanswered questions award 0 XP.
+        * Earned from your saved quest results. First-time sets award 15, 25, or
+        40 XP by difficulty; repeats award 0 XP.
       </p>
     </div>
   )

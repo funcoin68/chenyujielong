@@ -23,17 +23,6 @@ export const QUEST_XP_TABLE: Record<QuestId, readonly [number, number, number, n
   reading_nook: [10, 20, 38, 62, 85],
 }
 
-/** Table column order, easiest → hardest quest; drives the cross-quest
- *  monotonicity check (a harder quest never awards less at the same tier). */
-export const QUEST_HARDNESS_ORDER: readonly QuestId[] = [
-  'pinyin_pop',
-  'pinyin_quest',
-  'char_quest',
-  'word_factory',
-  'dictation_pro',
-  'reading_nook',
-]
-
 /**
  * XP for one answered question. `correct` false (wrong or unanswered) → 0.
  * A tier that is missing, non-integer, or outside 1–5 falls back to the
