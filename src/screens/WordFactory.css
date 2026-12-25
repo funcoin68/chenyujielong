@@ -110,6 +110,19 @@
   background: hsl(var(--lz-pink-ghost));
 }
 
+/* CYJ-111: submitted-answer tile states. Green reuses the spec --jade-green
+   token (PinyinPop .pp-tile--matched precedent, CYJ-69); red reuses
+   --lz-destructive already used by .wf-feedback--bad. Both sit after
+   .wf-slot--prefilled in source order so they override the pink prefill. */
+.wf-slot--correct {
+  background: var(--jade-green);
+}
+
+.wf-slot--incorrect {
+  border-color: hsl(var(--lz-destructive));
+  background: hsl(var(--lz-destructive) / 0.12);
+}
+
 .wf-bank {
   display: flex;
   flex-wrap: wrap;
@@ -260,6 +273,69 @@
 
 .wf-feedback--bad {
   color: hsl(var(--lz-destructive));
+}
+
+/* CYJ-111: animated success checkmark — circle + check draw in via
+   stroke-dashoffset. prefers-reduced-motion is clamped globally in
+   index.css, so no new media query is needed (PinyinPop .pp-tile--matched
+   precedent). */
+.wf-check {
+  display: inline-flex;
+  flex-shrink: 0;
+  width: 44px;
+  height: 44px;
+  color: var(--jade-green);
+}
+
+.wf-check svg {
+  width: 100%;
+  height: 100%;
+}
+
+.wf-check-circle {
+  stroke-dasharray: 63;
+  stroke-dashoffset: 63;
+  animation: wf-check-draw 450ms ease-out forwards;
+}
+
+.wf-check-mark {
+  stroke-dasharray: 12;
+  stroke-dashoffset: 12;
+  animation: wf-check-draw 350ms 400ms ease-out forwards;
+}
+
+@keyframes wf-check-draw {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+/* CYJ-111: visible countdown + draining progress bar for the CYJ-103 10s
+   auto-advance after a correct answer. */
+.wf-countdown {
+  flex-basis: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-1);
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: hsl(var(--lz-ink) / 0.75);
+}
+
+.wf-countdown-bar {
+  width: min(220px, 100%);
+  height: 8px;
+  border: 2px solid hsl(var(--lz-ink));
+  border-radius: 999px;
+  background: hsl(var(--lz-bg));
+  overflow: hidden;
+}
+
+.wf-countdown-fill {
+  height: 100%;
+  background: var(--jade-green);
+  transition: width 1s linear;
 }
 
 .wf-end {

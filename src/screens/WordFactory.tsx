@@ -68,6 +68,11 @@ export default function WordFactory({
   // CYJ-98 / CYJ-102 / CYJ-103: pending 10s auto-advance after a correct answer; opening
   // End Game freezes it and Keep playing re-arms it (CharQuest convention).
   const advanceTimerRef = useRef<number | null>(null)
+  // CYJ-111: 1s interval ticking the visible countdown that mirrors the
+  // pending auto-advance; armed and cleared alongside advanceTimerRef.
+  const advanceIntervalRef = useRef<number | null>(null)
+  // Seconds left on the pending auto-advance (null when none is armed).
+  const [advanceLeft, setAdvanceLeft] = useState<number | null>(null)
   // Latches on advance and stays held until the next submit / playAgain so a
   // same-tick double click (or a queued timer) cannot advance twice.
   const advancingRef = useRef(false)
@@ -92,6 +97,13 @@ export default function WordFactory({
       window.clearTimeout(advanceTimerRef.current)
       advanceTimerRef.current = null
     }
+    if (advanceIntervalRef.current !== null) {
+      window.clearInterval(advanceIntervalRef.current)
+      advanceIntervalRef.current = null
+    }
+    // CYJ-111: the visible countdown dies with the timer so it always mirrors
+    // the armed delay (End Game freeze, advance, unmount-adjacent resets).
+    setAdvanceLeft(null)
   }
 
   const advance = useCallback(() => {
@@ -108,11 +120,23 @@ export default function WordFactory({
     }
   }, [isLastQuestion, questionIndex, questions])
 
+  // CYJ-111: one helper owns both the 10s advance timeout and its 1s countdown
+  // interval so the visible countdown can never drift from the armed delay.
+  const armAdvance = () => {
+    clearAdvanceTimer()
+    setAdvanceLeft(ADVANCE_MS / 1000)
+    advanceIntervalRef.current = window.setInterval(() => {
+      setAdvanceLeft((n) => (n === null ? null : Math.max(0, n - 1)))
+    }, 1000)
+    advanceTimerRef.current = window.setTimeout(advance, ADVANCE_MS)
+  }
+
   // CYJ-98: a route change or modal close mid-delay must not fire setState on
   // an unmounted tree.
   useEffect(
     () => () => {
       if (advanceTimerRef.current !== null) window.clearTimeout(advanceTimerRef.current)
+      if (advanceIntervalRef.current !== null) window.clearInterval(advanceIntervalRef.current)
     },
     [],
   )
@@ -212,7 +236,7 @@ export default function WordFactory({
     setFeedback(correct ? 'correct' : 'incorrect')
     // CYJ-102 / CYJ-103: correct answers auto-advance after 10s; wrong answers hold for
     // manual review with no timer.
-    if (correct) advanceTimerRef.current = window.setTimeout(advance, ADVANCE_MS)
+    if (correct) armAdvance()
   }
 
   const next = () => {
@@ -238,7 +262,7 @@ export default function WordFactory({
     clearAdvanceTimer()
     setConfirmEndOpen(false)
     if (phase === 'playing' && feedback === 'correct') {
-      advanceTimerRef.current = window.setTimeout(advance, ADVANCE_MS)
+      armAdvance()
     }
   }
 
@@ -364,6 +388,9 @@ export default function WordFactory({
                     'wf-slot',
                     char ? 'wf-slot--filled' : '',
                     i === 0 ? 'wf-slot--prefilled' : '',
+                    // CYJ-111: filled tiles take the outcome color after submit.
+                    char && feedback === 'correct' ? 'wf-slot--correct' : '',
+                    char && feedback === 'incorrect' ? 'wf-slot--incorrect' : '',
                   ]
                     .filter(Boolean)
                     .join(' ')}
@@ -430,9 +457,40 @@ export default function WordFactory({
           {feedback === 'correct' && (
             <div className="wf-feedback wf-feedback--ok" role="status">
               {speakButton}
+              {/* CYJ-111: animated success checkmark (draw-in keyframes in
+                  WordFactory.css; reduced motion is clamped globally in
+                  index.css, so no new media query is needed). */}
+              <span className="wf-check" aria-hidden="true">
+                <svg
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth={2.4}
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  viewBox="0 0 24 24"
+                >
+                  <circle className="wf-check-circle" cx={12} cy={12} r={10} />
+                  <path className="wf-check-mark" d="m8 12.5 2.7 2.7L16 9.5" />
+                </svg>
+              </span>
               <span>
                 Correct! <span lang="zh">{word}</span> means {meaning}.
               </span>
+              {/* CYJ-111: visible countdown + progress bar for the CYJ-103 10s
+                  auto-advance, inside the existing single role="status" region. */}
+              {advanceLeft !== null && (
+                <div className="wf-countdown">
+                  <span>
+                    {isLastQuestion ? 'See results' : 'Next question'} in {advanceLeft}s
+                  </span>
+                  <div className="wf-countdown-bar" aria-hidden="true">
+                    <div
+                      className="wf-countdown-fill"
+                      style={{ width: `${(advanceLeft / (ADVANCE_MS / 1000)) * 100}%` }}
+                    />
+                  </div>
+                </div>
+              )}
             </div>
           )}
           {feedback === 'incorrect' && (
