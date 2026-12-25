@@ -409,6 +409,124 @@ describe('PinyinPop screen (CYJ-60)', () => {
   })
 })
 
+// CYJ-112: no tile may render highlighted/marked selected when the board
+// changes — after a pop, after the target re-picks, and after replay. Root
+// cause: a tap disables the tapped tile and Chrome relocates focus to the
+// next tile, which keeps the focus outline into the next board state. Tiles
+// are keyed by character and persist across all of those transitions, so the
+// browser precondition is modeled by focusing a live bystander tile
+// explicitly (jsdom doesn't replicate relocation-on-disable; documented in
+// the plan). Assertions tie to the AC — no tile holds focus — not to the
+// implementation (rule 9).
+describe('PinyinPop no pre-selected tile (CYJ-112)', () => {
+  // Focus only works on nodes connected to the document, so these tests
+  // render into a <body>-attached container and clean it up themselves.
+  const attached: HTMLElement[] = []
+
+  async function renderGameAttached(): Promise<HTMLElement> {
+    const container = document.createElement('div')
+    document.body.appendChild(container)
+    attached.push(container)
+    const root = createRoot(container)
+    roots.push(root)
+    await act(async () => {
+      root.render(
+        <MemoryRouter initialEntries={['/games/pinyin-pop']}>
+          <Routes>
+            <Route path="/games/pinyin-pop" element={<PinyinPop />} />
+          </Routes>
+        </MemoryRouter>,
+      )
+    })
+    await flush()
+    return container
+  }
+
+  afterEach(() => {
+    for (const container of attached.splice(0)) container.remove()
+  })
+
+  /** Guest-deck variant of matchingTile: CHAR_CARDS rows carry one pinyin. */
+  function guestMatchingTile(c: HTMLElement) {
+    const target = targetOf(c)
+    return tilesOf(c).find(
+      (t) => CHAR_CARDS.find((card) => card.char === t.textContent!.trim())!.pinyin === target,
+    )!
+  }
+
+  /** The AC assertion, in one place: no grid tile holds focus. */
+  function expectNoTileFocused(c: HTMLElement) {
+    expect(document.activeElement).toBe(document.body)
+    for (const tile of tilesOf(c)) {
+      expect(tile).not.toBe(document.activeElement)
+    }
+  }
+
+  it('after popping a matching tile, no tile keeps the focus outline (AC #2/#3)', async () => {
+    stubFetch(false)
+    const container = await renderGameAttached()
+
+    // Browser precondition: focus sits on a live bystander tile while the
+    // tapped tile goes disabled (Chrome's relocation; placed explicitly).
+    const bystander = guestNonMatchingTile(container)
+    bystander.focus()
+    expect(document.activeElement).toBe(bystander)
+
+    await click(guestMatchingTile(container))
+    expect(scoreLabelOf(container)).toBe('Score 10')
+    expectNoTileFocused(container)
+  })
+
+  it('when the target re-picks after its matches are gone, no tile keeps focus (AC #3)', async () => {
+    stubFetch(true)
+    const container = await renderGameAttached()
+
+    const initialTarget = targetOf(container)
+    const bystander = tilesOf(container).find((t) => {
+      const row = API_ROWS.find((r) => r.character === t.textContent!.trim())!
+      return !row.pinyin.includes(initialTarget)
+    })!
+    bystander.focus()
+
+    // Pop every unmatched tile carrying the target (木/目 both read mù, so
+    // this is up to two pops) — the prompt must re-pick from the live grid.
+    while (targetOf(container) === initialTarget) {
+      await click(matchingTile(container))
+    }
+    expect(targetOf(container)).not.toBe(initialTarget)
+    expectNoTileFocused(container)
+  })
+
+  it('after replaying a run, the fresh grid renders with no tile focused (AC #4)', async () => {
+    stubFetch(false)
+    const container = await renderGameAttached()
+
+    const wrong = guestNonMatchingTile(container)
+    await click(wrong)
+    await click(wrong)
+    await click(wrong)
+    expect(container.querySelector('.pp-over')).not.toBeNull()
+
+    const again = Array.from(container.querySelectorAll('button')).find(
+      (b) => b.textContent?.trim() === 'Play again',
+    )!
+    await click(again)
+    await flush()
+
+    expect(tilesOf(container)).toHaveLength(16)
+    // Literal AC: the fresh grid renders unfocused.
+    expectNoTileFocused(container)
+
+    // Teeth: model the browser dropping focus onto a fresh tile, then pop —
+    // the leftover focus must not survive the board change on the new run.
+    const bystander = guestNonMatchingTile(container)
+    bystander.focus()
+    await click(guestMatchingTile(container))
+    expect(scoreLabelOf(container)).toBe('Score 10')
+    expectNoTileFocused(container)
+  })
+})
+
 // CYJ-65: the Hint control. Each use highlights tiles that are valid moves
 // right now — every highlighted tile passes the same match validation a
 // player tap goes through (isMatch against the displayed target).
