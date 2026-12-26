@@ -186,7 +186,14 @@ export default function Lobby() {
   return (
     <main className="lobby">
       <header className="lobby-header">
-        <span className="lobby-wordmark">成语接龙</span>
+        <div className="lobby-header-side">
+          {/* CYJ-120: back to Landing — the same btn-text affordance as
+              WaitingRoom's "← Lobby" link. */}
+          <Link to="/" className="btn btn-text lobby-home-link">
+            ← Home
+          </Link>
+          <span className="lobby-wordmark">成语接龙</span>
+        </div>
         <div className="lobby-header-actions">
           <button type="button" className="lobby-icon-btn" aria-label="Notifications">
             <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
