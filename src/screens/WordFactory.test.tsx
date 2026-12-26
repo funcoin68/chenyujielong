@@ -193,7 +193,7 @@ afterEach(async () => {
 })
 
 describe('Word Factory 10-question run (CYJ-95 / CYJ-96)', () => {
-  it('renders English meaning, character length, pre-filled first slot, and CJK-only candidate bank (AC #2)', async () => {
+  it('renders the meaning, character length, pre-filled first slot, and CJK-only candidate bank (AC #2)', async () => {
     const container = await renderGame()
     const root = container.querySelector('.wf')!
     expect(root).not.toBeNull()
@@ -735,7 +735,7 @@ describe('Word Factory backend wiring (CYJ-100)', () => {
     const prompt = container.querySelector('.wf-meaning')
     const value = prompt?.querySelector('strong')?.textContent
     expect(prompt?.textContent?.trim()).toBe(
-      'English meaning: together; with; at the same time (erhua variant)',
+      'Meaning: together; with; at the same time (erhua variant)',
     )
     expect(value).toBe('together; with; at the same time (erhua variant)')
     expect(value).not.toContain('一塊')
