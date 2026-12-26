@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
 import {
   PINYIN_QUEST_QUESTIONS_PER_ROUND,
   POINTS_CORRECT,
@@ -284,12 +284,15 @@ export function CharQuest({
     [],
   )
 
-  // CYJ-112: a submitted answer disables the clicked option and the browser
-  // hands focus to the next focusable element; on the fresh question that
-  // element is one of the new options and renders with the :focus-visible
-  // outline — looking pre-selected. Clear focus leftover on the old question
-  // whenever a new question renders (round start, advance, replay).
-  useEffect(() => {
+  // CYJ-112/113: a submitted answer disables the clicked option and the
+  // browser hands focus to the next focusable element; on the fresh question
+  // that element is one of the new options and renders with the :focus-visible
+  // outline — looking pre-selected. CYJ-113: the options grid remounts per
+  // question (key={index} on .cq-options below), so no per-node state carries
+  // across a transition; this layout effect runs pre-paint as a safety net,
+  // clearing any focus the browser relocates onto the freshly mounted option
+  // nodes during the transition commit (round start, advance, replay).
+  useLayoutEffect(() => {
     if (phase !== 'playing') return
     const el = document.activeElement
     if (el instanceof HTMLElement && el.closest('.cq-options')) el.blur()
@@ -501,7 +504,10 @@ export function CharQuest({
               )}
             </div>
 
-            <div className="cq-options">
+            {/* CYJ-113: remount the grid per question so no option node (and
+                its focus/:active/focus-visible state) survives a transition,
+                even when option text repeats across questions. */}
+            <div className="cq-options" key={index}>
               {question.options.map((opt) => {
                 const isEliminated = eliminated.has(opt)
                 const isPicked = picked === opt
