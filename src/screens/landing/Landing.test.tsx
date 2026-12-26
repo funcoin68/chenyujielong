@@ -4604,6 +4604,11 @@ describe('Landing newsletter section removal (CYJ-106)', () => {
 })
 
 describe('Landing plaza CTA uniformity (CYJ-114 AC #1/#2)', () => {
+  const landingCss = readFileSync(
+    resolve(dirname(fileURLToPath(import.meta.url)), 'Landing.css'),
+    'utf8',
+  )
+
   it('gives every game card exactly one CTA with the identical class list', async () => {
     const container = await renderLanding('/')
     const grid = container.querySelector<HTMLElement>('.lz-plaza-grid')!
@@ -4620,5 +4625,27 @@ describe('Landing plaza CTA uniformity (CYJ-114 AC #1/#2)', () => {
     })
     expect(new Set(classLists).size).toBe(1)
     expect(classLists[0]).toBe('push-btn lz-game-btn')
+  })
+
+  // AC #1/#2 (CYJ-117): under the default content-box box model,
+  // `width: 100%` + `padding: 0.65rem` + 2px borders makes the CTA's outer
+  // box ~25px wider than the card content box, so the left inset is the
+  // card's 1.5rem padding while the right edge lands on/overflows the card
+  // border at ≤480px. jsdom does no layout, so assert the box-model fix and
+  // the absence of any per-card width/inset override (Landing.css:1613
+  // precedent). Deleting box-sizing: border-box, or narrowing width to
+  // something other than 100%, must fail CI.
+  it('pins every plaza CTA to the card content box via box-sizing on the shared rule (CYJ-117)', () => {
+    const shared = landingCss.match(/\.miaoyu \.lz-game-btn\s*\{([^}]*)\}/)?.[1] ?? ''
+    expect(shared).toContain('width: 100%')
+    expect(shared).toContain('box-sizing: border-box')
+
+    // A future per-card override (a rule selecting .lz-game-btn under a
+    // specific card or any other selector) must not exist — the shared rule
+    // is the only lz-game-btn rule in the stylesheet.
+    const selectors = Array.from(
+      landingCss.matchAll(/([^{}]*\blz-game-btn\b[^{}]*)\{/g),
+    ).map((m) => m[1].trim())
+    expect(selectors).toEqual(['.miaoyu .lz-game-btn'])
   })
 })
