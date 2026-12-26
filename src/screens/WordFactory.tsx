@@ -373,7 +373,7 @@ export default function WordFactory({
 
           <div className="wf-prompt">
             <p className="wf-meaning">
-              English meaning: <strong>{meaning}</strong>
+              Meaning: <strong>{meaning}</strong>
             </p>
             <span className="wf-length">{length} characters</span>
           </div>
