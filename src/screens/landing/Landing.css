@@ -1179,6 +1179,14 @@
   gap: 2.5rem;
 }
 
+/* CYJ-122: signed-in #progress stacks the learner level panel above the
+   live "This week" card. */
+.miaoyu .lz-parents-panels {
+  display: grid;
+  gap: 1.5rem;
+  min-width: 0;
+}
+
 .miaoyu .lz-parents-list {
   margin: 1.5rem 0 0;
   padding: 0;
