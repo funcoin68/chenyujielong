@@ -2,7 +2,7 @@
 <!-- GENERATED FILE — do not edit by hand. Narrative sections come from
      docs/agent/pack-curated.md; mechanical sections from git. Regenerate:
      python scripts/build_context_pack.py (nightly workflow opens the PR). -->
-<!-- source commit: a506af6 · generated: 2026-12-26 · pack owner: funcoin68 -->
+<!-- source commit: 1f502d6 · generated: 2026-12-26 · pack owner: funcoin68 -->
 
 ## 0. Mission
 成语接龙 (Chinese idiom-chain) multiplayer web game — players take turns
@@ -111,11 +111,11 @@ Trust the mechanical migrations list below over this prose.
 
 ## 7. Hotspots & ownership
 App code (most-changed first, last 90d — high churn = review carefully, keep tests close):
-- `src/screens/landing/Landing.test.tsx` — 62 commits
+- `src/screens/landing/Landing.test.tsx` — 63 commits
 - `src/lib/charquest/nextSetDecision.test.ts` — 23 commits
 - `src/screens/Lobby.tsx` — 23 commits
+- `src/screens/landing/Landing.css` — 21 commits
 - `src/screens/Lobby.test.tsx` — 21 commits
-- `src/screens/landing/Landing.css` — 20 commits
 - `src/screens/landing/CharQuest.tsx` — 19 commits
 - `src/screens/PinyinPop.test.tsx` — 18 commits
 - `supabase/functions/char-quest/index.ts` — 17 commits
@@ -128,7 +128,7 @@ App code (most-changed first, last 90d — high churn = review carefully, keep t
 - `src/tokens.test.ts` — 12 commits
 
 Pipeline infrastructure (churn here = pipeline debugging, not app risk):
-- `docs/agent/onboarding-pack.md` — 15 commits
+- `docs/agent/onboarding-pack.md` — 16 commits
 - `.github/workflows/stage5-implement.yml` — 11 commits
 - `scripts/post_proposal.py` — 9 commits
 - `.github/workflows/stage7-fix.yml` — 9 commits
@@ -137,6 +137,13 @@ Pipeline infrastructure (churn here = pipeline debugging, not app risk):
 Ownership: single service `idiom-game` (repo-registry.yaml), owner funcoin68, risk tier 3. `.github/workflows/` is human-owned — workflow diffs from an agent are auto-reverted.
 
 ## 8. Recent decisions (rolling, last 90 days, from git log)
+- 2026-12-26 — agent: address review comments (round 2)
+- 2026-12-26 — agent: address review comments (round 1)
+- 2026-12-26 — CYJ-116 checkpoint 1: seed Math.random in DictationPro screen test for deterministic runs
+- 2026-12-26 — CYJ-114 checkpoint 2: align game-modal CTA replicas to the push-btn recipe and lock the hover-pink token
+- 2026-12-26 — CYJ-114 checkpoint 1: regression-lock test — every plaza card CTA shares the identical class list
+- 2026-12-26 — CYJ-115: rename 'English meaning' label to 'Meaning' in Word Factory modal
+- 2026-12-26 — chore: regenerate onboarding pack (2026-12-26)
 - 2026-12-26 — CYJ-113 checkpoint 2: remount .cq-options per question (key={index}) and upgrade blur cleanup to useLayoutEffect
 - 2026-12-26 — CYJ-113 checkpoint 1: failing-first tests — options grid must remount per question, reset invariants in both directions
 - 2026-12-25 — CYJ-112 checkpoint 2: clear leftover option/tile focus when a new question or board renders
@@ -150,13 +157,6 @@ Ownership: single service `idiom-game` (repo-registry.yaml), owner funcoin68, ri
 - 2026-12-25 — CYJ-110 checkpoint 2: quest XP award table + threshold-curve learner level
 - 2026-12-25 — CYJ-110 checkpoint 1: failing-first tests — per-quest/tier XP table and threshold-curve boundaries
 - 2026-12-24 — CYJ-109 checkpoint 3: wire Reading Nook into Game Plaza, App route, and landing tests
-- 2026-12-24 — CYJ-109 checkpoint 2: Reading Nook screen, styles, and full-flow screen tests
-- 2026-12-23 — CYJ-109 checkpoint 1: Reading Nook fixtures + loud validator with deterministic pick
-- 2026-12-16 — CYJ-108 checkpoint 2: hide hero guest-mode device note when signed in
-- 2026-12-16 — CYJ-108 checkpoint 1: failing-first tests for guest-mode note visibility by session
-- 2026-12-15 — CYJ-107 checkpoint 3: final Edge and guest-randomization test assertions; lint and build clean
-- 2026-12-15 — CYJ-107 checkpoint 2: adaptive tier/review logic, quest_set_context RPC migration, and Edge Function wiring
-- 2026-12-15 — CYJ-107 checkpoint 1: failing-first tests for 10-set window, 80% promotion, coverage gate, review backfill, and guest mock behavior
 
 ## 9. Open risks / known debt
 - Persistence exists for AUTH only (users/sessions): game state is still
