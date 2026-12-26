@@ -1059,6 +1059,16 @@ describe('Landing heritage repositioning (CYJ-121)', () => {
       expect(surface.textContent, sel).not.toMatch(generic)
     }
 
+    // CYJ-121 AC #4: the generic-phrase audit above can't catch
+    // introductory-vocabulary framing, so lock the reading frame positively —
+    // every HowItWorks step (including step 03, outside this ticket's copy
+    // diff) must describe the loop in read/recognize/characters terms.
+    const stepDescs = Array.from(container.querySelectorAll('.lz-how .lz-step-desc'))
+    expect(stepDescs).toHaveLength(3)
+    for (const desc of stepDescs) {
+      expect(desc.textContent, desc.textContent!.slice(0, 30)).toMatch(/read|recogniz|characters/i)
+    }
+
     // CYJ-121 AC #6: the audit found no generic copy in the drawer, so this
     // ticket changes no drawer copy — the CYJ-118 alignment spec is preserved
     // untouched and remains locked by the CYJ-118 test block below (both
@@ -4201,15 +4211,31 @@ describe('Pronunciation button (CYJ-57)', () => {
 // ---- CYJ-79: age-neutral framing and learner-led private progress ----
 
 describe('CYJ-79 age-neutral framing and private mastery', () => {
-  it('strips age-band tags and kid/parent segmentation from Landing, Plaza cards, and index.html metadata', async () => {
+  it('strips age-band tags and kid/parent segmentation from Landing (outside the parent-facing #progress), Plaza cards, and index.html metadata', async () => {
     const container = await renderLanding('/')
     await flushMicrotasks()
 
     expect(container.textContent).not.toMatch(/\bages?\s*\d+/i)
-    // CYJ-121: the #progress section is deliberately parent-facing — its
-    // entire purpose is naming the parent pain point (child understands
-    // spoken Mandarin at home, struggles to read characters). Age-neutral
-    // framing is asserted for every other surface on the page.
+    // CYJ-121: the #progress section is deliberately parent-facing (AC #3
+    // mandates copy naming the parent pain point), so it is exempt from the
+    // kid/parent word guard. The exemption is phrase-pinned, not section-wide:
+    // only the exact audience terms below may appear in #progress, so any
+    // future age-targeted copy added there fails this assertion loudly. Text
+    // nodes are joined with spaces because textContent concatenates adjacent
+    // elements without separators ("PARENTS" + "They" would defeat \b).
+    const progressSection = container.querySelector('#progress')!
+    const progressText = Array.from(progressSection.querySelectorAll('*'))
+      .flatMap((el) => Array.from(el.childNodes))
+      .filter((n): n is Text => n.nodeType === 3)
+      .map((n) => n.textContent!)
+      .join(' ')
+    const progressAudienceTerms = Array.from(
+      progressText.matchAll(/\b(kids?|children|parents?|child)\b/gi),
+      (m) => m[0].toLowerCase(),
+    )
+    expect(progressAudienceTerms).toEqual(['parents', 'child'])
+
+    // CYJ-79: age-neutral framing holds for every other surface on the page.
     const ageNeutralScope = container.cloneNode(true) as HTMLElement
     ageNeutralScope.querySelector('#progress')?.remove()
     expect(ageNeutralScope.textContent).not.toMatch(/\b(kids?|children|parents?|child)\b/i)
