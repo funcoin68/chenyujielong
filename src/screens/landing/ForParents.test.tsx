@@ -53,6 +53,19 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
+describe('ForParents heritage positioning (CYJ-121)', () => {
+  it('addresses the parent pain point: spoken Mandarin at home, struggling to read characters', async () => {
+    const { container } = await renderPanel({ signedIn: false, userId: null })
+    await flush()
+
+    const section = container.querySelector('#progress')!
+    expect(section.textContent).toContain('FOR PARENTS')
+    expect(section.textContent).toContain('They speak it at home. Now they’ll read it.')
+    expect(section.textContent).toMatch(/understands spoken Mandarin at home/i)
+    expect(section.textContent).toMatch(/struggles? to read/i)
+  })
+})
+
 describe('ForParents live learner level (CYJ-84 AC #1–#4)', () => {
   it.each([
     // CYJ-110: labels re-derive from the threshold curve (L2=100 … L10=3840).

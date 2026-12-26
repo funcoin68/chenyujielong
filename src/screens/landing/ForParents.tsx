@@ -52,14 +52,16 @@ export function ForParents({
     <section id="progress" className="lz-section lz-parents">
       <div className="lz-parents-grid">
         <div className="rise">
-          <p className="lz-eyebrow mono">YOUR PROGRESS</p>
+          <p className="lz-eyebrow mono">FOR PARENTS</p>
           <h2 className="lz-h2">
-            Your practice, your <span className="lz-pink">weekly report</span>
+            They speak it at home. <span className="lz-pink">Now they’ll read it.</span>
           </h2>
           <p className="lz-lede">
-            A private weekly summary of your practice: sessions played, best
-            streaks, which characters still need work, and what to practice next
-            week — all in one place.
+            Your child understands spoken Mandarin at home — but struggles to
+            read those same words when they show up as characters on the page.
+            Miaoyu closes that gap with short play-first rounds built on the
+            words they already say, and a weekly report that shows exactly
+            which characters still need work.
           </p>
           <ul className="lz-parents-list">
             {[

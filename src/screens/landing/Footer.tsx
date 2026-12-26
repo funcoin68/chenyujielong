@@ -6,7 +6,7 @@ export function Footer() {
           妙语
         </p>
         <div className="lz-footer-bar">
-          <p>© 2026 Miaoyu · Chinese learning you look forward to</p>
+          <p>© 2026 Miaoyu · Reading practice that starts from the Chinese you already speak</p>
           <nav className="lz-footer-nav" aria-label="Footer navigation">
             <a href="#play">Play</a>
             <a href="#games">Games</a>
