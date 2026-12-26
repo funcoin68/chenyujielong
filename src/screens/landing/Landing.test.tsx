@@ -920,8 +920,12 @@ describe('Landing redesign smoke', () => {
     expect(h2s).toContain('Play is the hook. Review is the engine.')
     const progress = container.querySelector('#progress')
     expect(progress).not.toBeNull()
-    expect(progress!.textContent).toContain('YOUR PROGRESS')
-    expect(progress!.textContent).toContain('Your practice, your weekly report')
+    expect(progress!.textContent).toContain('FOR PARENTS')
+    expect(progress!.textContent).toContain('They speak it at home. Now they’ll read it.')
+    // CYJ-121 AC #3: the section names the parent pain point — spoken
+    // Mandarin at home, struggling once the words appear as characters.
+    expect(progress!.textContent).toMatch(/understands spoken Mandarin at home/i)
+    expect(progress!.textContent).toMatch(/struggles? to read/i)
     expect(progress!.textContent).toContain('No ads, no in-app purchases, no DMs')
     // The sample-report modal actually opens on click — the section is live,
     // not just rendered copy.
@@ -1017,6 +1021,35 @@ describe('Landing hero sign-up emphasis (CYJ-82)', () => {
     expect(signupBlock).not.toBe('')
     expect(signupBlock).not.toMatch(/white-space\s*:\s*nowrap/)
     expect(signupBlock).not.toMatch(/(?:min-)?width\s*:\s*\d+px/)
+  })
+})
+
+// ---- CYJ-121: hero and section copy repositioned for heritage speakers ----
+
+describe('Landing heritage repositioning (CYJ-121)', () => {
+  it('hero renders the exact EN headline alongside the Simplified Chinese rendering', async () => {
+    const container = await renderLanding('/')
+    await flushMicrotasks()
+
+    const hero = container.querySelector('.lz-hero')!
+    const h1 = hero.querySelector('.lz-h1')!
+    expect(h1.textContent!.replace(/\s+/g, ' ').trim()).toBe(
+      'Already speaks Chinese. Now, learning to read.',
+    )
+    const cn = hero.querySelector('.lz-hero-cn')!
+    expect(cn.textContent).toBe('会讲中文，更要会读中文')
+  })
+
+  it('no generic learn-Chinese / start-from-zero positioning copy in the audited surfaces', async () => {
+    const container = await renderLanding('/')
+    await flushMicrotasks()
+
+    const generic = /learn chinese|learn mandarin|start from zero|start from scratch/i
+    for (const sel of ['.lz-hero', '.lz-how', '#progress', '.lz-footer']) {
+      const surface = container.querySelector(sel)!
+      expect(surface, sel).not.toBeNull()
+      expect(surface.textContent, sel).not.toMatch(generic)
+    }
   })
 })
 
