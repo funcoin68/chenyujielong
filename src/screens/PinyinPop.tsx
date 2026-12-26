@@ -117,6 +117,15 @@ export default function PinyinPop({
     setPhase('playing')
   }, [])
 
+  // CYJ-112: same focus-drop mechanism as CharQuest — a popped tile goes
+  // disabled and focus falls to the next tile, which keeps the focus outline
+  // into the next target. Clear it on run start and every board-changing event.
+  useEffect(() => {
+    if (phase !== 'playing') return
+    const el = document.activeElement
+    if (el instanceof HTMLElement && el.closest('.pp-grid')) el.blur()
+  }, [phase, target, score])
+
   const begin = useCallback(
     (isSignedIn: boolean) => {
       if (inFlightRef.current) return

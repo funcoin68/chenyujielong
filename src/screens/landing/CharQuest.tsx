@@ -284,6 +284,17 @@ export function CharQuest({
     [],
   )
 
+  // CYJ-112: a submitted answer disables the clicked option and the browser
+  // hands focus to the next focusable element; on the fresh question that
+  // element is one of the new options and renders with the :focus-visible
+  // outline — looking pre-selected. Clear focus leftover on the old question
+  // whenever a new question renders (round start, advance, replay).
+  useEffect(() => {
+    if (phase !== 'playing') return
+    const el = document.activeElement
+    if (el instanceof HTMLElement && el.closest('.cq-options')) el.blur()
+  }, [phase, index])
+
   const pick = (option: string) => {
     if (phase !== 'playing' || picked || eliminated.has(option)) return
     setPicked(option)
