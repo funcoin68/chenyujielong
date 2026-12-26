@@ -4191,7 +4191,13 @@ describe('CYJ-79 age-neutral framing and private mastery', () => {
     await flushMicrotasks()
 
     expect(container.textContent).not.toMatch(/\bages?\s*\d+/i)
-    expect(container.textContent).not.toMatch(/\b(kids?|children|parents?|child)\b/i)
+    // CYJ-121: the #progress section is deliberately parent-facing — its
+    // entire purpose is naming the parent pain point (child understands
+    // spoken Mandarin at home, struggles to read characters). Age-neutral
+    // framing is asserted for every other surface on the page.
+    const ageNeutralScope = container.cloneNode(true) as HTMLElement
+    ageNeutralScope.querySelector('#progress')?.remove()
+    expect(ageNeutralScope.textContent).not.toMatch(/\b(kids?|children|parents?|child)\b/i)
 
     const cards = Array.from(container.querySelectorAll('.lz-game-card'))
     expect(cards.length).toBeGreaterThan(0)

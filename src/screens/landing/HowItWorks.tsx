@@ -3,13 +3,13 @@ const STEPS = [
     n: '01',
     title: 'A quest a day',
     cn: '每天一关',
-    desc: 'Ten minutes a day: one round of chaining or a set of characters. Short enough to fit into any routine, long enough to stick.',
+    desc: 'Ten minutes a day: one round of characters you can already say — now practice recognizing them on sight. Short enough to fit into any routine, long enough to stick.',
   },
   {
     n: '02',
     title: 'Combo & level up',
     cn: '连击升级',
-    desc: 'Streaks earn confetti, levels unlock new word banks and stages. You’ll find yourself asking for “one more round.”',
+    desc: 'Streaks earn confetti; leveling up unlocks new character sets and reading stages. You’ll find yourself asking for “one more round.”',
   },
   {
     n: '03',

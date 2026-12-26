@@ -19,13 +19,15 @@ export function Hero({
         <div className="rise">
           <p className="lz-kicker mono">CHINESE, BUT A GAME</p>
           <h1 className="lz-h1">
-            <span className="txt-outline">10 minutes</span> a day
-            <br />
-            plays into <span className="lz-pink">real Chinese</span>
+            Already speaks <span className="txt-outline">Chinese</span>.
+            <br />{' '}
+            Now, learning to <span className="lz-pink">read</span>.
           </h1>
+          <span className="lz-hero-cn">会讲中文，更要会读中文</span>
           <p className="lz-lede">
-            Characters, pinyin, dictation, idioms — daily Chinese practice you’ll
-            actually look forward to.{' '}
+            Already speak Chinese at home? Miaoyu turns the words you can say
+            into characters you can read — short play-first rounds, with review
+            that actually sticks.{' '}
             {!signedIn && (
               <strong className="lz-hero-signup">
                 Sign up — get games that adapt to your scores.
