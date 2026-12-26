@@ -6,7 +6,7 @@ import { PlayerAvatar } from '../ui/PlayerAvatar'
 import Profile from './Profile'
 import { RoomSettings, defaultRoomName, type RoomSettingsValues } from './RoomSettings'
 import { LOBBY_ROOMS, PROFILE, RECENT_GAMES, ROOM } from '../mock/data'
-import { fetchCurrentUser, type AuthUser } from '../auth/sessionClient'
+import { fetchCurrentUser, onSessionChange, type AuthUser } from '../auth/sessionClient'
 import { capitalizeName } from '../lib/capitalizeName'
 import { closeRoom, createRoom, fetchActiveRoom, fetchJoinedRooms, fetchRoomIdByCode, joinRoom, type ActiveRoom, type JoinedRoom } from '../rooms/roomClient'
 import './Lobby.css'
@@ -61,6 +61,12 @@ export default function Lobby() {
       cancelled = true
     }
   }, [])
+  // CYJ-119: sign-out flips the lobby to guest state in place — the greeting
+  // reverts to the fixture name and the `authUser`-gated "Your active room" /
+  // "Rooms you've joined" sections unmount, exactly the post-refresh
+  // signed-out render. The active/joined room state vars stay set but their
+  // render is gated on authUser, so no false data is shown.
+  useEffect(() => onSessionChange(() => setAuthUser(null)), [])
   const displayName = capitalizeName(authUser?.display_name ?? PROFILE.name)
 
   // CYJ-28: screens that redirect here (e.g. a failed room read on the

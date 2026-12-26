@@ -3,7 +3,7 @@ import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { FUNCTIONS_URL } from '../../config'
 import { navigateTo, startGoogleSignIn } from '../../auth/authStart'
 import { saveOauthState } from '../../auth/oauthState'
-import { fetchCurrentUser, type AuthUser } from '../../auth/sessionClient'
+import { fetchCurrentUser, onSessionChange, type AuthUser } from '../../auth/sessionClient'
 import { saveSessionToken } from '../../auth/sessionToken'
 import { capitalizeName } from '../../lib/capitalizeName'
 import { learnerLevelForXp } from '../../lib/progress/learnerLevel.ts'
@@ -99,6 +99,20 @@ export default function Landing() {
       cancelled = true
     }
   }, [])
+
+  // CYJ-119: sign-out is a session event, not a navigation — the Profile
+  // modal's Sign out calls signOutClient(), which notifies this subscriber
+  // synchronously (after the token is already gone), so the header and every
+  // signed-in section flip to guest state in the same render. Fetch-free:
+  // the click already knows the answer, so no /me round-trip follows.
+  useEffect(
+    () =>
+      onSessionChange(() => {
+        setAuthUser(null)
+        setSessionStatus('signed-out')
+      }),
+    [],
+  )
 
   useReveal()
 
