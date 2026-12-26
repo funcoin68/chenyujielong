@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { ForParents } from './ForParents'
-import { fetchLearnerProgress, fetchWeeklyProgress } from '../../quest/questClient'
+import { fetchLearnerProgress, fetchWeeklyProgress, type WeeklyQuestDay } from '../../quest/questClient'
 import { memoryStorage } from '../../auth/memoryStorage'
 
 vi.mock('../../quest/questClient', () => ({
@@ -440,7 +440,7 @@ describe('ForParents weekly card — guest mock (CYJ-122 AC #5)', () => {
 describe('ForParents weekly card — signed-in real data (CYJ-122 AC #1–#4)', () => {
   // Wednesday (todayIndex 3): CharQuest Tue 3/4 + Wed 1/1 → 4/5 = 80%;
   // DictationPro Wed 3/4 → 75%; PinyinPop none → no row. Tue+Wed active → 2-day streak.
-  const ACTIVE_WEEK = [
+  const ACTIVE_WEEK: WeeklyQuestDay[] = [
     null,
     { char_quest: { rounds: 1, correct: 3, answers: 4 } },
     {
