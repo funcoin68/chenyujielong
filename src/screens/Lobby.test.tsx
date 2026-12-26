@@ -858,6 +858,48 @@ describe('Lobby joined rooms (CYJ-34)', () => {
   })
 })
 
+// ---- CYJ-120: back-to-Landing navigation from the lobby header ----
+
+describe('Lobby back to Landing (CYJ-120)', () => {
+  // The affordance is unconditional — a signed-out 401 (the normal mount fetch)
+  // is enough to render it.
+  function stubSignedOut() {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => Promise.resolve(new Response('{"error":"no session"}', { status: 401 }))),
+    )
+  }
+
+  // AC #1: the header shows an arrow + "Home" back affordance as a link to /.
+  it('renders the arrow + "Home" affordance in the header linking to /', async () => {
+    stubSignedOut()
+    const container = await renderLobby('/idioms')
+    const link = container.querySelector<HTMLAnchorElement>('.lobby-header a')
+    expect(link).not.toBeNull()
+    expect(link!.getAttribute('href')).toBe('/')
+    expect(link!.textContent).toContain('Home')
+    expect(link!.textContent).toContain('←')
+    // matches the existing chrome styling — the global .btn-text primitive,
+    // same convention as WaitingRoom's "← Lobby" back link
+    expect(link!.classList.contains('btn-text')).toBe(true)
+  })
+
+  // AC #2: clicking it navigates client-side to the Landing route. The UrlProbe
+  // survives only because the MemoryRouter re-renders in place — a full page
+  // reload would unmount the probe entirely.
+  it('clicking the affordance navigates to / via client-side routing', async () => {
+    stubSignedOut()
+    const container = await renderLobby('/idioms')
+    const link = container.querySelector<HTMLAnchorElement>('.lobby-header a')
+    expect(link).not.toBeNull()
+    expect(container.querySelector('[data-testid="url-probe"]')?.textContent).toBe('/idioms')
+    await act(async () => {
+      link!.click()
+    })
+    expect(container.querySelector('[data-testid="url-probe"]')?.textContent).toBe('/')
+  })
+})
+
 // ---- CYJ-77: the avatar is a profile entry point; the profile is a modal ----
 
 describe('Lobby profile entry point (CYJ-77)', () => {
