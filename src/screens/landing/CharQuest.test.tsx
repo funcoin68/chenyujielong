@@ -2,7 +2,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
-import { CharQuest } from './CharQuest'
+import { CharQuest, type QuizDirection } from './CharQuest'
 import { memoryStorage } from '../../auth/memoryStorage'
 import type { Question } from '../../lib/charQuest'
 
@@ -19,7 +19,9 @@ vi.mock('../../config', () => ({
 // option. .cq-option buttons are keyed by option text (CharQuest.tsx), so the
 // shared 'mù' button is the SAME DOM node across an advance — focus carried
 // onto it survives into the next question looking pre-selected, which is the
-// exact state the ticket reports.
+// exact state the ticket reports. CYJ-113: the option grid now remounts per
+// question (key={index} on .cq-options), so the shared-text option of the new
+// question is a DIFFERENT node; the tests below assert both invariants.
 const SHARED_OPTION = 'mù'
 const FIXED_ROUND: Question[] = [
   {
@@ -34,6 +36,23 @@ const FIXED_ROUND: Question[] = [
   },
 ]
 
+// CYJ-113: the same shared-option shape for the pinyin-to-char (Pinyin Quest)
+// direction — one component, both games, so the reset invariants must hold
+// here too. '明' repeats across both questions.
+const REVERSE_SHARED_OPTION = '明'
+const FIXED_REVERSE_ROUND: Question[] = [
+  {
+    card: { char: '明', pinyin: 'míng', word: '明天' },
+    options: ['明', '朋', '月', '日'],
+    answer: '明',
+  },
+  {
+    card: { char: '朋', pinyin: 'péng', word: '朋友' },
+    options: ['朋', '明', '月', '日'],
+    answer: '朋',
+  },
+]
+
 vi.mock('../../lib/charQuest', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../lib/charQuest')>()
   return {
@@ -41,6 +60,7 @@ vi.mock('../../lib/charQuest', async (importOriginal) => {
     // Guests draw the local deck — the mock keeps every other export (POINTS,
     // QUESTIONS_PER_ROUND, buildReverseRound, …) real.
     buildRound: () => FIXED_ROUND,
+    buildReverseRound: () => FIXED_REVERSE_ROUND,
   }
 })
 
@@ -49,14 +69,14 @@ const containers: HTMLElement[] = []
 
 /** Render into a container attached to <body> — focus only works on
     connected nodes, and these tests assert on document.activeElement. */
-async function renderQuest(): Promise<HTMLElement> {
+async function renderQuest(direction?: QuizDirection): Promise<HTMLElement> {
   const container = document.createElement('div')
   document.body.appendChild(container)
   containers.push(container)
   const root = createRoot(container)
   roots.push(root)
   await act(async () => {
-    root.render(<CharQuest signedIn={false} />)
+    root.render(<CharQuest signedIn={false} direction={direction} />)
   })
   return container
 }
@@ -79,26 +99,28 @@ async function advanceQuestion() {
 const optionsOf = (c: HTMLElement) =>
   Array.from(c.querySelectorAll<HTMLButtonElement>('.cq-option'))
 
-function currentQuestionOf(c: HTMLElement) {
-  const char = c.querySelector('.cq-char')!.textContent!.trim()
-  return FIXED_ROUND.find((q) => q.card.char === char)!
+function currentQuestionOf(c: HTMLElement, round: Question[] = FIXED_ROUND) {
+  const prompt = c.querySelector('.cq-char')!.textContent!.trim()
+  // Forward direction renders the character as the prompt; pinyin-to-char
+  // renders the pinyin. Match either so the helpers serve both games.
+  return round.find((q) => q.card.char === prompt || q.card.pinyin === prompt)!
 }
 
 /** The option button carrying the current question's correct answer. */
-function correctOptionOf(c: HTMLElement) {
-  const q = currentQuestionOf(c)
+function correctOptionOf(c: HTMLElement, round?: Question[]) {
+  const q = currentQuestionOf(c, round)
   return optionsOf(c).find((o) => o.textContent!.trim() === q.answer)!
 }
 
 /** An option button that is NOT the current question's answer. */
-function wrongOptionOf(c: HTMLElement) {
-  const q = currentQuestionOf(c)
+function wrongOptionOf(c: HTMLElement, round?: Question[]) {
+  const q = currentQuestionOf(c, round)
   return optionsOf(c).find((o) => o.textContent!.trim() !== q.answer)!
 }
 
 /** The shared-key option: the same DOM node on both questions. */
-function sharedOptionOf(c: HTMLElement) {
-  return optionsOf(c).find((o) => o.textContent!.trim() === SHARED_OPTION)!
+function sharedOptionOf(c: HTMLElement, option = SHARED_OPTION) {
+  return optionsOf(c).find((o) => o.textContent!.trim() === option)!
 }
 
 const startButtonOf = (c: HTMLElement) =>
@@ -124,6 +146,19 @@ function expectNoOptionFocused(c: HTMLElement) {
   }
 }
 
+/** CYJ-113 AC: no answer option renders with the selected/marked treatment —
+    no correct/wrong/eliminated modifier class and none disabled. (Call this
+    only when the round is in a clean playing state, not mid-review where the
+    options are deliberately disabled.) */
+function expectNoOptionMarked(c: HTMLElement) {
+  for (const option of optionsOf(c)) {
+    expect(option.classList.contains('cq-option--correct')).toBe(false)
+    expect(option.classList.contains('cq-option--wrong')).toBe(false)
+    expect(option.classList.contains('cq-option--eliminated')).toBe(false)
+    expect(option.disabled).toBe(false)
+  }
+}
+
 beforeEach(() => {
   vi.stubGlobal('localStorage', memoryStorage())
 })
@@ -138,10 +173,15 @@ afterEach(async () => {
   vi.restoreAllMocks()
 })
 
-// CYJ-112: no answer option may render highlighted/marked selected when a new
-// question shows — on first render, after any submit, and after replay. Root
-// cause: submitting disables the clicked option, the browser relocates focus
-// to a sibling option, and that focus survives the question transition.
+// CYJ-112/CYJ-113: no answer option may render highlighted/marked selected
+// when a new question shows — on first render, after any submit, and after
+// replay. Root cause: submitting disables the clicked option, the browser
+// relocates focus to a sibling option, and that focus survives the question
+// transition. CYJ-113 makes the reset structural: the .cq-options grid
+// remounts per question (key={index}), so per-node state (focus, focus-visible
+// heuristics, :active) cannot carry across a transition, and the CYJ-112 blur
+// cleanup runs pre-paint (useLayoutEffect) as a safety net for focus the
+// browser relocates onto freshly mounted nodes.
 //
 // Test-model note: jsdom doesn't replicate Chrome's
 // relocation-when-disabled; it instead blurs a focused element that became
@@ -150,15 +190,16 @@ afterEach(async () => {
 // tests keep fake timers from ever advancing so the model stays deterministic
 // — the shared-key 'mù' node carries the focus across the advance exactly as
 // a relocated browser focus would.
-describe('CharQuest no pre-selected option (CYJ-112)', () => {
-  it('a fresh round renders its first question with no option focused (AC #1)', async () => {
+describe('CharQuest no pre-selected option (CYJ-112, CYJ-113)', () => {
+  it('a fresh round renders its first question with no option focused or marked (AC #1)', async () => {
     const container = await renderQuest()
     await click(startButtonOf(container))
     expect(container.querySelector('.cq-char')!.textContent!.trim()).toBe('目')
     expectNoOptionFocused(container)
+    expectNoOptionMarked(container)
   })
 
-  it('after a correct submit, the next question renders with no option focused (AC #3)', async () => {
+  it('after a correct submit, the next question renders with no option focused or marked (AC #3)', async () => {
     vi.useFakeTimers()
     const container = await renderQuest()
     await click(startButtonOf(container))
@@ -169,9 +210,10 @@ describe('CharQuest no pre-selected option (CYJ-112)', () => {
 
     expect(container.querySelector('.cq-char')!.textContent!.trim()).toBe('木')
     expectNoOptionFocused(container)
+    expectNoOptionMarked(container)
   })
 
-  it('after a wrong answer and Next, the next question renders with no option focused (AC #3)', async () => {
+  it('after a wrong answer and Next, the next question renders with no option focused or marked (AC #3)', async () => {
     vi.useFakeTimers()
     const container = await renderQuest()
     await click(startButtonOf(container))
@@ -188,13 +230,15 @@ describe('CharQuest no pre-selected option (CYJ-112)', () => {
 
     await click(nextButtonOf(container))
     expect(container.querySelector('.cq-char')!.textContent!.trim()).toBe('木')
-    // The carried focus survived the advance via the reused 'mù' DOM node;
-    // it must have been cleared (AC: no option highlighted/marked selected).
-    expect(carried.disabled).toBe(false)
+    // CYJ-113 structural teeth: the grid remounted, so the new question's
+    // same-text option is a DIFFERENT DOM node — the carried node is detached
+    // and no per-node state can survive the transition.
+    expect(sharedOptionOf(container)).not.toBe(carried)
     expectNoOptionFocused(container)
+    expectNoOptionMarked(container)
   })
 
-  it('after replaying a quest, the first question renders with no option focused (AC #4)', async () => {
+  it('after replaying a quest, the first question renders with no option focused or marked (AC #4)', async () => {
     vi.useFakeTimers()
     const container = await renderQuest()
     await click(startButtonOf(container))
@@ -208,8 +252,9 @@ describe('CharQuest no pre-selected option (CYJ-112)', () => {
 
     await click(playAgainButtonOf(container))
     expect(container.querySelector('.cq-char')!.textContent!.trim()).toBe('目')
-    // Literal AC: the replayed first question renders unfocused.
+    // Literal AC: the replayed first question renders unfocused and unmarked.
     expectNoOptionFocused(container)
+    expectNoOptionMarked(container)
 
     // Teeth: model the browser dropping focus onto a fresh option of the new
     // round, then submit a wrong answer and advance — the leftover focus must
@@ -219,7 +264,53 @@ describe('CharQuest no pre-selected option (CYJ-112)', () => {
     await click(wrongOptionOf(container))
     await click(nextButtonOf(container))
     expect(container.querySelector('.cq-char')!.textContent!.trim()).toBe('木')
+    expect(sharedOptionOf(container)).not.toBe(carried)
     expectNoOptionFocused(container)
+    expectNoOptionMarked(container)
+  })
+
+  it('options remount on advance — no DOM node is shared between questions (AC #2)', async () => {
+    vi.useFakeTimers()
+    const container = await renderQuest()
+    await click(startButtonOf(container))
+
+    const q1Shared = sharedOptionOf(container)
+    await click(correctOptionOf(container))
+    await advanceQuestion()
+    expect(container.querySelector('.cq-char')!.textContent!.trim()).toBe('木')
+
+    // Every option of the new question is a fresh node, not a reuse of the
+    // old question's buttons — no carried focus/:active/focus-visible state.
+    const q2Nodes = optionsOf(container)
+    expect(q2Nodes).toHaveLength(FIXED_ROUND[1].options.length)
+    for (const node of q2Nodes) {
+      expect(q1Shared).not.toBe(node)
+    }
+    expect(sharedOptionOf(container)).not.toBe(q1Shared)
+  })
+
+  it('pinyin-to-char direction resets the same way (AC #3)', async () => {
+    vi.useFakeTimers()
+    const container = await renderQuest('pinyin-to-char')
+    await click(startButtonOf(container))
+    expect(container.querySelector('.cq-char')!.textContent!.trim()).toBe('míng')
+    expectNoOptionFocused(container)
+    expectNoOptionMarked(container)
+
+    // Same browser precondition as the forward-direction tests: focus sits on
+    // the shared option node across the transition.
+    const carried = sharedOptionOf(container, REVERSE_SHARED_OPTION)
+    carried.focus()
+    expect(document.activeElement).toBe(carried)
+
+    await click(correctOptionOf(container, FIXED_REVERSE_ROUND))
+    expect(container.querySelector('.cq-ok')!.textContent).toContain('Correct!')
+    await advanceQuestion()
+
+    expect(container.querySelector('.cq-char')!.textContent!.trim()).toBe('péng')
+    expect(sharedOptionOf(container, REVERSE_SHARED_OPTION)).not.toBe(carried)
+    expectNoOptionFocused(container)
+    expectNoOptionMarked(container)
   })
 
   it('retry flow and feedback display are unchanged (AC #5)', async () => {
