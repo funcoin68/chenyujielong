@@ -1,5 +1,11 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { fetchLearnerProgress, fetchNextSet, saveResult, type SaveResultPayload } from './questClient'
+import {
+  fetchLearnerProgress,
+  fetchNextSet,
+  fetchWeeklyProgress,
+  saveResult,
+  type SaveResultPayload,
+} from './questClient'
 import { saveSessionToken } from '../auth/sessionToken'
 import { memoryStorage } from '../auth/memoryStorage'
 
@@ -279,5 +285,93 @@ describe('fetchLearnerProgress (CYJ-84 AC #6/#7)', () => {
       kind: 'error',
       message: 'game server returned an invalid response',
     })
+  })
+})
+
+describe('fetchWeeklyProgress (CYJ-122)', () => {
+  const DAYS = [
+    null,
+    { char_quest: { rounds: 1, correct: 3, answers: 4 } },
+    null,
+    null,
+    null,
+    null,
+    null,
+  ]
+  const okBody = () =>
+    Promise.resolve(new Response(JSON.stringify({ days: DAYS, todayIndex: 3 }), { status: 200 }))
+
+  it('returns an error result without a network call when FUNCTIONS_URL is not configured', async () => {
+    configState.functionsUrl = ''
+    const spy = mockFetch(okBody)
+    expect(await fetchWeeklyProgress()).toEqual({ kind: 'error', message: 'game server is not configured' })
+    expect(spy).not.toHaveBeenCalled()
+  })
+
+  it('requests GET /char-quest/weekly with credentials + session token and resolves days/todayIndex', async () => {
+    saveSessionToken('tok-abc')
+    const spy = mockFetch(okBody)
+    expect(await fetchWeeklyProgress()).toEqual({ kind: 'ok', days: DAYS, todayIndex: 3 })
+    const [url, init] = spy.mock.calls[0] as unknown as [string, RequestInit]
+    expect(url).toBe('https://fn.example/char-quest/weekly')
+    expect(init.credentials).toBe('include')
+    expect(new Headers(init.headers).get('x-cyj-session')).toBe('tok-abc')
+  })
+
+  it('maps 401 to the unauthorized result', async () => {
+    mockFetch(() => Promise.resolve(new Response('{"error":"no session"}', { status: 401 })))
+    expect(await fetchWeeklyProgress()).toEqual({ kind: 'unauthorized' })
+  })
+
+  it('maps a 500 to a visible error result carrying the server message', async () => {
+    mockFetch(() =>
+      Promise.resolve(new Response('{"error":"weekly lookup failed"}', { status: 500 })),
+    )
+    const res = await fetchWeeklyProgress()
+    expect(res.kind).toBe('error')
+    expect((res as { message: string }).message).toContain('weekly lookup failed')
+  })
+
+  it('maps a thrown fetch (offline) to an error result', async () => {
+    mockFetch(() => Promise.reject(new TypeError('Failed to fetch')))
+    const res = await fetchWeeklyProgress()
+    expect(res.kind).toBe('error')
+    expect((res as { message: string }).message).toContain('network error')
+  })
+
+  const SEVEN_NULLS = [null, null, null, null, null, null, null]
+  it.each([
+    ['missing days', '{"todayIndex":3}'],
+    ['missing todayIndex', `{"days":${JSON.stringify(SEVEN_NULLS)}}`],
+    ['wrong day count', '{"days":[null,null],"todayIndex":3}'],
+    ['bad todayIndex', `{"days":${JSON.stringify(SEVEN_NULLS)},"todayIndex":9}`],
+    ['non-object day entry', '{"days":[42,null,null,null,null,null,null],"todayIndex":3}'],
+    ['malformed tally', '{"days":[{"char_quest":{"rounds":"1","correct":1,"answers":1}},null,null,null,null,null,null],"todayIndex":3}'],
+    ['negative tally', '{"days":[{"char_quest":{"rounds":-1,"correct":0,"answers":0}},null,null,null,null,null,null],"todayIndex":3}'],
+    ['correct > answers', '{"days":[{"char_quest":{"rounds":1,"correct":5,"answers":4}},null,null,null,null,null,null],"todayIndex":3}'],
+    ['unknown game enum', '{"days":[{"idiom_chain":{"rounds":1,"correct":1,"answers":1}},null,null,null,null,null,null],"todayIndex":3}'],
+    ['non-JSON body', 'not json'],
+  ])('treats a malformed 200 (%s) as an error, never silent defaults', async (_label, body) => {
+    mockFetch(() => Promise.resolve(new Response(body, { status: 200 })))
+    expect(await fetchWeeklyProgress()).toEqual({
+      kind: 'error',
+      message: 'game server returned an invalid response',
+    })
+  })
+
+  it('accepts aggregated-but-undisplayed quest types (pinyin_quest, word_factory) in day slots', async () => {
+    const days = [
+      { pinyin_quest: { rounds: 1, correct: 1, answers: 2 } },
+      null,
+      { word_factory: { rounds: 2, correct: 3, answers: 4 } },
+      null,
+      null,
+      null,
+      null,
+    ]
+    mockFetch(() =>
+      Promise.resolve(new Response(JSON.stringify({ days, todayIndex: 5 }), { status: 200 })),
+    )
+    expect(await fetchWeeklyProgress()).toEqual({ kind: 'ok', days, todayIndex: 5 })
   })
 })

@@ -6,15 +6,17 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { ForParents } from './ForParents'
-import { fetchLearnerProgress } from '../../quest/questClient'
+import { fetchLearnerProgress, fetchWeeklyProgress } from '../../quest/questClient'
 import { memoryStorage } from '../../auth/memoryStorage'
 
 vi.mock('../../quest/questClient', () => ({
   PROGRESS_CHANGED_EVENT: 'cyj:progress-changed',
   fetchLearnerProgress: vi.fn(),
+  fetchWeeklyProgress: vi.fn(),
 }))
 
 const mockedFetch = vi.mocked(fetchLearnerProgress)
+const mockedWeeklyFetch = vi.mocked(fetchWeeklyProgress)
 
 ;(globalThis as unknown as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true
 
@@ -44,6 +46,14 @@ function getBar(container: HTMLElement): HTMLProgressElement | null {
 beforeEach(() => {
   vi.stubGlobal('localStorage', memoryStorage())
   mockedFetch.mockReset()
+  // CYJ-122: existing suites predate the weekly card — default it to an
+  // empty-but-valid week so their level-panel assertions stay isolated.
+  mockedWeeklyFetch.mockReset()
+  mockedWeeklyFetch.mockResolvedValue({
+    kind: 'ok',
+    days: [null, null, null, null, null, null, null],
+    todayIndex: 3,
+  })
 })
 
 afterEach(() => {
@@ -397,5 +407,226 @@ describe('ForParents learner panel contrast & visibility (CYJ-86)', () => {
     expect(trackRule).toBe(track)
     expect(fill).not.toBe(track)
     expect(contrast(fill, track)).toBeGreaterThanOrEqual(3)
+  })
+})
+
+// ---- CYJ-122: the "This week" card — real per-quest data, Idiom row dropped ----
+
+describe('ForParents weekly card — guest mock (CYJ-122 AC #5)', () => {
+  it('renders the sample card only, never fetches weekly data, and shows no Idiom row', async () => {
+    const { container } = await renderPanel({ signedIn: false, userId: null })
+    await flush()
+
+    expect(mockedWeeklyFetch).not.toHaveBeenCalled()
+    const card = Array.from(container.querySelectorAll('.lz-panel')).find((p) =>
+      p.textContent?.includes('This week · sample'),
+    )!
+    expect(card, 'guest card renders').toBeTruthy()
+    expect(card.textContent).toContain('3-day streak')
+    // Exactly the three quest rows with the AC #5 sample rates.
+    const rows = card.querySelectorAll('.lz-skills > div')
+    expect(rows).toHaveLength(3)
+    expect(card.textContent).toContain('CharQuest')
+    expect(card.textContent).toContain('30%')
+    expect(card.textContent).toContain('PinyinPop')
+    expect(card.textContent).toContain('70%')
+    expect(card.textContent).toContain('DictationPro')
+    expect(card.textContent).toContain('85%')
+    expect(card.textContent).not.toMatch(/Idiom/i)
+    expect(card.textContent).not.toMatch(/Sunday/i)
+  })
+})
+
+describe('ForParents weekly card — signed-in real data (CYJ-122 AC #1–#4)', () => {
+  // Wednesday (todayIndex 3): CharQuest Tue 3/4 + Wed 1/1 → 4/5 = 80%;
+  // DictationPro Wed 3/4 → 75%; PinyinPop none → no row. Tue+Wed active → 2-day streak.
+  const ACTIVE_WEEK = [
+    null,
+    { char_quest: { rounds: 1, correct: 3, answers: 4 } },
+    {
+      char_quest: { rounds: 1, correct: 1, answers: 1 },
+      dictation_pro: { rounds: 1, correct: 3, answers: 4 },
+    },
+    null,
+    null,
+    null,
+    null,
+  ]
+
+  function findWeeklyCard(container: HTMLElement): HTMLElement {
+    return Array.from(container.querySelectorAll('.lz-panel')).find(
+      (p) => p.textContent?.includes('This week') && !p.textContent?.includes('Your level'),
+    ) as HTMLElement
+  }
+
+  it('AC #1/#2: renders exactly three quest rows (no Idiom row anywhere) with week rates rounded to 5%', async () => {
+    mockedFetch.mockResolvedValue({ kind: 'ok', totalXp: 60 })
+    mockedWeeklyFetch.mockResolvedValue({ kind: 'ok', days: ACTIVE_WEEK, todayIndex: 3 })
+    const { container } = await renderPanel({ signedIn: true, userId: 'u1' })
+    await flush()
+
+    const card = findWeeklyCard(container)
+    expect(card, 'weekly card renders').toBeTruthy()
+    expect(card.textContent).not.toMatch(/Idiom/i)
+    const rows = card.querySelectorAll('.lz-skills > div')
+    // PinyinPop has no answers this week → its row is omitted (2 rows).
+    expect(rows).toHaveLength(2)
+    expect(card.textContent).toContain('CharQuest')
+    expect(card.textContent).toContain('80%')
+    expect(card.textContent).toContain('DictationPro')
+    expect(card.textContent).toContain('75%')
+    expect(card.textContent).not.toContain('PinyinPop')
+    expect(container.querySelector('#progress')!.textContent).not.toMatch(/Idiom/i)
+  })
+
+  it('AC #3: checked squares on exactly the active days, each with a rate tooltip; inactive days stay un-filled', async () => {
+    mockedFetch.mockResolvedValue({ kind: 'ok', totalXp: 60 })
+    mockedWeeklyFetch.mockResolvedValue({ kind: 'ok', days: ACTIVE_WEEK, todayIndex: 3 })
+    const { container } = await renderPanel({ signedIn: true, userId: 'u1' })
+    await flush()
+
+    const card = findWeeklyCard(container)
+    const checks = Array.from(card.querySelectorAll('.lz-week-check'))
+    expect(checks).toHaveLength(7)
+    const on = checks.filter((c) => c.classList.contains('lz-week-check--on'))
+    expect(on).toHaveLength(2)
+    expect(on.map((c) => c.textContent)).toEqual(['✓', '✓'])
+    // Tuesday 3/4 → 75%; Wednesday (1+3)/(1+4) = 4/5 → 80%.
+    expect(checks[1].getAttribute('title')).toContain('75%')
+    expect(checks[2].getAttribute('title')).toContain('80%')
+    expect(checks[0].getAttribute('title')).toBeNull()
+    expect(checks[0].textContent).toBe('')
+  })
+
+  it('AC #4: streak counts consecutive days ending today — Tue+Wed active gives a 2-day streak', async () => {
+    mockedFetch.mockResolvedValue({ kind: 'ok', totalXp: 60 })
+    mockedWeeklyFetch.mockResolvedValue({ kind: 'ok', days: ACTIVE_WEEK, todayIndex: 3 })
+    const { container } = await renderPanel({ signedIn: true, userId: 'u1' })
+    await flush()
+
+    expect(findWeeklyCard(container).textContent).toContain('2-day streak')
+  })
+
+  it('AC #4: a user with no activity this week shows a 0-day streak and all unchecked days', async () => {
+    mockedFetch.mockResolvedValue({ kind: 'ok', totalXp: 60 })
+    mockedWeeklyFetch.mockResolvedValue({
+      kind: 'ok',
+      days: [null, null, null, null, null, null, null],
+      todayIndex: 3,
+    })
+    const { container } = await renderPanel({ signedIn: true, userId: 'u1' })
+    await flush()
+
+    const card = findWeeklyCard(container)
+    expect(card.textContent).toContain('0-day streak')
+    expect(card.querySelectorAll('.lz-week-check--on')).toHaveLength(0)
+    expect(card.querySelectorAll('.lz-skills > div')).toHaveLength(0)
+  })
+
+  it('AC #4 (strict): earlier active days do not count when today has no activity', async () => {
+    mockedFetch.mockResolvedValue({ kind: 'ok', totalXp: 60 })
+    mockedWeeklyFetch.mockResolvedValue({
+      kind: 'ok',
+      days: [
+        { char_quest: { rounds: 1, correct: 1, answers: 1 } },
+        { char_quest: { rounds: 1, correct: 1, answers: 1 } },
+        null,
+        null,
+        null,
+        null,
+        null,
+      ],
+      todayIndex: 3,
+    })
+    const { container } = await renderPanel({ signedIn: true, userId: 'u1' })
+    await flush()
+
+    expect(findWeeklyCard(container).textContent).toContain('0-day streak')
+  })
+
+  it('week boundary (UTC): the RPC window excludes a prior-week completion, so this week\'s rate is unaffected', async () => {
+    // The learner ALSO went 10/10 on CharQuest last Sunday. The Mon–Sun UTC
+    // RPC response below carries only Tuesday 3/4 — the card must read 75%,
+    // never blend toward 100%.
+    mockedFetch.mockResolvedValue({ kind: 'ok', totalXp: 60 })
+    mockedWeeklyFetch.mockResolvedValue({
+      kind: 'ok',
+      days: [
+        null,
+        { char_quest: { rounds: 1, correct: 3, answers: 4 } },
+        null,
+        null,
+        null,
+        null,
+        null,
+      ],
+      todayIndex: 3,
+    })
+    const { container } = await renderPanel({ signedIn: true, userId: 'u1' })
+    await flush()
+
+    const card = findWeeklyCard(container)
+    expect(card.textContent).toContain('75%')
+    expect(card.textContent).not.toContain('100%')
+  })
+
+  it('shows a loading state while the week loads, then renders the real card once resolved', async () => {
+    mockedFetch.mockResolvedValue({ kind: 'ok', totalXp: 60 })
+    let resolveWeek!: (v: { kind: 'ok'; days: typeof ACTIVE_WEEK; todayIndex: number }) => void
+    mockedWeeklyFetch.mockImplementationOnce(
+      () => new Promise((res) => { resolveWeek = res }),
+    )
+    const { container } = await renderPanel({ signedIn: true, userId: 'u1' })
+
+    const card = findWeeklyCard(container)
+    expect(card.querySelector('[role="status"]')).not.toBeNull()
+    expect(card.textContent).not.toContain('0-day streak')
+
+    await act(async () => {
+      resolveWeek({ kind: 'ok', days: ACTIVE_WEEK, todayIndex: 3 })
+    })
+    await flush()
+
+    expect(card.querySelector('[role="status"]')).toBeNull()
+    expect(card.textContent).toContain('2-day streak')
+    expect(card.textContent).toContain('80%')
+  })
+
+  it('a failed weekly load shows role="alert" + Retry, and Retry recovers to the real card', async () => {
+    mockedFetch.mockResolvedValue({ kind: 'ok', totalXp: 60 })
+    mockedWeeklyFetch.mockResolvedValueOnce({ kind: 'error', message: 'HTTP 500' })
+    const { container } = await renderPanel({ signedIn: true, userId: 'u1' })
+    await flush()
+
+    const card = findWeeklyCard(container)
+    expect(card.querySelector('[role="alert"]')).not.toBeNull()
+    expect(card.textContent).not.toContain('0-day streak')
+
+    mockedWeeklyFetch.mockResolvedValueOnce({ kind: 'ok', days: ACTIVE_WEEK, todayIndex: 3 })
+    const retry = Array.from(card.querySelectorAll('button')).find(
+      (b) => b.textContent?.trim() === 'Retry',
+    )!
+    expect(retry).toBeDefined()
+    await act(async () => {
+      retry.click()
+    })
+    await flush()
+
+    expect(card.querySelector('[role="alert"]')).toBeNull()
+    expect(card.textContent).toContain('2-day streak')
+    expect(card.textContent).toContain('80%')
+  })
+
+  it('AC #7 + caption: no Sunday-batch copy anywhere; the card notes it updates after each play', async () => {
+    mockedFetch.mockResolvedValue({ kind: 'ok', totalXp: 60 })
+    mockedWeeklyFetch.mockResolvedValue({ kind: 'ok', days: ACTIVE_WEEK, todayIndex: 3 })
+    const { container } = await renderPanel({ signedIn: true, userId: 'u1' })
+    await flush()
+
+    const section = container.querySelector('#progress')!
+    expect(section.textContent).not.toMatch(/Sunday/i)
+    expect(section.textContent).not.toMatch(/Generated every/i)
+    expect(section.textContent).toContain('Updates after each play')
+    expect(section.textContent).toContain('Updates after every round you play')
   })
 })
