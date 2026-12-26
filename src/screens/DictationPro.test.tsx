@@ -58,8 +58,24 @@ function installSpeechMock() {
 
 let fetchSpy: ReturnType<typeof vi.fn>
 
+// buildDictationRun shuffles question order and banks with the default
+// Math.random; seed it so every run is layout-identical (the deck's palindrome
+// '谢谢' otherwise lands at Question 1 ~1/10 of the time and breaks the
+// reversed-order assertion in the bank-tile test).
+function mulberry32(seed: number) {
+  let a = seed >>> 0
+  return () => {
+    a |= 0
+    a = (a + 0x6d2b79f5) | 0
+    let t = Math.imul(a ^ (a >>> 15), 1 | a)
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
+  }
+}
+
 beforeEach(() => {
   configState.functionsUrl = ''
+  vi.spyOn(Math, 'random').mockImplementation(mulberry32(116))
   vi.stubGlobal('localStorage', memoryStorage())
   vi.stubGlobal('sessionStorage', memoryStorage())
   fetchSpy = vi.fn(() => Promise.reject(new Error('unexpected network request')))
@@ -71,6 +87,7 @@ afterEach(async () => {
     for (const root of roots.splice(0)) root.unmount()
   })
   vi.useRealTimers()
+  vi.restoreAllMocks()
   vi.unstubAllGlobals()
 })
 

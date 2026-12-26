@@ -99,7 +99,10 @@ beforeAll(async () => {
   idToken = await buildSignedIdToken(keyPair, {
     iss: 'accounts.google.com',
     aud: CLIENT_ID,
-    exp: Math.floor(Date.now() / 1000) + 3600,
+    // CYJ-116 audit (AC #4/#5): fixed far-future expiry — the callback
+    // verifies against the real clock, so a wall-time-relative exp would
+    // make the test date-sensitive for no reason.
+    exp: 4_102_444_800, // 2100-01-01T00:00:00Z
     sub: 'google-sub-1',
     email: 'player@example.com',
     name: 'Player One',
