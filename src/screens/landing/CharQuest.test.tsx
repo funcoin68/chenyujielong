@@ -190,8 +190,10 @@ afterEach(async () => {
 // tests keep fake timers from ever advancing so the model stays deterministic
 // — the shared-key 'mù' node carries the focus across the advance exactly as
 // a relocated browser focus would.
-// CYJ-121: the hero quest's idle copy locks the reading-first framing —
-// recognizing/reading characters, not introductory vocabulary.
+// CYJ-121: regression lock on the hero quest's idle copy. The reading-first
+// framing (recognize/read characters, not introductory vocabulary) predates
+// this ticket — CharQuest.tsx is unchanged here — these tests pin the copy so
+// the landing repositioning can't silently regress it.
 describe('CharQuest reading-first idle copy (CYJ-121)', () => {
   it('char-to-pinyin idle prompts reading the character against its pinyin', async () => {
     const container = await renderQuest()

@@ -1044,12 +1044,27 @@ describe('Landing heritage repositioning (CYJ-121)', () => {
     const container = await renderLanding('/')
     await flushMicrotasks()
 
+    // CYJ-121 AC #2: the mobile nav drawer is part of the string-by-string
+    // audit — open it (jsdom does no layout; this is pure rendered DOM copy).
+    const menuBtn = container.querySelector<HTMLButtonElement>('.lz-menu-btn')!
+    await act(async () => {
+      menuBtn.click()
+      for (let i = 0; i < 10; i++) await Promise.resolve()
+    })
+
     const generic = /learn chinese|learn mandarin|start from zero|start from scratch/i
-    for (const sel of ['.lz-hero', '.lz-how', '#progress', '.lz-footer']) {
+    for (const sel of ['.lz-hero', '.lz-how', '#progress', '.lz-footer', '.lz-menu']) {
       const surface = container.querySelector(sel)!
       expect(surface, sel).not.toBeNull()
       expect(surface.textContent, sel).not.toMatch(generic)
     }
+
+    // CYJ-121 AC #6: the audit found no generic copy in the drawer, so this
+    // ticket changes no drawer copy — the CYJ-118 alignment spec is preserved
+    // untouched and remains locked by the CYJ-118 test block below (both
+    // action buttons render via the .lz-menu .push-btn rule that pins
+    // box-sizing: border-box alongside width: 100%).
+    expect(container.querySelectorAll('.lz-menu .push-btn').length).toBeGreaterThanOrEqual(2)
   })
 })
 
