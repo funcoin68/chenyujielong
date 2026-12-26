@@ -59,9 +59,10 @@ function installSpeechMock() {
 let fetchSpy: ReturnType<typeof vi.fn>
 
 // buildDictationRun shuffles question order and banks with the default
-// Math.random; seed it so every run is layout-identical (the deck's palindrome
-// '谢谢' otherwise lands at Question 1 ~1/10 of the time and breaks the
-// reversed-order assertion in the bank-tile test).
+// Math.random; seed it so every run is layout-identical. The deck's palindrome
+// '谢谢' otherwise lands at Question 1 ~1/10 of the time and fails the
+// bank-tile test's expectTargetHidden check (slotsOf.join('')).not.toBe(word)):
+// a palindrome's reverse-order fill equals the word itself.
 function mulberry32(seed: number) {
   let a = seed >>> 0
   return () => {
