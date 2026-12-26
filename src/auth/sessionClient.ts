@@ -52,13 +52,35 @@ export function invalidateSessionCache(): void {
   inflightToken = null
 }
 
+/** CYJ-119: session-change listeners. signOutClient publishes synchronously
+ * AFTER the token and cache are cleared, so a listener-triggered re-render
+ * can never observe (or re-send) the old session. */
+type SessionChangeListener = () => void
+const sessionChangeListeners = new Set<SessionChangeListener>()
+
+/** Subscribe to session changes (currently: sign-out only — the OAuth
+ * sign-in path lands via a full navigation, so screens mount fresh). Returns
+ * an unsubscribe function so a React effect can register/cleanup in one
+ * expression. The name is generic on purpose: a future sign-in publisher
+ * doesn't require an API rename. */
+export function onSessionChange(listener: SessionChangeListener): () => void {
+  sessionChangeListeners.add(listener)
+  return () => {
+    sessionChangeListeners.delete(listener)
+  }
+}
+
 /** CYJ-26: client-side sign-out — clear the stored token AND the cached /me
  * lookup so the next navigation re-resolves from scratch (AC #3). There is no
  * server-side revoke endpoint at the mock tier; clearing the client session
- * matches the current behavior. */
+ * matches the current behavior.
+ * CYJ-119: notify subscribers synchronously after the clear, so every mounted
+ * session-aware screen flips to guest state in the same render — no reload,
+ * no refetch. */
 export function signOutClient(): void {
   clearSessionToken()
   invalidateSessionCache()
+  for (const listener of sessionChangeListeners) listener()
 }
 
 /**
