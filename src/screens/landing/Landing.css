@@ -73,7 +73,7 @@
 }
 
 .miaoyu .push-btn:hover {
-  background: hsl(317 100% 84%);
+  background: hsl(var(--lz-pink-hover));
   transform: translate(2px, 2px);
   box-shadow: 3px 3px 0 0 hsl(var(--lz-ink));
 }

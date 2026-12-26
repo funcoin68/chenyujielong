@@ -4602,3 +4602,23 @@ describe('Landing newsletter section removal (CYJ-106)', () => {
     expect(progress?.parentElement?.nextElementSibling?.matches('footer.lz-footer')).toBe(true)
   })
 })
+
+describe('Landing plaza CTA uniformity (CYJ-114 AC #1/#2)', () => {
+  it('gives every game card exactly one CTA with the identical class list', async () => {
+    const container = await renderLanding('/')
+    const grid = container.querySelector<HTMLElement>('.lz-plaza-grid')!
+    expect(grid).not.toBeNull()
+    const cards = Array.from(grid.querySelectorAll<HTMLElement>(':scope > .lz-game-card'))
+    expect(cards).toHaveLength(7)
+    const classLists = cards.map((card) => {
+      const ctas = Array.from(card.querySelectorAll('button.lz-game-btn, a.lz-game-btn'))
+      // AC #1/#2: exactly one primary CTA per card, and the CTA classes are
+      // what drive its width (100% via .lz-game-btn) and horizontal insets
+      // (the card's shared padding) at 375px/480px and every other viewport.
+      expect(ctas).toHaveLength(1)
+      return ctas[0].className
+    })
+    expect(new Set(classLists).size).toBe(1)
+    expect(classLists[0]).toBe('push-btn lz-game-btn')
+  })
+})

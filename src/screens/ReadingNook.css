@@ -289,19 +289,20 @@
   color: hsl(var(--lz-ink));
   border: 2px solid hsl(var(--lz-ink));
   border-radius: 999px;
-  box-shadow: 4px 4px 0 0 hsl(var(--lz-ink));
+  box-shadow: 5px 5px 0 0 hsl(var(--lz-ink));
   font-weight: 800;
   text-decoration: none;
+  padding: 0.55rem 1.4rem;
 }
 
 .rn .btn-primary:hover:not(:disabled) {
-  background: hsl(var(--lz-pink-ghost));
+  background: hsl(var(--lz-pink-hover));
   transform: translate(2px, 2px);
-  box-shadow: 2px 2px 0 0 hsl(var(--lz-ink));
+  box-shadow: 3px 3px 0 0 hsl(var(--lz-ink));
 }
 
 .rn .btn-primary:active:not(:disabled) {
-  transform: translate(4px, 4px);
+  transform: translate(5px, 5px);
   box-shadow: 0 0 0 0 hsl(var(--lz-ink));
 }
 
@@ -310,19 +311,20 @@
   color: hsl(var(--lz-ink));
   border: 2px solid hsl(var(--lz-ink));
   border-radius: 999px;
-  box-shadow: 4px 4px 0 0 hsl(var(--lz-ink));
+  box-shadow: 5px 5px 0 0 hsl(var(--lz-ink));
   font-weight: 800;
   text-decoration: none;
+  padding: 0.55rem 1.4rem;
 }
 
 .rn .btn-outline:hover:not(:disabled) {
   background: hsl(var(--lz-pink-ghost));
   transform: translate(2px, 2px);
-  box-shadow: 2px 2px 0 0 hsl(var(--lz-ink));
+  box-shadow: 3px 3px 0 0 hsl(var(--lz-ink));
 }
 
 .rn .btn-outline:active:not(:disabled) {
-  transform: translate(4px, 4px);
+  transform: translate(5px, 5px);
   box-shadow: 0 0 0 0 hsl(var(--lz-ink));
 }
 
