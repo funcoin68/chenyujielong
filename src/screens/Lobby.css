@@ -31,6 +31,14 @@
   justify-content: space-between;
 }
 
+/* CYJ-120: groups the back link with the wordmark so .lobby-header keeps
+   exactly two flex children (space-between layout). */
+.lobby-header-side {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
 .lobby-wordmark {
   font-family: var(--font-idiom);
   font-size: 28px;
