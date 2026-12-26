@@ -709,6 +709,81 @@ describe('Landing mobile menu greeting (CYJ-56)', () => {
   })
 })
 
+// ---- CYJ-118: Start Playing and Settings render at identical widths in the
+// mobile drawer. jsdom does no layout, so (CYJ-56 precedent) assert the
+// behavior-bearing CSS rule plus element membership.
+
+describe('Landing mobile menu CTA alignment (CYJ-118)', () => {
+  const CYJ118_USER = {
+    id: 'u1',
+    email: 'janedoe@example.com',
+    display_name: 'Jane Doe',
+    avatar_url: null,
+  }
+
+  const landingCss = readFileSync(
+    resolve(dirname(fileURLToPath(import.meta.url)), 'Landing.css'),
+    'utf8',
+  )
+
+  function sessionFetchStub(user: Record<string, unknown> | null, status = 200) {
+    return vi.fn((input: RequestInfo | URL) => {
+      const url = String(input)
+      if (url.endsWith('/auth/me')) {
+        return Promise.resolve(
+          new Response(JSON.stringify(user ? { user } : { error: 'no session' }), { status }),
+        )
+      }
+      return Promise.resolve(
+        new Response(JSON.stringify({ error: 'unauthorized' }), { status: 401 }),
+      )
+    })
+  }
+
+  async function openMenu(container: HTMLElement) {
+    const menuBtn = container.querySelector<HTMLButtonElement>('.lz-menu-btn')!
+    await act(async () => {
+      menuBtn.click()
+      for (let i = 0; i < 10; i++) await Promise.resolve()
+    })
+    const menu = container.querySelector('.lz-menu')
+    expect(menu).not.toBeNull()
+    return menu!
+  }
+
+  // AC #1/#2: the "Start Playing" anchor and "Settings" button must render at
+  // identical widths/insets. "Start Playing" is an <a> (content-box default)
+  // and "Settings" a <button> (border-box default), so a bare width: 100%
+  // yields two different rendered widths. The menu-scoped rule must pin
+  // box-sizing: border-box alongside width: 100% (precedent: .lz-game-btn).
+  it('menu rule pins box-sizing so both CTAs share identical width and insets', () => {
+    const block = landingCss.match(/\.miaoyu \.lz-menu \.push-btn\s*\{([^}]*)\}/)
+    expect(block).not.toBeNull()
+    expect(block![1]).toContain('width: 100%')
+    expect(block![1]).toContain('box-sizing: border-box')
+  })
+
+  // Element membership: both CTAs in the opened signed-in menu are matched by
+  // .lz-menu .push-btn, so the single rule above governs both. Nav links and
+  // the Close button (outside .push-btn) are untouched.
+  it('signed-in menu: both Start Playing and Settings match .lz-menu .push-btn', async () => {
+    vi.stubGlobal('fetch', sessionFetchStub(CYJ118_USER))
+    const container = await renderLanding('/')
+    await flushMicrotasks()
+
+    const menu = await openMenu(container)
+    const ctas = menu.querySelectorAll('.push-btn')
+    const labels = Array.from(ctas).map((el) => el.textContent?.trim())
+    expect(labels).toContain('Start Playing')
+    expect(labels).toContain('Settings')
+    // The nav links and Close button must NOT be governed by the CTA rule.
+    for (const el of ctas) {
+      expect(['Start Playing', 'Settings']).toContain(el.textContent?.trim())
+    }
+    expect(menu.querySelector('a[href="#play"]')).not.toBeNull()
+  })
+})
+
 // ---- CYJ-56 acceptance: desktop nav greeting unchanged ----
 // (covered by the pre-existing desktop tests above — lines 255-280 assert
 // the exact "Welcome back …" strings on /auth/me 200)
