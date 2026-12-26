@@ -6,7 +6,7 @@ import { MemoryRouter, Route, Routes, useNavigate } from 'react-router-dom'
 import Landing from '../screens/landing/Landing'
 import Lobby from '../screens/Lobby'
 import WaitingRoom from '../screens/WaitingRoom'
-import { invalidateSessionCache } from './sessionClient'
+import { invalidateSessionCache, signOutClient } from './sessionClient'
 import { memoryStorage } from './memoryStorage'
 import { PROFILE } from '../mock/data'
 
@@ -190,5 +190,71 @@ describe('session navigation — cached /me across screens (CYJ-26)', () => {
     expect(lobby.textContent).not.toContain(`Hi, ${USER.display_name}!`)
 
     expect(meFetchCalls(spy)).toHaveLength(1)
+  })
+})
+
+describe('sign-out immediate guest re-render (CYJ-119)', () => {
+  // AC #1/#4: invoking the sign-out flow must flip the SAME mounted Landing
+  // container to guest state — no remount, no navigation, no refresh.
+  it('AC #1/#4: signOutClient flips Landing from the signed-in header to the guest CTA in the same mounted container', async () => {
+    const spy = stubFetch({ user: USER, status: 200 })
+    vi.stubGlobal('fetch', spy)
+
+    const landing = await renderAt('/')
+    expect(landing.textContent).toContain('Welcome back Test Player')
+    expect(landing.textContent).toContain('Settings')
+
+    await act(async () => {
+      signOutClient()
+    })
+
+    expect(landing.textContent).not.toContain('Welcome back Test Player')
+    expect(landing.textContent).toContain('Sign in with Google')
+    // AC #3: the re-render is fetch-free — no /me call (certainly none
+    // carrying the old session token) followed the sign-out.
+    expect(meFetchCalls(spy)).toHaveLength(1)
+  })
+
+  // AC #2: Lobby renders the same post-refresh signed-out surface in place —
+  // fixture greeting, no session-gated sections.
+  it('AC #2: Lobby reverts the greeting and unmounts the session-gated sections without a remount', async () => {
+    const spy = stubFetch({ user: USER, status: 200 })
+    vi.stubGlobal('fetch', spy)
+
+    const lobby = await renderAt('/idioms')
+    expect(lobby.textContent).toContain('Hi, Test Player!')
+    expect(lobby.textContent).toContain('Your active room')
+    expect(lobby.textContent).toContain("Rooms you've joined")
+
+    const meCallsBeforeSignOut = meFetchCalls(spy).length
+    await act(async () => {
+      signOutClient()
+    })
+
+    expect(lobby.textContent).toContain(`Hi, ${PROFILE.name}!`)
+    expect(lobby.textContent).not.toContain('Hi, Test Player!')
+    expect(lobby.textContent).not.toContain('Your active room')
+    expect(lobby.textContent).not.toContain("Rooms you've joined")
+    // AC #3: the guest re-render triggered no further /me request.
+    expect(meFetchCalls(spy)).toHaveLength(meCallsBeforeSignOut)
+  })
+
+  // AC #1, the literal user path: Settings opens the Profile modal, Sign out
+  // closes it, and the host underneath is already in guest state.
+  it('AC #1 click-through: Settings → Profile modal → Sign out closes the modal and renders the guest CTA', async () => {
+    const spy = stubFetch({ user: USER, status: 200 })
+    vi.stubGlobal('fetch', spy)
+
+    const landing = await renderAt('/')
+    expect(landing.textContent).toContain('Welcome back Test Player')
+
+    await clickButton(landing, 'Settings')
+    expect(landing.textContent).toContain('Sign out')
+
+    await clickButton(landing, 'Sign out')
+
+    expect(landing.textContent).not.toContain('Sign out')
+    expect(landing.textContent).not.toContain('Welcome back Test Player')
+    expect(landing.textContent).toContain('Sign in with Google')
   })
 })

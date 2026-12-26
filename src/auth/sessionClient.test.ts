@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { fetchCurrentUser, invalidateSessionCache, signOutClient } from './sessionClient'
+import { fetchCurrentUser, invalidateSessionCache, onSessionChange, signOutClient } from './sessionClient'
 import { saveSessionToken, readSessionToken, SESSION_TOKEN_KEY } from './sessionToken'
 import { memoryStorage } from './memoryStorage'
 
@@ -156,6 +156,56 @@ describe('fetchCurrentUser — x-cyj-session header transport (CYJ-15)', () => {
     )
     expect(await fetchCurrentUser()).toEqual(USER)
     expect(readSessionToken()).toBe('tok-live')
+  })
+})
+
+describe('onSessionChange (CYJ-119)', () => {
+  it('fires synchronously on signOutClient — after the token is already cleared', () => {
+    saveSessionToken('tok-live')
+    let observedToken: string | null = 'unset'
+    onSessionChange(() => {
+      observedToken = readSessionToken()
+    })
+    signOutClient()
+    // AC #3: by notification time the old token is gone, so a re-render
+    // triggered by the listener can never fire an authenticated request.
+    expect(observedToken).toBeNull()
+  })
+
+  it('delivers to every registered listener', () => {
+    let a = 0
+    let b = 0
+    onSessionChange(() => {
+      a += 1
+    })
+    onSessionChange(() => {
+      b += 1
+    })
+    signOutClient()
+    expect(a).toBe(1)
+    expect(b).toBe(1)
+  })
+
+  it('the returned unsubscribe stops delivery', () => {
+    let calls = 0
+    const off = onSessionChange(() => {
+      calls += 1
+    })
+    off()
+    signOutClient()
+    expect(calls).toBe(0)
+  })
+
+  it('does not fire on session fetch resolution — sign-out is the only publisher', async () => {
+    mockFetch(() =>
+      Promise.resolve(new Response(JSON.stringify({ user: USER }), { status: 200 })),
+    )
+    let calls = 0
+    onSessionChange(() => {
+      calls += 1
+    })
+    await fetchCurrentUser()
+    expect(calls).toBe(0)
   })
 })
 
