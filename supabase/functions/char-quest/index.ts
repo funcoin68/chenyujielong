@@ -16,6 +16,8 @@ import type { CharacterPoolRow } from '../../../src/lib/charquest/deterministicS
 import { buildNextSetPrompt, parseLlmCharacterList } from '../../../src/lib/charquest/llmPrompt.ts'
 import { buildQuestionGenerationPrompt, parseGeneratedQuestions } from '../../../src/lib/charquest/questionGeneration.ts'
 import { resolveUserId } from '../../../src/lib/auth/session.ts'
+import { weekDaysFromRows } from '../../../src/lib/progress/weeklyCard.ts'
+import type { WeeklyStatsRow } from '../../../src/lib/progress/weeklyCard.ts'
 
 // CYJ-41 AC #8: missing config must be a loud cold-start error, not a silent
 // 500. CYJ-42 AC #1: the LLM endpoint and model are env-configured with no
@@ -452,6 +454,66 @@ async function handleGetProgress(req: Request): Promise<Response> {
   return json({ totalXp: total.totalXp }, 200, headers)
 }
 
+// CYJ-122: the session caller's current-UTC-week quest aggregates. The
+// weekly_quest_stats RPC reads ONLY the daily_quest_stats aggregate table
+// (one narrow row per user/day/quest) — never an unbounded game_results
+// scan. Row→week mapping and validation live in the shared lib
+// (weekDaysFromRows), so this closure is PostgREST transport only; a
+// malformed RPC result is a loud 500 (rule 12), never a partial card.
+async function selectWeeklyStats(
+  userId: string,
+): Promise<{ ok: true; days: unknown[]; todayIndex: number } | { ok: false }> {
+  const res = await rest('/rpc/weekly_quest_stats', {
+    method: 'POST',
+    body: JSON.stringify({ p_user_id: userId }),
+  })
+  if (!res.ok) {
+    console.error(`char-quest: weekly stats lookup failed: HTTP ${res.status}`)
+    return { ok: false }
+  }
+  const rawRows = (await res.json()) as Record<string, unknown>[]
+  if (!Array.isArray(rawRows)) {
+    console.error('char-quest: weekly stats lookup returned a non-array')
+    return { ok: false }
+  }
+  // PostgREST returns SQL column names; the shared lib speaks camelCase
+  // (same Row → Entry mapping discipline as gameResultRowToHistoryEntry).
+  // weekDaysFromRows validates every value below.
+  const rows: WeeklyStatsRow[] = rawRows.map((r) => ({
+    dayIndex: r.day_index,
+    game: r.game_enum,
+    rounds: r.rounds,
+    correct: r.correct,
+    answers: r.answers,
+    todayIndex: r.today_index,
+  })) as WeeklyStatsRow[]
+  const week = weekDaysFromRows(rows)
+  if (!week.ok) {
+    console.error('char-quest: weekly stats lookup returned an invalid shape')
+    return { ok: false }
+  }
+  return { ok: true, days: week.days, todayIndex: week.todayIndex }
+}
+
+// GET /weekly (CYJ-122): the signed-in learner's "This week" card data.
+async function handleGetWeekly(req: Request): Promise<Response> {
+  const headers = withCors(new Headers())
+
+  const session = await resolveUserId(
+    req.headers.get('cookie'),
+    req.headers.get('x-cyj-session'),
+    lookupSession,
+  )
+  if (session.kind !== 'ok') {
+    return json({ error: 'no session' }, 401, headers)
+  }
+  const week = await selectWeeklyStats(session.row.user_id)
+  if (!week.ok) {
+    return json({ error: 'weekly lookup failed' }, 500, headers)
+  }
+  return json({ days: week.days, todayIndex: week.todayIndex }, 200, headers)
+}
+
 const DEFAULT_SET_SIZE = 10
 const MAX_SET_SIZE = 50
 
@@ -635,6 +697,12 @@ Deno.serve(async (req: Request): Promise<Response> => {
       return json({ error: 'method not allowed' }, 405, withCors(new Headers()))
     }
     return handleGetProgress(req)
+  }
+  if (path.endsWith('/weekly')) {
+    if (req.method !== 'GET') {
+      return json({ error: 'method not allowed' }, 405, withCors(new Headers()))
+    }
+    return handleGetWeekly(req)
   }
   return json({ error: 'not found' }, 404, withCors(new Headers()))
 })

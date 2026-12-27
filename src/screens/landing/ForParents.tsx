@@ -3,22 +3,26 @@ import {
   useLearnerProgress,
   type LearnerProgressController,
 } from '../../quest/useLearnerProgress'
+import { useWeeklyProgress } from '../../quest/useWeeklyProgress'
 import { LearnerLevelPanel } from './LearnerLevelPanel'
+import { WeeklyQuestCard } from './WeeklyQuestCard'
 
+// CYJ-122 (AC #5): the signed-out sample card — three quest rows, no Idiom
+// row, and a 3-day streak chip consistent with the three checked squares.
 const WEEK = [
   { day: 'M', done: true },
   { day: 'T', done: true },
   { day: 'W', done: true },
   { day: 'T', done: false },
-  { day: 'F', done: true },
-  { day: 'S', done: true },
-  { day: 'S', done: true },
+  { day: 'F', done: false },
+  { day: 'S', done: false },
+  { day: 'S', done: false },
 ]
 
 const SKILLS = [
-  { name: 'Idioms', pct: 82 },
-  { name: 'Characters', pct: 64 },
-  { name: 'Pinyin', pct: 71 },
+  { name: 'CharQuest', pct: 30 },
+  { name: 'PinyinPop', pct: 70 },
+  { name: 'DictationPro', pct: 85 },
 ]
 
 export interface ForParentsProps {
@@ -38,6 +42,9 @@ export function ForParents({
   const showLevel = signedIn
   const ownProgress = useLearnerProgress(showLevel && !progressProp, userId)
   const progress = progressProp ?? ownProgress
+  // CYJ-122: the signed-in "This week" card. Disabled for guests so the
+  // sample card never triggers a real-data fetch (AC #5).
+  const weekly = useWeeklyProgress(signedIn, userId)
 
   useEffect(() => {
     if (!reportOpen) return
@@ -65,7 +72,7 @@ export function ForParents({
           </p>
           <ul className="lz-parents-list">
             {[
-              'Generated every Sunday from your saved rounds',
+              'Updates after every round you play',
               'Export the mistake list anytime for offline practice',
               'No ads, no in-app purchases, no DMs',
             ].map((t) => (
@@ -93,12 +100,15 @@ export function ForParents({
         </div>
 
         {showLevel ? (
-          <LearnerLevelPanel state={progress.state} onRetry={progress.refresh} />
+          <div className="lz-parents-panels">
+            <LearnerLevelPanel state={progress.state} onRetry={progress.refresh} />
+            <WeeklyQuestCard weekly={weekly} />
+          </div>
         ) : (
           <div className="rise game-card lz-panel">
             <div className="lz-panel-head">
               <p className="lz-h3">This week · sample</p>
-              <span className="game-chip lz-chip-live">6-day streak</span>
+              <span className="game-chip lz-chip-live">3-day streak</span>
             </div>
             <div className="lz-week">
               {WEEK.map((d, i) => (

@@ -5,6 +5,7 @@
  */
 import { FUNCTIONS_URL } from '../config'
 import { readSessionToken } from '../auth/sessionToken'
+import { GAME_TYPES } from '../lib/charquest/parseResultBody'
 import type { GameType } from '../lib/charquest/parseResultBody'
 
 /** One row of the next-set response (CharacterPoolRow in src/lib/charquest/). */
@@ -40,6 +41,32 @@ export type FetchLearnerProgressResult =
   | { kind: 'ok'; totalXp: number }
   | { kind: 'unauthorized' }
   | { kind: 'error'; message: string }
+
+/** CYJ-122: one UTC day's aggregates keyed by game enum; null = no activity. */
+export type WeeklyQuestDay = {
+  [game: string]: { rounds: number; correct: number; answers: number }
+} | null
+
+export type FetchWeeklyProgressResult =
+  | { kind: 'ok'; days: WeeklyQuestDay[]; todayIndex: number }
+  | { kind: 'unauthorized' }
+  | { kind: 'error'; message: string }
+
+function isValidWeeklyDay(entry: unknown): entry is NonNullable<WeeklyQuestDay> {
+  if (typeof entry !== 'object' || entry === null) return false
+  for (const [game, tally] of Object.entries(entry as Record<string, unknown>)) {
+    if (!(GAME_TYPES as readonly string[]).includes(game)) return false
+    if (typeof tally !== 'object' || tally === null) return false
+    const t = tally as Record<string, unknown>
+    for (const key of ['rounds', 'correct', 'answers'] as const) {
+      if (typeof t[key] !== 'number' || !Number.isInteger(t[key]) || (t[key] as number) < 0) {
+        return false
+      }
+    }
+    if ((t.correct as number) > (t.answers as number)) return false
+  }
+  return true
+}
 
 /**
  * CYJ-84: fetch the signed-in learner's summed XP from GET /char-quest/progress.
@@ -79,6 +106,54 @@ export async function fetchLearnerProgress(): Promise<FetchLearnerProgressResult
     return { kind: 'error', message: 'game server returned an invalid response' }
   }
   return { kind: 'ok', totalXp: body.totalXp }
+}
+
+/**
+ * CYJ-122: fetch the signed-in learner's current-UTC-week quest aggregates
+ * from GET /char-quest/weekly. Same transport pattern as
+ * fetchLearnerProgress (cookie + x-cyj-session fallback); a malformed 200
+ * (wrong day count, bad todayIndex, unknown enum, contradicting tallies) is
+ * an error result, never a silently empty card (rule 12). Guests never call
+ * this — useWeeklyProgress is disabled when signed out.
+ */
+export async function fetchWeeklyProgress(): Promise<FetchWeeklyProgressResult> {
+  if (!FUNCTIONS_URL) return { kind: 'error', message: 'game server is not configured' }
+  const token = readSessionToken()
+  let res: Response
+  try {
+    res = await fetch(`${FUNCTIONS_URL}/char-quest/weekly`, {
+      credentials: 'include',
+      headers: token ? { 'x-cyj-session': token } : {},
+    })
+  } catch (err) {
+    return { kind: 'error', message: `network error: ${String(err)}` }
+  }
+  if (res.status === 401) {
+    await res.body?.cancel()
+    return { kind: 'unauthorized' }
+  }
+  let body: { days?: unknown; todayIndex?: unknown; error?: unknown } = {}
+  try {
+    body = await res.json()
+  } catch {
+    /* non-JSON body — fall through to status / shape checks */
+  }
+  if (!res.ok) {
+    const detail = typeof body.error === 'string' ? `: ${body.error}` : ` (HTTP ${res.status})`
+    return { kind: 'error', message: `could not load your weekly progress${detail}` }
+  }
+  if (
+    !Array.isArray(body.days) ||
+    body.days.length !== 7 ||
+    body.days.some((d) => d !== null && !isValidWeeklyDay(d)) ||
+    typeof body.todayIndex !== 'number' ||
+    !Number.isInteger(body.todayIndex) ||
+    body.todayIndex < 1 ||
+    body.todayIndex > 7
+  ) {
+    return { kind: 'error', message: 'game server returned an invalid response' }
+  }
+  return { kind: 'ok', days: body.days as WeeklyQuestDay[], todayIndex: body.todayIndex }
 }
 
 /**
