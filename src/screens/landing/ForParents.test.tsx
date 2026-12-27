@@ -437,14 +437,20 @@ describe('ForParents weekly card — guest mock (CYJ-122 AC #5)', () => {
   })
 })
 
-describe('ForParents weekly card — signed-in real data (CYJ-122 AC #1–#4)', () => {
+describe('ForParents weekly card — signed-in real data (CYJ-122 AC #1–#4, CYJ-123)', () => {
   // Wednesday (todayIndex 3): CharQuest Tue 3/4 + Wed 1/1 → 4/5 = 80%;
+  // Pinyin Quest Tue 1/2 + Wed 1/1 → 2/3 ≈ 65%; Word Factory Wed 1/4 → 25%;
   // DictationPro Wed 3/4 → 75%; PinyinPop none → no row. Tue+Wed active → 2-day streak.
   const ACTIVE_WEEK: WeeklyQuestDay[] = [
     null,
-    { char_quest: { rounds: 1, correct: 3, answers: 4 } },
+    {
+      char_quest: { rounds: 1, correct: 3, answers: 4 },
+      pinyin_quest: { rounds: 1, correct: 1, answers: 2 },
+    },
     {
       char_quest: { rounds: 1, correct: 1, answers: 1 },
+      pinyin_quest: { rounds: 1, correct: 1, answers: 1 },
+      word_factory: { rounds: 1, correct: 1, answers: 4 },
       dictation_pro: { rounds: 1, correct: 3, answers: 4 },
     },
     null,
@@ -459,7 +465,17 @@ describe('ForParents weekly card — signed-in real data (CYJ-122 AC #1–#4)', 
     ) as HTMLElement
   }
 
-  it('AC #1/#2: renders exactly three quest rows (no Idiom row anywhere) with week rates rounded to 5%', async () => {
+  /** label → rate%, one entry per rendered row — the shape that pins per-game math. */
+  function rowRates(card: HTMLElement): Record<string, string> {
+    const rates: Record<string, string> = {}
+    for (const row of card.querySelectorAll('.lz-skill-row')) {
+      const spans = row.querySelectorAll('span')
+      rates[spans[0].textContent ?? ''] = spans[1].textContent ?? ''
+    }
+    return rates
+  }
+
+  it('AC #1/#2: renders one row per quest type played this week (no Idiom row), each rate rounded to 5% from that game alone', async () => {
     mockedFetch.mockResolvedValue({ kind: 'ok', totalXp: 60 })
     mockedWeeklyFetch.mockResolvedValue({ kind: 'ok', days: ACTIVE_WEEK, todayIndex: 3 })
     const { container } = await renderPanel({ signedIn: true, userId: 'u1' })
@@ -469,14 +485,44 @@ describe('ForParents weekly card — signed-in real data (CYJ-122 AC #1–#4)', 
     expect(card, 'weekly card renders').toBeTruthy()
     expect(card.textContent).not.toMatch(/Idiom/i)
     const rows = card.querySelectorAll('.lz-skills > div')
-    // PinyinPop has no answers this week → its row is omitted (2 rows).
-    expect(rows).toHaveLength(2)
-    expect(card.textContent).toContain('CharQuest')
-    expect(card.textContent).toContain('80%')
-    expect(card.textContent).toContain('DictationPro')
-    expect(card.textContent).toContain('75%')
+    // PinyinPop has no answers this week → its row is omitted (4 rows).
+    expect(rows).toHaveLength(4)
+    // Each rate comes from summing that game's tallies across the week — a
+    // blended pool would collapse these into one number (CYJ-123 AC #4/#5).
+    expect(rowRates(card)).toEqual({
+      CharQuest: '80%',
+      'Pinyin Quest': '65%',
+      'Word Factory': '25%',
+      DictationPro: '75%',
+    })
     expect(card.textContent).not.toContain('PinyinPop')
     expect(container.querySelector('#progress')!.textContent).not.toMatch(/Idiom/i)
+  })
+
+  it('CYJ-123 AC #1/#2: a week with only Pinyin Quest and Word Factory activity renders exactly those two rows at their own rates', async () => {
+    mockedFetch.mockResolvedValue({ kind: 'ok', totalXp: 60 })
+    mockedWeeklyFetch.mockResolvedValue({
+      kind: 'ok',
+      days: [
+        null,
+        { pinyin_quest: { rounds: 1, correct: 1, answers: 2 } },
+        { word_factory: { rounds: 1, correct: 1, answers: 4 } },
+        null,
+        null,
+        null,
+        null,
+      ],
+      todayIndex: 3,
+    })
+    const { container } = await renderPanel({ signedIn: true, userId: 'u1' })
+    await flush()
+
+    const card = findWeeklyCard(container)
+    expect(card.querySelectorAll('.lz-skills > div')).toHaveLength(2)
+    expect(rowRates(card)).toEqual({ 'Pinyin Quest': '50%', 'Word Factory': '25%' })
+    expect(card.textContent).not.toContain('CharQuest')
+    expect(card.textContent).not.toContain('PinyinPop')
+    expect(card.textContent).not.toContain('DictationPro')
   })
 
   it('AC #3: checked squares on exactly the active days, each with a rate tooltip; inactive days stay un-filled', async () => {
@@ -491,9 +537,9 @@ describe('ForParents weekly card — signed-in real data (CYJ-122 AC #1–#4)', 
     const on = checks.filter((c) => c.classList.contains('lz-week-check--on'))
     expect(on).toHaveLength(2)
     expect(on.map((c) => c.textContent)).toEqual(['✓', '✓'])
-    // Tuesday 3/4 → 75%; Wednesday (1+3)/(1+4) = 4/5 → 80%.
-    expect(checks[1].getAttribute('title')).toContain('75%')
-    expect(checks[2].getAttribute('title')).toContain('80%')
+    // Tuesday (3+1)/(4+2) = 4/6 → 67%; Wednesday (1+1+1+3)/(1+1+4+4) = 6/10 → 60%.
+    expect(checks[1].getAttribute('title')).toContain('67%')
+    expect(checks[2].getAttribute('title')).toContain('60%')
     expect(checks[0].getAttribute('title')).toBeNull()
     expect(checks[0].textContent).toBe('')
   })

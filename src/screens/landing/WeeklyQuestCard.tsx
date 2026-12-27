@@ -9,10 +9,11 @@ import type { WeeklyProgressController } from '../../quest/useWeeklyProgress'
 const DAY_LABELS = ['M', 'T', 'W', 'T', 'F', 'S', 'S']
 
 /**
- * CYJ-122: the signed-in "This week" card — three quest rows (CharQuest,
- * PinyinPop, DictationPro; no Idiom row), seven UTC day squares, and a
- * strict end-today streak chip. Reuses the landing .lz-week/.lz-skills
- * styles; guests never mount this (ForParents renders the mock card).
+ * CYJ-122/123: the signed-in "This week" card — five quest rows (CharQuest,
+ * Pinyin Quest, PinyinPop, Word Factory, DictationPro; no Idiom row), seven
+ * UTC day squares, and a strict end-today streak chip. Reuses the landing
+ * .lz-week/.lz-skills styles; guests never mount this (ForParents renders
+ * the mock card).
  */
 export function WeeklyQuestCard({ weekly }: { weekly: WeeklyProgressController }) {
   const { state } = weekly
