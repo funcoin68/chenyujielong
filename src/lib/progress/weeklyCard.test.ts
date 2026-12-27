@@ -205,9 +205,30 @@ describe('dayRatePercent (CYJ-122 AC #3 tooltips)', () => {
   })
 })
 
-describe('CARD_QUESTS (CYJ-122 AC #1)', () => {
-  it('lists exactly CharQuest, PinyinPop, DictationPro — no Idiom row, in display order', () => {
-    expect(CARD_QUESTS.map((q) => q.label)).toEqual(['CharQuest', 'PinyinPop', 'DictationPro'])
-    expect(CARD_QUESTS.map((q) => q.game)).toEqual(['char_quest', 'pinyin_pop', 'dictation_pro'])
+describe('CARD_QUESTS (CYJ-123)', () => {
+  it('lists all five quest rows in GAME_TYPES display order — no Idiom row', () => {
+    expect(CARD_QUESTS.map((q) => q.label)).toEqual([
+      'CharQuest',
+      'Pinyin Quest',
+      'PinyinPop',
+      'Word Factory',
+      'DictationPro',
+    ])
+    expect(CARD_QUESTS.map((q) => q.game)).toEqual([
+      'char_quest',
+      'pinyin_quest',
+      'pinyin_pop',
+      'word_factory',
+      'dictation_pro',
+    ])
+  })
+
+  it('keeps Pinyin Quest and PinyinPop as two distinct rows (AC #4)', () => {
+    const pinyinQuest = CARD_QUESTS.filter((q) => q.game === 'pinyin_quest')
+    const pinyinPop = CARD_QUESTS.filter((q) => q.game === 'pinyin_pop')
+    expect(pinyinQuest).toHaveLength(1)
+    expect(pinyinPop).toHaveLength(1)
+    expect(pinyinQuest[0].label).toBe('Pinyin Quest')
+    expect(pinyinPop[0].label).toBe('PinyinPop')
   })
 })

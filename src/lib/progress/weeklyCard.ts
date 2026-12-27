@@ -21,10 +21,12 @@ export type WeeklyDay = Partial<Record<GameType, DailyQuestTally>> | null
 /** Seven slots, index 0 = Monday … index 6 = Sunday (UTC). */
 export type WeeklyDays = WeeklyDay[]
 
-/** The three quest rows the card renders, in display order (AC #1 — no Idiom row). */
+/** The five quest rows the card renders, in GAME_TYPES display order (AC #1 — no Idiom row). */
 export const CARD_QUESTS: ReadonlyArray<{ game: GameType; label: string }> = [
   { game: 'char_quest', label: 'CharQuest' },
+  { game: 'pinyin_quest', label: 'Pinyin Quest' },
   { game: 'pinyin_pop', label: 'PinyinPop' },
+  { game: 'word_factory', label: 'Word Factory' },
   { game: 'dictation_pro', label: 'DictationPro' },
 ]
 
