@@ -2,7 +2,7 @@
 <!-- GENERATED FILE — do not edit by hand. Narrative sections come from
      docs/agent/pack-curated.md; mechanical sections from git. Regenerate:
      python scripts/build_context_pack.py (nightly workflow opens the PR). -->
-<!-- source commit: 1f502d6 · generated: 2026-12-26 · pack owner: funcoin68 -->
+<!-- source commit: a1af7d1 · generated: 2026-12-27 · pack owner: funcoin68 -->
 
 ## 0. Mission
 成语接龙 (Chinese idiom-chain) multiplayer web game — players take turns
@@ -12,9 +12,9 @@ infrastructure (scripts/, .github/workflows/) lives in the same repo as the
 game. Keep game code and pipeline code conceptually separate.
 
 ## 1. Module map
-- `src/lib/` (88 files) — Shared rule primitives (Deno Edge Function + Vitest both import). activeRoom.test.ts, activeRoom.ts, awardXpDecision.test.ts, awardXpDecision.ts, capitalizeName.test.ts, capitalizeName.ts, chain.test.ts, chain.ts … (+80)
+- `src/lib/` (90 files) — Shared rule primitives (Deno Edge Function + Vitest both import). activeRoom.test.ts, activeRoom.ts, awardXpDecision.test.ts, awardXpDecision.ts, capitalizeName.test.ts, capitalizeName.ts, chain.test.ts, chain.ts … (+82)
 - `src/lib/auth/` (8 files) — Google OAuth flow + session logic (shared Deno + Vitest, CYJ-7). edgeCallback.test.ts, flow.test.ts, flow.ts, googleIdToken.test.ts, googleIdToken.ts, session.test.ts, session.ts, sessionResolutionShared.test.ts
-- `src/screens/` (50 files) — Route-level screens (spec §3). AuthCallback.css, AuthCallback.test.tsx, AuthCallback.tsx, CharQuest.test.tsx, CharQuest.tsx, DictationPro.css, DictationPro.test.tsx, DictationPro.tsx … (+42)
+- `src/screens/` (51 files) — Route-level screens (spec §3). AuthCallback.css, AuthCallback.test.tsx, AuthCallback.tsx, CharQuest.test.tsx, CharQuest.tsx, DictationPro.css, DictationPro.test.tsx, DictationPro.tsx … (+43)
 - `src/ui/` (14 files) — Reusable components (one CSS per component). ChainView.css, ChainView.tsx, CodeInput.css, CodeInput.tsx, IdiomTile.css, IdiomTile.test.tsx, IdiomTile.tsx, Modal.css … (+6)
 - `src/mock/` (1 files) — Fixture data — the entire current 'backend'. data.ts
 - `supabase/functions/` (7 files) — Edge Functions (Deno; transport-only, rules in src/lib). README.md, index.ts, index.ts, index.ts, index.ts, index.ts, index.ts
@@ -60,7 +60,7 @@ apply (CLAUDE.md). Planned entities NOT yet migrated: rooms, players, moves.
 Trust the mechanical migrations list below over this prose.
 
 ### Migrations on disk (mechanical — regenerated every run; trust this over any prose above)
-- `supabase/migrations/` — 16 file(s): `20261122000000_auth_users_sessions.sql`, `20261123000000_rooms.sql`, `20261123000001_session_cap.sql`, `20261124000000_room_players.sql`, `20261208000000_chinese_characters.sql`, `20261208123732_char_quest.sql`, `20261208200000_game_results.sql`, `20261209022538_pinyin_quest_enum.sql`, `20261209120000_pinyin_pop_enum.sql`, `20261210200000_learner_xp.sql`, `20261213000000_word_factory.sql`, `20261213000001_word_factory_seed.sql`, `20261213000002_word_factory_game_type.sql`, `20261213000003_word_factory_english_meanings.sql`, `20261213000004_dictation_pro_game_type.sql`, `20261215083546_quest_set_context.sql`
+- `supabase/migrations/` — 17 file(s): `20261122000000_auth_users_sessions.sql`, `20261123000000_rooms.sql`, `20261123000001_session_cap.sql`, `20261124000000_room_players.sql`, `20261208000000_chinese_characters.sql`, `20261208123732_char_quest.sql`, `20261208200000_game_results.sql`, `20261209022538_pinyin_quest_enum.sql`, `20261209120000_pinyin_pop_enum.sql`, `20261210200000_learner_xp.sql`, `20261213000000_word_factory.sql`, `20261213000001_word_factory_seed.sql`, `20261213000002_word_factory_game_type.sql`, `20261213000003_word_factory_english_meanings.sql`, `20261213000004_dictation_pro_game_type.sql`, `20261215083546_quest_set_context.sql`, `20261226000000_daily_quest_stats.sql`
 
 ## 4. API / interface contracts
 - POST /functions/v1/validate-move — body {previousIdiom: string, move: string}.
@@ -111,24 +111,24 @@ Trust the mechanical migrations list below over this prose.
 
 ## 7. Hotspots & ownership
 App code (most-changed first, last 90d — high churn = review carefully, keep tests close):
-- `src/screens/landing/Landing.test.tsx` — 63 commits
+- `src/screens/landing/Landing.test.tsx` — 68 commits
+- `src/screens/landing/Landing.css` — 25 commits
+- `src/screens/Lobby.tsx` — 25 commits
 - `src/lib/charquest/nextSetDecision.test.ts` — 23 commits
-- `src/screens/Lobby.tsx` — 23 commits
-- `src/screens/landing/Landing.css` — 21 commits
-- `src/screens/Lobby.test.tsx` — 21 commits
+- `src/screens/Lobby.test.tsx` — 22 commits
 - `src/screens/landing/CharQuest.tsx` — 19 commits
+- `supabase/functions/char-quest/index.ts` — 18 commits
 - `src/screens/PinyinPop.test.tsx` — 18 commits
-- `supabase/functions/char-quest/index.ts` — 17 commits
 - `supabase/functions/room-authority/index.ts` — 17 commits
+- `src/screens/landing/Landing.tsx` — 16 commits
 - `src/screens/landing/GamePlaza.tsx` — 16 commits
-- `src/screens/landing/Landing.tsx` — 15 commits
 - `src/lib/charquest/nextSetDecision.ts` — 14 commits
 - `src/App.render.test.tsx` — 13 commits
 - `src/App.tsx` — 12 commits
 - `src/tokens.test.ts` — 12 commits
 
 Pipeline infrastructure (churn here = pipeline debugging, not app risk):
-- `docs/agent/onboarding-pack.md` — 16 commits
+- `docs/agent/onboarding-pack.md` — 17 commits
 - `.github/workflows/stage5-implement.yml` — 11 commits
 - `scripts/post_proposal.py` — 9 commits
 - `.github/workflows/stage7-fix.yml` — 9 commits
@@ -137,26 +137,26 @@ Pipeline infrastructure (churn here = pipeline debugging, not app risk):
 Ownership: single service `idiom-game` (repo-registry.yaml), owner funcoin68, risk tier 3. `.github/workflows/` is human-owned — workflow diffs from an agent are auto-reverted.
 
 ## 8. Recent decisions (rolling, last 90 days, from git log)
+- 2026-12-26 — CYJ-122 checkpoint 3: GET /weekly read path in char-quest Edge Function (RPC transport + shared-lib validation)
+- 2026-12-26 — CYJ-122 checkpoint 2: weeklyCard decision lib, fetchWeeklyProgress client, useWeeklyProgress hook, WeeklyQuestCard + ForParents wiring
+- 2026-12-26 — CYJ-122 checkpoint 1: failing-first tests — weekly card rounding/streak/row-mapping, fetchWeeklyProgress contract, ForParents guest/signed-in/boundary suites
+- 2026-12-26 — agent: address review comments (round 1)
+- 2026-12-26 — CYJ-121 checkpoint 2: hero headline EN+CN, HowItWorks reading framing, footer tagline
+- 2026-12-26 — CYJ-121 checkpoint 1: failing-first tests — hero headline EN+CN, parent pain-point copy, reading-first idle lock
+- 2026-12-26 — CYJ-120 checkpoint 2: back-to-Landing link in the lobby header via the existing btn-text primitive
+- 2026-12-26 — CYJ-120 checkpoint 1: failing-first tests — lobby header must render a back-to-Landing affordance whose click navigates to /
+- 2026-12-26 — CYJ-119 checkpoint 3: Landing + Lobby subscribe to onSessionChange — in-place flip to guest state on sign-out
+- 2026-12-26 — CYJ-119 checkpoint 2: onSessionChange pub/sub in sessionClient — signOutClient publishes synchronously after token+cache clear
+- 2026-12-26 — CYJ-119 checkpoint 1: failing-first tests — sign-out must immediately re-render session-aware UI to guest state
+- 2026-12-26 — CYJ-118 checkpoint 2: box-sizing border-box on menu-scoped push-btn aligns drawer CTAs
+- 2026-12-26 — CYJ-118 checkpoint 1: failing-first tests — menu push-btn rule must pin box-sizing
+- 2026-12-26 — CYJ-117 checkpoint 2: box-sizing: border-box on .lz-game-btn aligns CTA outer box with card content boundary
+- 2026-12-26 — CYJ-117 checkpoint 1: failing-first test — plaza CTA shared rule must pin box-sizing: border-box
+- 2026-12-26 — chore: regenerate onboarding pack (2026-12-26)
 - 2026-12-26 — agent: address review comments (round 2)
 - 2026-12-26 — agent: address review comments (round 1)
 - 2026-12-26 — CYJ-116 checkpoint 1: seed Math.random in DictationPro screen test for deterministic runs
 - 2026-12-26 — CYJ-114 checkpoint 2: align game-modal CTA replicas to the push-btn recipe and lock the hover-pink token
-- 2026-12-26 — CYJ-114 checkpoint 1: regression-lock test — every plaza card CTA shares the identical class list
-- 2026-12-26 — CYJ-115: rename 'English meaning' label to 'Meaning' in Word Factory modal
-- 2026-12-26 — chore: regenerate onboarding pack (2026-12-26)
-- 2026-12-26 — CYJ-113 checkpoint 2: remount .cq-options per question (key={index}) and upgrade blur cleanup to useLayoutEffect
-- 2026-12-26 — CYJ-113 checkpoint 1: failing-first tests — options grid must remount per question, reset invariants in both directions
-- 2026-12-25 — CYJ-112 checkpoint 2: clear leftover option/tile focus when a new question or board renders
-- 2026-12-25 — CYJ-112 checkpoint 1: failing-first tests — no pre-selected option in CharQuest and Pinyin Pop
-- 2026-12-25 — CYJ-111 checkpoint 2: green/red tile states, animated success checkmark, and visible 10s countdown with progress bar
-- 2026-12-25 — CYJ-111 checkpoint 1: failing-first tests — green/red tile states, success checkmark, and 10s countdown feedback
-- 2026-12-25 — agent: address review comments (round 3)
-- 2026-12-25 — agent: address review comments (round 2)
-- 2026-12-25 — agent: address review comments (round 1)
-- 2026-12-25 — CYJ-110 checkpoint 3: panel copy update and knock-on test sweep for the new curve
-- 2026-12-25 — CYJ-110 checkpoint 2: quest XP award table + threshold-curve learner level
-- 2026-12-25 — CYJ-110 checkpoint 1: failing-first tests — per-quest/tier XP table and threshold-curve boundaries
-- 2026-12-24 — CYJ-109 checkpoint 3: wire Reading Nook into Game Plaza, App route, and landing tests
 
 ## 9. Open risks / known debt
 - Persistence exists for AUTH only (users/sessions): game state is still
