@@ -115,16 +115,30 @@ export async function fetchLearnerProgress(): Promise<FetchLearnerProgressResult
  * (wrong day count, bad todayIndex, unknown enum, contradicting tallies) is
  * an error result, never a silently empty card (rule 12). Guests never call
  * this — useWeeklyProgress is disabled when signed out.
+ *
+ * CYJ-126: weeksBack selects a past Mon–Sun window (0 = current week, 1 =
+ * last week). The query string is appended only for weeksBack > 0 so the
+ * CYJ-122 URL contract stays byte-identical; an out-of-range argument is an
+ * error result without a network call (rule 12), matching the server's own
+ * 400 contract.
  */
-export async function fetchWeeklyProgress(): Promise<FetchWeeklyProgressResult> {
+export async function fetchWeeklyProgress(weeksBack = 0): Promise<FetchWeeklyProgressResult> {
+  if (!Number.isInteger(weeksBack) || weeksBack < 0 || weeksBack > 8) {
+    return { kind: 'error', message: 'weeksBack must be an integer between 0 and 8' }
+  }
   if (!FUNCTIONS_URL) return { kind: 'error', message: 'game server is not configured' }
   const token = readSessionToken()
   let res: Response
   try {
-    res = await fetch(`${FUNCTIONS_URL}/char-quest/weekly`, {
-      credentials: 'include',
-      headers: token ? { 'x-cyj-session': token } : {},
-    })
+    res = await fetch(
+      weeksBack > 0
+        ? `${FUNCTIONS_URL}/char-quest/weekly?weeks_back=${weeksBack}`
+        : `${FUNCTIONS_URL}/char-quest/weekly`,
+      {
+        credentials: 'include',
+        headers: token ? { 'x-cyj-session': token } : {},
+      },
+    )
   } catch (err) {
     return { kind: 'error', message: `network error: ${String(err)}` }
   }

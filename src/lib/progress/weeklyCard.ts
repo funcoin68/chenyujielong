@@ -41,6 +41,39 @@ export function weeklyRowRate(correct: number, answers: number): number {
   return roundRateTo5(correct, answers) ?? 0
 }
 
+const WEEK_WINDOW_DAYS = 7
+
+/**
+ * CYJ-126: the immediately previous Mon–Sun UTC window (both edges at 00:00
+ * UTC, inclusive) that the "Last week" report covers. Pure and anchor-driven
+ * — callers pass now(), so Vitest pins exact windows. A Monday anchor yields
+ * the FULL prior week, never a partial one.
+ */
+export function previousWeekDates(anchor: Date): { start: Date; end: Date } {
+  // getUTCDay: 0 = Sunday … 6 = Saturday → days back to THIS week's Monday.
+  const daysSinceMonday = (anchor.getUTCDay() + 6) % 7
+  const thisMonday = Date.UTC(
+    anchor.getUTCFullYear(),
+    anchor.getUTCMonth(),
+    anchor.getUTCDate() - daysSinceMonday,
+  )
+  const start = new Date(thisMonday - WEEK_WINDOW_DAYS * 86_400_000)
+  const end = new Date(thisMonday - 86_400_000)
+  return { start, end }
+}
+
+const MONTH_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+
+/** CYJ-126: the report's range label, e.g. "Dec 14 – 20" or "Dec 28 – Jan 3". */
+export function formatWeekRange(start: Date, end: Date): string {
+  const startLabel = `${MONTH_SHORT[start.getUTCMonth()]} ${start.getUTCDate()}`
+  const endLabel =
+    start.getUTCMonth() === end.getUTCMonth()
+      ? `${end.getUTCDate()}`
+      : `${MONTH_SHORT[end.getUTCMonth()]} ${end.getUTCDate()}`
+  return `${startLabel} – ${endLabel}`
+}
+
 /** AC #3: a whole day's rate across every quest type played (square tooltip). */
 export function dayRatePercent(day: WeeklyDay): number | undefined {
   if (!day) return undefined

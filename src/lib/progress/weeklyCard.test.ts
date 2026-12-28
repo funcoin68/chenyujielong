@@ -33,18 +33,20 @@ describe('previousWeekDates (CYJ-126: last-week report window)', () => {
   })
 
   it('maps a Monday anchor to the FULL prior week, never a partial window', () => {
-    // Mon 2026-12-28 → the previous complete week is Dec 14–20, not "since last Monday".
+    // Mon 2026-12-28: the current week only started today, so "last week" is
+    // the complete Dec 21–27 window — never "since last Monday" (a partial one).
     expect(previousWeekDates(anchor(2026, 11, 28))).toEqual({
-      start: new Date(Date.UTC(2026, 11, 14)),
-      end: new Date(Date.UTC(2026, 11, 20)),
+      start: new Date(Date.UTC(2026, 11, 21)),
+      end: new Date(Date.UTC(2026, 11, 27)),
     })
   })
 
-  it('maps a Sunday anchor to the Mon–Sun week that ends on it', () => {
-    // Sun 2027-01-03 → Dec 28 – Jan 3.
-    expect(previousWeekDates(anchor(2027, 0, 3))).toEqual({
-      start: new Date(Date.UTC(2026, 11, 28)),
-      end: new Date(Date.UTC(2027, 0, 3)),
+  it('maps a Sunday anchor to the week that ended yesterday, not the current week ending today', () => {
+    // Sun 2026-12-27: the current week is Dec 21–27 (ends today); the report
+    // covers the prior Dec 14–20 window.
+    expect(previousWeekDates(anchor(2026, 11, 27))).toEqual({
+      start: new Date(Date.UTC(2026, 11, 14)),
+      end: new Date(Date.UTC(2026, 11, 20)),
     })
   })
 
