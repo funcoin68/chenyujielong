@@ -36,6 +36,11 @@ export function roundRateTo5(correct: number, answers: number): number | undefin
   return Math.min(100, Math.round((correct / answers) * 100 / 5) * 5)
 }
 
+/** CYJ-124: a card row's displayed rate — unplayed games show 0%, same styling. */
+export function weeklyRowRate(correct: number, answers: number): number {
+  return roundRateTo5(correct, answers) ?? 0
+}
+
 /** AC #3: a whole day's rate across every quest type played (square tooltip). */
 export function dayRatePercent(day: WeeklyDay): number | undefined {
   if (!day) return undefined

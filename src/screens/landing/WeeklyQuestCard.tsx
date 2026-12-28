@@ -1,8 +1,8 @@
 import {
   CARD_QUESTS,
   dayRatePercent,
-  roundRateTo5,
   streakFromWeek,
+  weeklyRowRate,
 } from '../../lib/progress/weeklyCard.ts'
 import type { WeeklyProgressController } from '../../quest/useWeeklyProgress'
 
@@ -77,8 +77,7 @@ export function WeeklyQuestCard({ weekly }: { weekly: WeeklyProgressController }
                   answers += tally.answers
                 }
               }
-              const rate = roundRateTo5(correct, answers)
-              if (rate === undefined) return null
+              const rate = weeklyRowRate(correct, answers)
               return (
                 <div key={game}>
                   <div className="lz-skill-row">

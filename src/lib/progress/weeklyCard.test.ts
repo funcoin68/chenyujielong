@@ -10,6 +10,7 @@ import {
   roundRateTo5,
   streakFromWeek,
   weekDaysFromRows,
+  weeklyRowRate,
   type WeeklyDays,
   type WeeklyStatsRow,
 } from './weeklyCard.ts'
@@ -28,6 +29,22 @@ describe('roundRateTo5 (CYJ-122 AC #2)', () => {
   })
 
   it('returns undefined when there are no answers (no rate, never 0%)', () => {
+    expect(roundRateTo5(0, 0)).toBeUndefined()
+  })
+})
+
+describe('weeklyRowRate (CYJ-124: unplayed games show 0%)', () => {
+  it('keeps the rounded rate for a played game', () => {
+    expect(weeklyRowRate(4, 5)).toBe(80)
+  })
+
+  it('shows 0% when the game was played but nothing was answered correctly', () => {
+    expect(weeklyRowRate(0, 4)).toBe(0)
+  })
+
+  it('shows 0% for an unplayed game (no answers), while roundRateTo5 stays undefined', () => {
+    expect(weeklyRowRate(0, 0)).toBe(0)
+    // The day-square tooltip path relies on "no data" staying distinguishable.
     expect(roundRateTo5(0, 0)).toBeUndefined()
   })
 })

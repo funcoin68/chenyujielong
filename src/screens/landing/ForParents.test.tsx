@@ -440,7 +440,7 @@ describe('ForParents weekly card — guest mock (CYJ-122 AC #5)', () => {
 describe('ForParents weekly card — signed-in real data (CYJ-122 AC #1–#4, CYJ-123)', () => {
   // Wednesday (todayIndex 3): CharQuest Tue 3/4 + Wed 1/1 → 4/5 = 80%;
   // Pinyin Quest Tue 1/2 + Wed 1/1 → 2/3 ≈ 65%; Word Factory Wed 1/4 → 25%;
-  // DictationPro Wed 3/4 → 75%; PinyinPop none → no row. Tue+Wed active → 2-day streak.
+  // DictationPro Wed 3/4 → 75%; PinyinPop none → 0% (CYJ-124). Tue+Wed active → 2-day streak.
   const ACTIVE_WEEK: WeeklyQuestDay[] = [
     null,
     {
@@ -485,21 +485,22 @@ describe('ForParents weekly card — signed-in real data (CYJ-122 AC #1–#4, CY
     expect(card, 'weekly card renders').toBeTruthy()
     expect(card.textContent).not.toMatch(/Idiom/i)
     const rows = card.querySelectorAll('.lz-skills > div')
-    // PinyinPop has no answers this week → its row is omitted (4 rows).
-    expect(rows).toHaveLength(4)
+    // CYJ-124: every supported game always has a row; PinyinPop has no
+    // answers this week → 0%, same styling as a played row (5 rows).
+    expect(rows).toHaveLength(5)
     // Each rate comes from summing that game's tallies across the week — a
     // blended pool would collapse these into one number (CYJ-123 AC #4/#5).
     expect(rowRates(card)).toEqual({
       CharQuest: '80%',
       'Pinyin Quest': '65%',
+      PinyinPop: '0%',
       'Word Factory': '25%',
       DictationPro: '75%',
     })
-    expect(card.textContent).not.toContain('PinyinPop')
     expect(container.querySelector('#progress')!.textContent).not.toMatch(/Idiom/i)
   })
 
-  it('CYJ-123 AC #1/#2: a week with only Pinyin Quest and Word Factory activity renders exactly those two rows at their own rates', async () => {
+  it('CYJ-123 AC #1/#2 + CYJ-124: a week with only Pinyin Quest and Word Factory activity still shows all five rows, played games at their own rates', async () => {
     mockedFetch.mockResolvedValue({ kind: 'ok', totalXp: 60 })
     mockedWeeklyFetch.mockResolvedValue({
       kind: 'ok',
@@ -518,11 +519,14 @@ describe('ForParents weekly card — signed-in real data (CYJ-122 AC #1–#4, CY
     await flush()
 
     const card = findWeeklyCard(container)
-    expect(card.querySelectorAll('.lz-skills > div')).toHaveLength(2)
-    expect(rowRates(card)).toEqual({ 'Pinyin Quest': '50%', 'Word Factory': '25%' })
-    expect(card.textContent).not.toContain('CharQuest')
-    expect(card.textContent).not.toContain('PinyinPop')
-    expect(card.textContent).not.toContain('DictationPro')
+    expect(card.querySelectorAll('.lz-skills > div')).toHaveLength(5)
+    expect(rowRates(card)).toEqual({
+      CharQuest: '0%',
+      'Pinyin Quest': '50%',
+      PinyinPop: '0%',
+      'Word Factory': '25%',
+      DictationPro: '0%',
+    })
   })
 
   it('AC #3: checked squares on exactly the active days, each with a rate tooltip; inactive days stay un-filled', async () => {
@@ -566,7 +570,15 @@ describe('ForParents weekly card — signed-in real data (CYJ-122 AC #1–#4, CY
     const card = findWeeklyCard(container)
     expect(card.textContent).toContain('0-day streak')
     expect(card.querySelectorAll('.lz-week-check--on')).toHaveLength(0)
-    expect(card.querySelectorAll('.lz-skills > div')).toHaveLength(0)
+    // CYJ-124: even an all-empty week renders all five rows at 0%.
+    expect(card.querySelectorAll('.lz-skills > div')).toHaveLength(5)
+    expect(rowRates(card)).toEqual({
+      CharQuest: '0%',
+      'Pinyin Quest': '0%',
+      PinyinPop: '0%',
+      'Word Factory': '0%',
+      DictationPro: '0%',
+    })
   })
 
   it('AC #4 (strict): earlier active days do not count when today has no activity', async () => {
