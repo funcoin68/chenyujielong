@@ -4778,3 +4778,47 @@ describe('Landing plaza CTA uniformity (CYJ-114 AC #1/#2)', () => {
     expect(selectors).toEqual(['.miaoyu .lz-game-btn'])
   })
 })
+
+// ---- CYJ-125: "Under development" badge on the Idiom Chain plaza card only.
+// The badge text is exactly "Under development" (AC #1); every other game
+// card must not render it (AC #5); the card's click-through to /idioms is
+// untouched (AC #3). ----
+describe('Game Plaza under-development badge (CYJ-125)', () => {
+  const gameCard = (container: HTMLElement, name: string) =>
+    Array.from(container.querySelectorAll('.lz-game-card')).find((c) =>
+      c.querySelector('.lz-game-name')?.textContent?.includes(name),
+    )!
+
+  const OTHER_GAMES = [
+    'Char Quest',
+    'Pinyin Quest',
+    'Pinyin Pop',
+    'Word Factory',
+    'Dictation Pro',
+    'Reading Nook',
+  ]
+
+  it('renders an exact-text "Under development" badge on the Idiom Chain card only', async () => {
+    const container = await renderLanding('/')
+    const chainCard = gameCard(container, 'Idiom Chain')
+    expect(chainCard).toBeDefined()
+
+    // Exact text match — a chip reading "Coming soon" or uppercased CSS text
+    // must not satisfy this assertion (jsdom applies no stylesheet, so this
+    // pins the rendered DOM text, exactly as AC #1 states it).
+    const badge = Array.from(chainCard.querySelectorAll('*')).find(
+      (el) => el.children.length === 0 && el.textContent?.trim() === 'Under development',
+    )
+    expect(badge).toBeDefined()
+
+    // AC #5: no other game card renders the badge.
+    for (const name of OTHER_GAMES) {
+      expect(gameCard(container, name).textContent).not.toContain('Under development')
+    }
+  })
+
+  it('keeps the Idiom Chain card navigation to /idioms unchanged (AC #3)', async () => {
+    const container = await renderLanding('/')
+    expect(gameCard(container, 'Idiom Chain').querySelector('a[href="/idioms"]')).not.toBeNull()
+  })
+})

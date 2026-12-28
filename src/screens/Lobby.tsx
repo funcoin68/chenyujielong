@@ -245,6 +245,10 @@ export default function Lobby() {
             onClick={() => navigate(`/room/${ROOM.id}`)}
           >
             ▶ Quick Play
+            {/* CYJ-125: the lobby's Idiom Chain entry is the Quick Play
+                action; the badge marks it under development without touching
+                the navigation below (AC #4). */}
+            <span className="chip lobby-dev-badge">Under development</span>
           </button>
           <div className="lobby-secondary">
             <button type="button" className="btn btn-outline" onClick={() => setCreateOpen(true)}>

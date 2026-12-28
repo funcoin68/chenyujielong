@@ -14,6 +14,9 @@ interface Game {
   desc: string
   skill: string
   status: 'live' | 'soon'
+  /** CYJ-125: renders a second "Under development" chip next to the status
+      chip. Idiom Chain is live (click-through works) but still unfinished. */
+  underDevelopment?: boolean
   accent: 'pink' | 'sun'
   icon: ReactNode
 }
@@ -140,6 +143,7 @@ const GAMES: Game[] = [
     desc: 'The final boss! Chain idioms by their last character — how many can you link in 60 seconds? Duo mode lets you race a partner.',
     skill: 'Idioms · Reflexes',
     status: 'live',
+    underDevelopment: true,
     accent: 'pink',
     icon: (
       <svg {...ICON_PROPS}>
@@ -234,8 +238,13 @@ export function GamePlaza({
           >
             <div className="lz-game-card-top">
               <span className={`lz-game-icon lz-game-icon--${g.accent}`}>{g.icon}</span>
-              <span className={`game-chip ${g.status === 'live' ? 'lz-chip-live' : 'lz-chip-soon'}`}>
-                {g.status === 'live' ? 'Live' : 'Coming soon'}
+              <span className="lz-game-chips">
+                <span className={`game-chip ${g.status === 'live' ? 'lz-chip-live' : 'lz-chip-soon'}`}>
+                  {g.status === 'live' ? 'Live' : 'Coming soon'}
+                </span>
+                {g.underDevelopment && (
+                  <span className="game-chip lz-dev-badge">Under development</span>
+                )}
               </span>
             </div>
             <h3 className="lz-game-name">

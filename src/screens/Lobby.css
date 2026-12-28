@@ -109,6 +109,14 @@
   font-size: 24px;
 }
 
+/* CYJ-125: the "Under development" badge nesting inside the large Quick
+   Play CTA — slightly smaller than the global .chip primitive. */
+.lobby-dev-badge {
+  margin-left: 0.5rem;
+  min-height: 22px;
+  font-size: 12px;
+}
+
 .lobby-secondary {
   display: flex;
   gap: var(--space-3);
