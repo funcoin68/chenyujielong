@@ -16,6 +16,13 @@ export function LastWeekReport({
   onBack: () => void
 }) {
   const { state } = report
+  // Label and data window deliberately share this view-swap interaction's
+  // clock sample: useLastWeekReport issues fetchWeeklyProgress(1) in the same
+  // commit that mounts this view, so render-time now() and the server's
+  // query-time now() are milliseconds apart, never render-vs-fetch-time
+  // apart. The single-source alternative (the RPC returning its SQL window)
+  // would extend an applied migration's contract — this repo never hand-edits
+  // applied migrations, so the client label stands (conscious tradeoff).
   const { start, end } = previousWeekDates(new Date())
   const range = formatWeekRange(start, end)
 

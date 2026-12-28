@@ -64,8 +64,17 @@ export function previousWeekDates(anchor: Date): { start: Date; end: Date } {
 
 const MONTH_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 
-/** CYJ-126: the report's range label, e.g. "Dec 14 – 20" or "Dec 28 – Jan 3". */
+/**
+ * CYJ-126: the report's range label — "Dec 14 – 20" within a month, "Nov 30 –
+ * Dec 6" across months of one year, "Dec 28, 2026 – Jan 3, 2027" across a year
+ * boundary (years shown on both sides so they can never be mixed up).
+ */
 export function formatWeekRange(start: Date, end: Date): string {
+  if (start.getUTCFullYear() !== end.getUTCFullYear()) {
+    const full = (d: Date) =>
+      `${MONTH_SHORT[d.getUTCMonth()]} ${d.getUTCDate()}, ${d.getUTCFullYear()}`
+    return `${full(start)} – ${full(end)}`
+  }
   const startLabel = `${MONTH_SHORT[start.getUTCMonth()]} ${start.getUTCDate()}`
   const endLabel =
     start.getUTCMonth() === end.getUTCMonth()

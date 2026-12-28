@@ -117,10 +117,13 @@ export async function fetchLearnerProgress(): Promise<FetchLearnerProgressResult
  * this — useWeeklyProgress is disabled when signed out.
  *
  * CYJ-126: weeksBack selects a past Mon–Sun window (0 = current week, 1 =
- * last week). The query string is appended only for weeksBack > 0 so the
- * CYJ-122 URL contract stays byte-identical; an out-of-range argument is an
- * error result without a network call (rule 12), matching the server's own
- * 400 contract.
+ * last week — the only values the UI requests). The accepted range is
+ * deliberately 0–8, an exact mirror of the char-quest GET /weekly contract
+ * (which 400s outside 0–8): the client validator must not invent a narrower
+ * range than the server it fronts. The query string is appended only for
+ * weeksBack > 0 so the CYJ-122 URL contract stays byte-identical; an
+ * out-of-range argument is an error result without a network call (rule 12),
+ * matching the server's own 400 contract.
  */
 export async function fetchWeeklyProgress(weeksBack = 0): Promise<FetchWeeklyProgressResult> {
   if (!Number.isInteger(weeksBack) || weeksBack < 0 || weeksBack > 8) {

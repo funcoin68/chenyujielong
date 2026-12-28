@@ -15,7 +15,10 @@ const DAY_LABELS = ['M', 'T', 'W', 'T', 'F', 'S', 'S']
  * the mock card).
  *
  * CYJ-126: a "Last week" control swaps the card in place to the previous
- * Mon–Sun report (LastWeekReport); its back control restores this view.
+ * Mon–Sun report (LastWeekReport); its back control restores this view. The
+ * control renders in the ready AND persistent-error states — last week's
+ * fetch is independent of this week's, so a failed card must not wall off
+ * the report (AC #1).
  */
 export function WeeklyQuestCard({ weekly }: { weekly: WeeklyProgressController }) {
   const { state } = weekly
@@ -32,18 +35,18 @@ export function WeeklyQuestCard({ weekly }: { weekly: WeeklyProgressController }
           <div className="lz-panel-head">
             <p className="lz-h3">This week</p>
             {state.status === 'ready' && (
-              <>
-                <span className="game-chip lz-chip-live">
-                  {streakFromWeek(state.days, state.todayIndex)}-day streak
-                </span>
-                <button
-                  type="button"
-                  className="push-btn push-btn--ghost"
-                  onClick={() => setView('last')}
-                >
-                  Last week
-                </button>
-              </>
+              <span className="game-chip lz-chip-live">
+                {streakFromWeek(state.days, state.todayIndex)}-day streak
+              </span>
+            )}
+            {state.status !== 'loading' && (
+              <button
+                type="button"
+                className="push-btn push-btn--ghost"
+                onClick={() => setView('last')}
+              >
+                Last week
+              </button>
             )}
           </div>
           {state.status === 'loading' && (

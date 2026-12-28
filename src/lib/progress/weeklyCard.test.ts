@@ -80,15 +80,15 @@ describe('formatWeekRange (CYJ-126: last-week report label)', () => {
     )
   })
 
-  it('renders a cross-month window with both months', () => {
-    expect(formatWeekRange(new Date(Date.UTC(2026, 11, 28)), new Date(Date.UTC(2027, 0, 3)))).toBe(
-      'Dec 28 – Jan 3',
+  it('renders a cross-month window in one year with both months', () => {
+    expect(formatWeekRange(new Date(Date.UTC(2026, 10, 30)), new Date(Date.UTC(2026, 11, 6)))).toBe(
+      'Nov 30 – Dec 6',
     )
   })
 
   it('renders a cross-year window with both months and years never mixed up', () => {
-    expect(formatWeekRange(new Date(Date.UTC(2026, 11, 21)), new Date(Date.UTC(2026, 11, 27)))).toBe(
-      'Dec 21 – 27',
+    expect(formatWeekRange(new Date(Date.UTC(2026, 11, 28)), new Date(Date.UTC(2027, 0, 3)))).toBe(
+      'Dec 28, 2026 – Jan 3, 2027',
     )
   })
 })

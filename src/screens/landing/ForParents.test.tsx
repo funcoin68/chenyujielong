@@ -779,6 +779,29 @@ describe('ForParents last-week report (CYJ-126)', () => {
     expect(card.textContent).not.toContain('streak')
   })
 
+  it('AC #1: the persistent-error card still shows the "Last week" control, and its independent fetch can succeed', async () => {
+    mockedFetch.mockResolvedValue({ kind: 'ok', totalXp: 60 })
+    mockedWeeklyFetch
+      .mockResolvedValueOnce({ kind: 'error', message: 'HTTP 500' })
+      .mockResolvedValueOnce({ kind: 'ok', days: LAST_WEEK, todayIndex: 3 })
+    const { container } = await renderPanel({ signedIn: true, userId: 'u1' })
+    await flush()
+
+    const card = findWeeklyCard(container)
+    expect(card.querySelector('[role="alert"]')).not.toBeNull()
+    const control = findButton(card, 'Last week')
+    expect(control, '"Last week" control renders even when this week failed').toBeTruthy()
+
+    await act(async () => {
+      control.click()
+    })
+    await flush()
+
+    expect(mockedWeeklyFetch).toHaveBeenCalledWith(1)
+    expect(card.querySelector('[role="alert"]')).toBeNull()
+    expect(card.textContent).toContain('75%')
+  })
+
   it('AC #4: the "← This week" control returns to the current-week card view', async () => {
     mockedFetch.mockResolvedValue({ kind: 'ok', totalXp: 60 })
     mockedWeeklyFetch
