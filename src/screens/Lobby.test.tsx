@@ -957,3 +957,44 @@ describe('Lobby profile entry point (CYJ-77)', () => {
     expect(container.querySelector('[data-testid="url-probe"]')?.textContent).toBe('/idioms')
   })
 })
+
+// ---- CYJ-125: "Under development" badge on the lobby's Idiom Chain entry.
+// The Quick Play button is the lobby's only element that enters an Idiom
+// Chain match (the header wordmark is not clickable), so it carries the
+// badge; its navigation to /room/:roomId is untouched (AC #4). ----
+describe('Lobby under-development badge (CYJ-125)', () => {
+  // Top-level fetch pattern (CYJ-8 suite): /auth/me → 401 = signed-out guest.
+  function stubGuestFetch() {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => Promise.resolve(new Response(JSON.stringify({ error: 'no session' }), { status: 401 }))),
+    )
+  }
+
+  it('renders an exact-text "Under development" badge on the Quick Play entry only', async () => {
+    stubGuestFetch()
+    const container = await renderLobby('/idioms')
+
+    const quickPlay = findButton(container, 'Quick Play')
+    expect(quickPlay).toBeDefined()
+    expect(quickPlay.textContent).toContain('Under development')
+
+    // Exactly one badge in the whole lobby render — no other entry carries it.
+    const badges = Array.from(container.querySelectorAll('*')).filter(
+      (el) => el.children.length === 0 && el.textContent?.trim() === 'Under development',
+    )
+    expect(badges).toHaveLength(1)
+  })
+
+  it('clicking Quick Play still navigates to the existing room route (AC #4)', async () => {
+    stubGuestFetch()
+    const container = await renderLobbyWithRoutes('/idioms')
+
+    await act(async () => {
+      findButton(container, 'Quick Play').click()
+      for (let i = 0; i < 10; i++) await Promise.resolve()
+    })
+
+    expect(container.querySelector('[data-testid="room-page"]')?.textContent).toBe('ROOM PAGE demo')
+  })
+})
