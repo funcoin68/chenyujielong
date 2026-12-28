@@ -1060,6 +1060,20 @@
   background: hsl(var(--lz-pink-ghost));
 }
 
+/* CYJ-125: chip row in the plaza card top — the status chip and the
+   conditional "Under development" badge sit together on the right of
+   .lz-game-card-top without disturbing its justify-content: space-between. */
+.miaoyu .lz-game-chips {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  justify-content: flex-end;
+}
+
+.miaoyu .lz-dev-badge {
+  background: hsl(var(--lz-pink-ghost));
+}
+
 .miaoyu .lz-game-name {
   margin: 1rem 0 0;
   font-size: 1.5rem;
