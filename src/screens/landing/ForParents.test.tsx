@@ -760,7 +760,10 @@ describe('ForParents last-week report (CYJ-126)', () => {
     expect(mockedWeeklyFetch).toHaveBeenCalledWith(1)
     // AC #2: the report covers the immediately previous Mon–Sun window — the
     // label must match that window, never the current week.
-    const expectedRange = formatWeekRange(previousWeekDates(new Date()))
+    const expectedRange = (() => {
+      const { start, end } = previousWeekDates(new Date())
+      return formatWeekRange(start, end)
+    })()
     expect(card.textContent).toContain('Last week')
     expect(card.textContent).toContain(expectedRange)
     // AC #3: all five games listed; unplayed → 0%, never omitted.
