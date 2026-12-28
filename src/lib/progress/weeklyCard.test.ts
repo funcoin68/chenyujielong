@@ -7,6 +7,8 @@ import { describe, expect, it } from 'vitest'
 import {
   CARD_QUESTS,
   dayRatePercent,
+  formatWeekRange,
+  previousWeekDates,
   roundRateTo5,
   streakFromWeek,
   weekDaysFromRows,
@@ -16,6 +18,78 @@ import {
 } from './weeklyCard.ts'
 
 const ACTIVE = { rounds: 1, correct: 1, answers: 1 }
+
+describe('previousWeekDates (CYJ-126: last-week report window)', () => {
+  // Anchors are constructed at noon UTC so the window edges never depend on
+  // the anchor's time-of-day.
+  const anchor = (y: number, m0: number, d: number) => new Date(Date.UTC(y, m0, d, 12))
+
+  it('maps a mid-week anchor to the immediately previous Mon–Sun window', () => {
+    // Wed 2026-12-23 → this week's Monday is Dec 21; the report covers Dec 14–20.
+    expect(previousWeekDates(anchor(2026, 11, 23))).toEqual({
+      start: new Date(Date.UTC(2026, 11, 14)),
+      end: new Date(Date.UTC(2026, 11, 20)),
+    })
+  })
+
+  it('maps a Monday anchor to the FULL prior week, never a partial window', () => {
+    // Mon 2026-12-28 → the previous complete week is Dec 14–20, not "since last Monday".
+    expect(previousWeekDates(anchor(2026, 11, 28))).toEqual({
+      start: new Date(Date.UTC(2026, 11, 14)),
+      end: new Date(Date.UTC(2026, 11, 20)),
+    })
+  })
+
+  it('maps a Sunday anchor to the Mon–Sun week that ends on it', () => {
+    // Sun 2027-01-03 → Dec 28 – Jan 3.
+    expect(previousWeekDates(anchor(2027, 0, 3))).toEqual({
+      start: new Date(Date.UTC(2026, 11, 28)),
+      end: new Date(Date.UTC(2027, 0, 3)),
+    })
+  })
+
+  it('crosses a month boundary', () => {
+    // Tue 2026-12-01 → Nov 23–29.
+    expect(previousWeekDates(anchor(2026, 11, 1))).toEqual({
+      start: new Date(Date.UTC(2026, 10, 23)),
+      end: new Date(Date.UTC(2026, 10, 29)),
+    })
+  })
+
+  it('crosses a year boundary (a Jan-1 Friday anchor → prior week in late Dec)', () => {
+    // Fri 2027-01-01 → Dec 21–27, entirely in the previous year.
+    expect(previousWeekDates(anchor(2027, 0, 1))).toEqual({
+      start: new Date(Date.UTC(2026, 11, 21)),
+      end: new Date(Date.UTC(2026, 11, 27)),
+    })
+  })
+
+  it('returns week edges at 00:00 UTC regardless of the anchor time-of-day', () => {
+    const { start, end } = previousWeekDates(new Date(Date.UTC(2026, 11, 23, 23, 59, 59)))
+    expect(start.toISOString()).toBe('2026-12-14T00:00:00.000Z')
+    expect(end.toISOString()).toBe('2026-12-20T00:00:00.000Z')
+  })
+})
+
+describe('formatWeekRange (CYJ-126: last-week report label)', () => {
+  it('renders a same-month window with the month once', () => {
+    expect(formatWeekRange(new Date(Date.UTC(2026, 11, 14)), new Date(Date.UTC(2026, 11, 20)))).toBe(
+      'Dec 14 – 20',
+    )
+  })
+
+  it('renders a cross-month window with both months', () => {
+    expect(formatWeekRange(new Date(Date.UTC(2026, 11, 28)), new Date(Date.UTC(2027, 0, 3)))).toBe(
+      'Dec 28 – Jan 3',
+    )
+  })
+
+  it('renders a cross-year window with both months and years never mixed up', () => {
+    expect(formatWeekRange(new Date(Date.UTC(2026, 11, 21)), new Date(Date.UTC(2026, 11, 27)))).toBe(
+      'Dec 21 – 27',
+    )
+  })
+})
 
 describe('roundRateTo5 (CYJ-122 AC #2)', () => {
   it('rounds the correct-answer rate to the nearest 5%', () => {
