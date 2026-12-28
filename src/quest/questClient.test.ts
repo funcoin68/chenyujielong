@@ -374,4 +374,31 @@ describe('fetchWeeklyProgress (CYJ-122)', () => {
     )
     expect(await fetchWeeklyProgress()).toEqual({ kind: 'ok', days, todayIndex: 5 })
   })
+
+  it('CYJ-126: appends ?weeks_back=N to the weekly URL only when N > 0', async () => {
+    const spy = mockFetch(okBody)
+    await fetchWeeklyProgress(1)
+    expect((spy.mock.calls[0] as unknown as [string])[0]).toBe(
+      'https://fn.example/char-quest/weekly?weeks_back=1',
+    )
+
+    spy.mockClear()
+    await fetchWeeklyProgress(0)
+    expect((spy.mock.calls[0] as unknown as [string])[0]).toBe('https://fn.example/char-quest/weekly')
+
+    spy.mockClear()
+    await fetchWeeklyProgress()
+    expect((spy.mock.calls[0] as unknown as [string])[0]).toBe('https://fn.example/char-quest/weekly')
+  })
+
+  it.each([[-1], [9], [1.5], [Number.NaN]])(
+    'CYJ-126: rejects an out-of-range weeksBack (%s) with an error result and no network call',
+    async (weeksBack) => {
+      const spy = mockFetch(okBody)
+      const res = await fetchWeeklyProgress(weeksBack)
+      expect(res.kind).toBe('error')
+      expect((res as { message: string }).message).toContain('weeksBack must be an integer between 0 and 8')
+      expect(spy).not.toHaveBeenCalled()
+    },
+  )
 })

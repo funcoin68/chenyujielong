@@ -41,6 +41,48 @@ export function weeklyRowRate(correct: number, answers: number): number {
   return roundRateTo5(correct, answers) ?? 0
 }
 
+const WEEK_WINDOW_DAYS = 7
+
+/**
+ * CYJ-126: the immediately previous Mon–Sun UTC window (both edges at 00:00
+ * UTC, inclusive) that the "Last week" report covers. Pure and anchor-driven
+ * — callers pass now(), so Vitest pins exact windows. A Monday anchor yields
+ * the FULL prior week, never a partial one.
+ */
+export function previousWeekDates(anchor: Date): { start: Date; end: Date } {
+  // getUTCDay: 0 = Sunday … 6 = Saturday → days back to THIS week's Monday.
+  const daysSinceMonday = (anchor.getUTCDay() + 6) % 7
+  const thisMonday = Date.UTC(
+    anchor.getUTCFullYear(),
+    anchor.getUTCMonth(),
+    anchor.getUTCDate() - daysSinceMonday,
+  )
+  const start = new Date(thisMonday - WEEK_WINDOW_DAYS * 86_400_000)
+  const end = new Date(thisMonday - 86_400_000)
+  return { start, end }
+}
+
+const MONTH_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+
+/**
+ * CYJ-126: the report's range label — "Dec 14 – 20" within a month, "Nov 30 –
+ * Dec 6" across months of one year, "Dec 28, 2026 – Jan 3, 2027" across a year
+ * boundary (years shown on both sides so they can never be mixed up).
+ */
+export function formatWeekRange(start: Date, end: Date): string {
+  if (start.getUTCFullYear() !== end.getUTCFullYear()) {
+    const full = (d: Date) =>
+      `${MONTH_SHORT[d.getUTCMonth()]} ${d.getUTCDate()}, ${d.getUTCFullYear()}`
+    return `${full(start)} – ${full(end)}`
+  }
+  const startLabel = `${MONTH_SHORT[start.getUTCMonth()]} ${start.getUTCDate()}`
+  const endLabel =
+    start.getUTCMonth() === end.getUTCMonth()
+      ? `${end.getUTCDate()}`
+      : `${MONTH_SHORT[end.getUTCMonth()]} ${end.getUTCDate()}`
+  return `${startLabel} – ${endLabel}`
+}
+
 /** AC #3: a whole day's rate across every quest type played (square tooltip). */
 export function dayRatePercent(day: WeeklyDay): number | undefined {
   if (!day) return undefined

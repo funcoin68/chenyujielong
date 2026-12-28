@@ -7,6 +7,7 @@ import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { ForParents } from './ForParents'
 import { fetchLearnerProgress, fetchWeeklyProgress, type WeeklyQuestDay } from '../../quest/questClient'
+import { formatWeekRange, previousWeekDates } from '../../lib/progress/weeklyCard'
 import { memoryStorage } from '../../auth/memoryStorage'
 
 vi.mock('../../quest/questClient', () => ({
@@ -434,6 +435,10 @@ describe('ForParents weekly card — guest mock (CYJ-122 AC #5)', () => {
     expect(card.textContent).toContain('85%')
     expect(card.textContent).not.toMatch(/Idiom/i)
     expect(card.textContent).not.toMatch(/Sunday/i)
+    // CYJ-126 AC #5: the sample card carries no last-week navigation control.
+    expect(
+      Array.from(card.querySelectorAll('button')).some((b) => b.textContent?.includes('Last week')),
+    ).toBe(false)
   })
 })
 
@@ -686,5 +691,184 @@ describe('ForParents weekly card — signed-in real data (CYJ-122 AC #1–#4, CY
     expect(section.textContent).not.toMatch(/Generated every/i)
     expect(section.textContent).toContain('Updates after each play')
     expect(section.textContent).toContain('Updates after every round you play')
+  })
+})
+
+// ---- CYJ-126: the "Last week" report reachable from the signed-in card ----
+
+describe('ForParents last-week report (CYJ-126)', () => {
+  // Current week (Wed todayIndex 3): CharQuest 4/5 = 80%, streak Tue+Wed = 2.
+  const ACTIVE_WEEK: WeeklyQuestDay[] = [
+    null,
+    { char_quest: { rounds: 1, correct: 3, answers: 4 } },
+    { char_quest: { rounds: 1, correct: 1, answers: 1 } },
+    null,
+    null,
+    null,
+    null,
+  ]
+  // Last week: CharQuest Tue 3/4 = 75%, PinyinPop Sun 1/2 = 50%; the other
+  // three games have no completed rounds → 0%, never omitted (AC #3).
+  const LAST_WEEK: WeeklyQuestDay[] = [
+    null,
+    { char_quest: { rounds: 1, correct: 3, answers: 4 } },
+    null,
+    null,
+    null,
+    null,
+    { pinyin_pop: { rounds: 1, correct: 1, answers: 2 } },
+  ]
+
+  function findWeeklyCard(container: HTMLElement): HTMLElement {
+    return container.querySelector('.lz-weekly') as HTMLElement
+  }
+
+  function rowRates(card: HTMLElement): Record<string, string> {
+    const rates: Record<string, string> = {}
+    for (const row of card.querySelectorAll('.lz-skill-row')) {
+      const spans = row.querySelectorAll('span')
+      rates[spans[0].textContent ?? ''] = spans[1].textContent ?? ''
+    }
+    return rates
+  }
+
+  function findButton(card: HTMLElement, label: string): HTMLButtonElement {
+    return Array.from(card.querySelectorAll('button')).find(
+      (b) => b.textContent?.trim() === label,
+    ) as HTMLButtonElement
+  }
+
+  it('AC #1/#2: the ready card shows a "Last week" control; clicking it fetches weeksBack=1 and swaps to the previous Mon–Sun report', async () => {
+    mockedFetch.mockResolvedValue({ kind: 'ok', totalXp: 60 })
+    mockedWeeklyFetch
+      .mockResolvedValueOnce({ kind: 'ok', days: ACTIVE_WEEK, todayIndex: 3 })
+      .mockResolvedValueOnce({ kind: 'ok', days: LAST_WEEK, todayIndex: 3 })
+    const { container } = await renderPanel({ signedIn: true, userId: 'u1' })
+    await flush()
+
+    const card = findWeeklyCard(container)
+    const control = findButton(card, 'Last week')
+    expect(control, '"Last week" control renders on the live card').toBeTruthy()
+    // The control is a ghost push-btn in the panel head, beside the streak chip.
+    expect(control.classList.contains('push-btn--ghost')).toBe(true)
+
+    await act(async () => {
+      control.click()
+    })
+    await flush()
+
+    expect(mockedWeeklyFetch).toHaveBeenCalledWith(1)
+    // AC #2: the report covers the immediately previous Mon–Sun window — the
+    // label must match that window, never the current week.
+    const expectedRange = (() => {
+      const { start, end } = previousWeekDates(new Date())
+      return formatWeekRange(start, end)
+    })()
+    expect(card.textContent).toContain('Last week')
+    expect(card.textContent).toContain(expectedRange)
+    // AC #3: all five games listed; unplayed → 0%, never omitted.
+    expect(card.querySelectorAll('.lz-skills > div')).toHaveLength(5)
+    expect(rowRates(card)).toEqual({
+      CharQuest: '75%',
+      'Pinyin Quest': '0%',
+      PinyinPop: '50%',
+      'Word Factory': '0%',
+      DictationPro: '0%',
+    })
+    // The last-week report has no streak chip or day squares of the current view.
+    expect(card.textContent).not.toContain('streak')
+  })
+
+  it('AC #1: the persistent-error card still shows the "Last week" control, and its independent fetch can succeed', async () => {
+    mockedFetch.mockResolvedValue({ kind: 'ok', totalXp: 60 })
+    mockedWeeklyFetch
+      .mockResolvedValueOnce({ kind: 'error', message: 'HTTP 500' })
+      .mockResolvedValueOnce({ kind: 'ok', days: LAST_WEEK, todayIndex: 3 })
+    const { container } = await renderPanel({ signedIn: true, userId: 'u1' })
+    await flush()
+
+    const card = findWeeklyCard(container)
+    expect(card.querySelector('[role="alert"]')).not.toBeNull()
+    const control = findButton(card, 'Last week')
+    expect(control, '"Last week" control renders even when this week failed').toBeTruthy()
+
+    await act(async () => {
+      control.click()
+    })
+    await flush()
+
+    expect(mockedWeeklyFetch).toHaveBeenCalledWith(1)
+    expect(card.querySelector('[role="alert"]')).toBeNull()
+    expect(card.textContent).toContain('75%')
+  })
+
+  it('AC #4: the "← This week" control returns to the current-week card view', async () => {
+    mockedFetch.mockResolvedValue({ kind: 'ok', totalXp: 60 })
+    mockedWeeklyFetch
+      .mockResolvedValueOnce({ kind: 'ok', days: ACTIVE_WEEK, todayIndex: 3 })
+      .mockResolvedValueOnce({ kind: 'ok', days: LAST_WEEK, todayIndex: 3 })
+    const { container } = await renderPanel({ signedIn: true, userId: 'u1' })
+    await flush()
+
+    const card = findWeeklyCard(container)
+    await act(async () => {
+      findButton(card, 'Last week').click()
+    })
+    await flush()
+    expect(card.textContent).toContain('75%')
+
+    await act(async () => {
+      findButton(card, '← This week').click()
+    })
+    await flush()
+
+    // The original current-week DOM is restored: streak chip + current rates.
+    expect(card.textContent).toContain('2-day streak')
+    expect(rowRates(card)).toEqual({
+      CharQuest: '80%',
+      'Pinyin Quest': '0%',
+      PinyinPop: '0%',
+      'Word Factory': '0%',
+      DictationPro: '0%',
+    })
+    expect(Array.from(card.querySelectorAll('.lz-week-check'))).toHaveLength(7)
+  })
+
+  it('a failed last-week load shows role="alert" + Retry, and Retry recovers the report', async () => {
+    mockedFetch.mockResolvedValue({ kind: 'ok', totalXp: 60 })
+    mockedWeeklyFetch
+      .mockResolvedValueOnce({ kind: 'ok', days: ACTIVE_WEEK, todayIndex: 3 })
+      .mockResolvedValueOnce({ kind: 'error', message: 'HTTP 500' })
+      .mockResolvedValueOnce({ kind: 'ok', days: LAST_WEEK, todayIndex: 3 })
+    const { container } = await renderPanel({ signedIn: true, userId: 'u1' })
+    await flush()
+
+    const card = findWeeklyCard(container)
+    await act(async () => {
+      findButton(card, 'Last week').click()
+    })
+    await flush()
+
+    expect(card.querySelector('[role="alert"]')).not.toBeNull()
+    expect(card.textContent).not.toContain('75%')
+
+    await act(async () => {
+      findButton(card, 'Retry').click()
+    })
+    await flush()
+
+    expect(card.querySelector('[role="alert"]')).toBeNull()
+    expect(card.textContent).toContain('75%')
+  })
+
+  it('AC #5: signed-out visitors get no weekly card and no "Last week" control anywhere', async () => {
+    const { container } = await renderPanel({ signedIn: false, userId: null })
+    await flush()
+
+    expect(mockedWeeklyFetch).not.toHaveBeenCalled()
+    expect(container.querySelector('.lz-weekly')).toBeNull()
+    expect(
+      Array.from(container.querySelectorAll('button')).some((b) => b.textContent?.includes('Last week')),
+    ).toBe(false)
   })
 })
