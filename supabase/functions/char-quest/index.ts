@@ -454,7 +454,8 @@ async function handleGetProgress(req: Request): Promise<Response> {
   return json({ totalXp: total.totalXp }, 200, headers)
 }
 
-// CYJ-122: the session caller's current-UTC-week quest aggregates. The
+// CYJ-122/126: the session caller's quest aggregates for the current-UTC-week
+// (weeksBack 0) or a past Mon–Sun window (weeksBack 1+). The
 // weekly_quest_stats RPC reads ONLY the daily_quest_stats aggregate table
 // (one narrow row per user/day/quest) — never an unbounded game_results
 // scan. Row→week mapping and validation live in the shared lib
@@ -462,10 +463,11 @@ async function handleGetProgress(req: Request): Promise<Response> {
 // malformed RPC result is a loud 500 (rule 12), never a partial card.
 async function selectWeeklyStats(
   userId: string,
+  weeksBack: number,
 ): Promise<{ ok: true; days: unknown[]; todayIndex: number } | { ok: false }> {
   const res = await rest('/rpc/weekly_quest_stats', {
     method: 'POST',
-    body: JSON.stringify({ p_user_id: userId }),
+    body: JSON.stringify({ p_user_id: userId, p_weeks_back: weeksBack }),
   })
   if (!res.ok) {
     console.error(`char-quest: weekly stats lookup failed: HTTP ${res.status}`)
@@ -495,7 +497,14 @@ async function selectWeeklyStats(
   return { ok: true, days: week.days, todayIndex: week.todayIndex }
 }
 
-// GET /weekly (CYJ-122): the signed-in learner's "This week" card data.
+// GET /weekly (CYJ-122, CYJ-126): the signed-in learner's "This week" card
+// data, or — with ?weeks_back=N — the report for the Nth prior Mon–Sun UTC
+// window. A missing param defaults to the current week (pre-CYJ-126 clients
+// keep their exact behavior); a non-integer or out-of-range value is a 400,
+// never a PostgREST error (the same discipline as the size param below).
+const WEEKS_BACK_MIN = 0
+const WEEKS_BACK_MAX = 8
+
 async function handleGetWeekly(req: Request): Promise<Response> {
   const headers = withCors(new Headers())
 
@@ -507,7 +516,20 @@ async function handleGetWeekly(req: Request): Promise<Response> {
   if (session.kind !== 'ok') {
     return json({ error: 'no session' }, 401, headers)
   }
-  const week = await selectWeeklyStats(session.row.user_id)
+
+  const weeksBackParam = new URL(req.url).searchParams.get('weeks_back')
+  let weeksBack = 0
+  if (weeksBackParam !== null) {
+    if (!/^\d+$/.test(weeksBackParam)) {
+      return json({ error: 'weeks_back must be an integer between 0 and 8' }, 400, headers)
+    }
+    weeksBack = Number(weeksBackParam)
+    if (weeksBack < WEEKS_BACK_MIN || weeksBack > WEEKS_BACK_MAX) {
+      return json({ error: 'weeks_back must be an integer between 0 and 8' }, 400, headers)
+    }
+  }
+
+  const week = await selectWeeklyStats(session.row.user_id, weeksBack)
   if (!week.ok) {
     return json({ error: 'weekly lookup failed' }, 500, headers)
   }
