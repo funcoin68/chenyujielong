@@ -16,7 +16,24 @@ type RouterInitialEntry = NonNullable<ComponentProps<typeof MemoryRouter>['initi
 // The functions URL is baked at build time; tests provide one so the
 // session fetch is enabled (production sets VITE_FUNCTIONS_URL). CYJ-16
 // retired the flag-cyj-7 gate — Lobby always consumes the session.
-vi.mock('../config', () => ({ FUNCTIONS_URL: 'https://fn.example', SUPABASE_ANON_KEY: 'anon-key' }))
+// CYJ-128: the hoisted-getter pattern lets suites flip IDIOM_CHAIN_ENABLED
+// per test; the default is OFF, mirroring production.
+const configState = vi.hoisted(() => ({
+  functionsUrl: 'https://fn.example',
+  anonKey: 'anon-key',
+  idiomChainEnabled: false,
+}))
+vi.mock('../config', () => ({
+  get FUNCTIONS_URL() {
+    return configState.functionsUrl
+  },
+  get SUPABASE_ANON_KEY() {
+    return configState.anonKey
+  },
+  get IDIOM_CHAIN_ENABLED() {
+    return configState.idiomChainEnabled
+  },
+}))
 
 ;(globalThis as unknown as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true
 
@@ -119,6 +136,8 @@ afterEach(async () => {
   await act(async () => {
     for (const root of roots.splice(0)) root.unmount()
   })
+  // CYJ-128: every test starts from the real-world default (flag OFF).
+  configState.idiomChainEnabled = false
   vi.unstubAllGlobals()
 })
 
@@ -987,11 +1006,82 @@ describe('Lobby under-development badge (CYJ-125)', () => {
   })
 
   it('clicking Quick Play still navigates to the existing room route (AC #4)', async () => {
+    // CYJ-128: the navigation below only exists with the flag ON.
+    configState.idiomChainEnabled = true
     stubGuestFetch()
     const container = await renderLobbyWithRoutes('/idioms')
 
     await act(async () => {
       findButton(container, 'Quick Play').click()
+      for (let i = 0; i < 10; i++) await Promise.resolve()
+    })
+
+    expect(container.querySelector('[data-testid="room-page"]')?.textContent).toBe('ROOM PAGE demo')
+  })
+})
+
+// ---- CYJ-128: the lobby's Idiom Chain entry (Quick Play) is gated behind
+// IDIOM_CHAIN_ENABLED (default OFF). Flag OFF = disabled button, no
+// navigation, badge still rendered; flag ON = the pre-CYJ-125 navigation. ----
+describe('Lobby Idiom Chain feature flag (CYJ-128)', () => {
+  function stubGuestFetch() {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => Promise.resolve(new Response(JSON.stringify({ error: 'no session' }), { status: 401 }))),
+    )
+  }
+
+  it('flag OFF: Quick Play is disabled and clicking it navigates nowhere', async () => {
+    stubGuestFetch()
+    const container = await renderLobbyWithRoutes('/idioms')
+
+    const quickPlay = findButton(container, 'Quick Play')
+    expect(quickPlay.disabled).toBe(true)
+
+    await act(async () => {
+      quickPlay.click()
+      for (let i = 0; i < 10; i++) await Promise.resolve()
+    })
+
+    // No room page, and the probe stays on the lobby route.
+    expect(container.querySelector('[data-testid="room-page"]')).toBeNull()
+    expect(container.querySelector('[data-testid="url-probe"]')?.textContent).toBe('/idioms')
+  })
+
+  it('flag OFF: the "Under development" badge still renders inside Quick Play', async () => {
+    stubGuestFetch()
+    const container = await renderLobby('/idioms')
+
+    const quickPlay = findButton(container, 'Quick Play')
+    expect(quickPlay.textContent).toContain('Under development')
+  })
+
+  it('flag OFF: Create Room and Join Code stay enabled and still open their dialogs', async () => {
+    stubGuestFetch()
+    const container = await renderLobby('/idioms')
+
+    const create = findButton(container, 'Create Room')
+    const join = findButton(container, 'Join Code')
+    expect(create.disabled).toBe(false)
+    expect(join.disabled).toBe(false)
+
+    await act(async () => {
+      create.click()
+      for (let i = 0; i < 5; i++) await Promise.resolve()
+    })
+    expect(container.querySelector('form.room-settings')).not.toBeNull()
+  })
+
+  it('flag ON: clicking Quick Play navigates to the existing room route', async () => {
+    configState.idiomChainEnabled = true
+    stubGuestFetch()
+    const container = await renderLobbyWithRoutes('/idioms')
+
+    const quickPlay = findButton(container, 'Quick Play')
+    expect(quickPlay.disabled).toBe(false)
+
+    await act(async () => {
+      quickPlay.click()
       for (let i = 0; i < 10; i++) await Promise.resolve()
     })
 
