@@ -117,6 +117,12 @@
   font-size: 12px;
 }
 
+/* CYJ-128: dimmed state for the flag-gated Quick Play entry (flag OFF). */
+.lobby-actions .btn-primary:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
 .lobby-secondary {
   display: flex;
   gap: var(--space-3);

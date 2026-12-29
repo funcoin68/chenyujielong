@@ -88,6 +88,11 @@
   cursor: not-allowed;
 }
 
+.miaoyu .lz-game-btn--disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
 .miaoyu .push-btn--sun {
   background: hsl(var(--lz-sun));
 }

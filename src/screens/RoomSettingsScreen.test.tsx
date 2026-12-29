@@ -10,7 +10,12 @@ import { invalidateSessionCache } from '../auth/sessionClient'
 
 // Same harness pattern as WaitingRoom.test.tsx: the functions URL is baked at
 // build time, so tests provide one (production sets VITE_FUNCTIONS_URL).
-vi.mock('../config', () => ({ FUNCTIONS_URL: 'https://fn.example', SUPABASE_ANON_KEY: 'anon-key' }))
+vi.mock('../config', () => ({
+  FUNCTIONS_URL: 'https://fn.example',
+  SUPABASE_ANON_KEY: 'anon-key',
+  // CYJ-128: Quick Play is flag-gated; these suites only assert its text.
+  IDIOM_CHAIN_ENABLED: false,
+}))
 
 ;(globalThis as unknown as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true
 

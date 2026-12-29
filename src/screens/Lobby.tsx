@@ -9,6 +9,7 @@ import { LOBBY_ROOMS, PROFILE, RECENT_GAMES, ROOM } from '../mock/data'
 import { fetchCurrentUser, onSessionChange, type AuthUser } from '../auth/sessionClient'
 import { capitalizeName } from '../lib/capitalizeName'
 import { closeRoom, createRoom, fetchActiveRoom, fetchJoinedRooms, fetchRoomIdByCode, joinRoom, type ActiveRoom, type JoinedRoom } from '../rooms/roomClient'
+import { IDIOM_CHAIN_ENABLED } from '../config'
 import './Lobby.css'
 
 const MEDALS = ['🥇', '🥈', '🥉']
@@ -242,6 +243,7 @@ export default function Lobby() {
           <button
             type="button"
             className="btn btn-primary btn-lg"
+            disabled={!IDIOM_CHAIN_ENABLED}
             onClick={() => navigate(`/room/${ROOM.id}`)}
           >
             ▶ Quick Play

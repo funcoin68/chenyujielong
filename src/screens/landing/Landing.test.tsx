@@ -21,6 +21,8 @@ import { parseResultBody } from '../../lib/charquest/parseResultBody'
 const configState = vi.hoisted(() => ({
   functionsUrl: 'https://fn.example',
   anonKey: 'anon-key-123',
+  // CYJ-128: Idiom Chain entry points are flag-gated and default OFF.
+  idiomChainEnabled: false,
 }))
 vi.mock('../../config', () => ({
   get FUNCTIONS_URL() {
@@ -28,6 +30,9 @@ vi.mock('../../config', () => ({
   },
   get SUPABASE_ANON_KEY() {
     return configState.anonKey
+  },
+  get IDIOM_CHAIN_ENABLED() {
+    return configState.idiomChainEnabled
   },
 }))
 
@@ -138,6 +143,8 @@ afterEach(async () => {
   })
   navCalls.urls.length = 0
   navCalls.storedStates.length = 0
+  // CYJ-128: every test starts from the real-world default (flag OFF).
+  configState.idiomChainEnabled = false
   vi.unstubAllGlobals()
 })
 
@@ -944,6 +951,8 @@ describe('Landing redesign smoke', () => {
   })
 
   it('Idiom Chain card links to /idioms (the live multiplayer game)', async () => {
+    // CYJ-128: the click-through only exists with the flag ON.
+    configState.idiomChainEnabled = true
     const container = await renderLanding('/')
     await flushMicrotasks()
 
@@ -3583,6 +3592,9 @@ describe('CYJ-95 Game Plaza Word Factory', () => {
   })
 
   it('AC #2: Word Factory Play opens the locked game modal; End Game → confirm exits to /', async () => {
+    // CYJ-128: Idiom Chain's click-through is asserted below and only exists
+    // with the flag ON.
+    configState.idiomChainEnabled = true
     const container = await renderWithWordFactoryRoute('/')
     await flushMicrotasks()
 
@@ -4202,6 +4214,9 @@ describe('Pronunciation button (CYJ-57)', () => {
 
 describe('CYJ-79 age-neutral framing and private mastery', () => {
   it('strips age-band tags and kid/parent segmentation from Landing, Plaza cards, and index.html metadata', async () => {
+    // CYJ-128: the Idiom Chain click-through asserted below only exists with
+    // the flag ON, so flip it before rendering.
+    configState.idiomChainEnabled = true
     const container = await renderLanding('/')
     await flushMicrotasks()
 
@@ -4739,6 +4754,10 @@ describe('Landing plaza CTA uniformity (CYJ-114 AC #1/#2)', () => {
   )
 
   it('gives every game card exactly one CTA with the identical class list', async () => {
+    // CYJ-128: with the flag OFF the Idiom Chain card's CTA is the dimmed
+    // span (separately asserted in the CYJ-128 suite); this uniformity pin
+    // covers the seven live CTAs, so flip the flag ON before rendering.
+    configState.idiomChainEnabled = true
     const container = await renderLanding('/')
     const grid = container.querySelector<HTMLElement>('.lz-plaza-grid')!
     expect(grid).not.toBeNull()
@@ -4771,11 +4790,13 @@ describe('Landing plaza CTA uniformity (CYJ-114 AC #1/#2)', () => {
 
     // A future per-card override (a rule selecting .lz-game-btn under a
     // specific card or any other selector) must not exist — the shared rule
-    // is the only lz-game-btn rule in the stylesheet.
+    // is the only lz-game-btn rule in the stylesheet. CYJ-128 added a
+    // state-modifier rule for the flag-gated Idiom Chain card; it is not a
+    // per-card override and is the only other selector allowed here.
     const selectors = Array.from(
       landingCss.matchAll(/([^{}]*\blz-game-btn\b[^{}]*)\{/g),
     ).map((m) => m[1].trim())
-    expect(selectors).toEqual(['.miaoyu .lz-game-btn'])
+    expect(selectors).toEqual(['.miaoyu .lz-game-btn--disabled', '.miaoyu .lz-game-btn'])
   })
 })
 
@@ -4818,7 +4839,84 @@ describe('Game Plaza under-development badge (CYJ-125)', () => {
   })
 
   it('keeps the Idiom Chain card navigation to /idioms unchanged (AC #3)', async () => {
+    // CYJ-128: the pre-CYJ-125 click-through is preserved with the flag ON.
+    configState.idiomChainEnabled = true
     const container = await renderLanding('/')
     expect(gameCard(container, 'Idiom Chain').querySelector('a[href="/idioms"]')).not.toBeNull()
+  })
+})
+
+// ---- CYJ-128: Idiom Chain entry points are gated behind the
+// IDIOM_CHAIN_ENABLED flag (default OFF). Flag OFF = no /idioms anchor, a
+// dimmed non-navigating control, badge still rendered; flag ON = the
+// pre-CYJ-125 click-through; every other card is untouched in both states. ----
+describe('Idiom Chain feature flag (CYJ-128)', () => {
+  const gameCard = (container: HTMLElement, name: string) =>
+    Array.from(container.querySelectorAll('.lz-game-card')).find((c) =>
+      c.querySelector('.lz-game-name')?.textContent?.includes(name),
+    )!
+
+  const OTHER_GAMES = [
+    'Char Quest',
+    'Pinyin Quest',
+    'Pinyin Pop',
+    'Word Factory',
+    'Dictation Pro',
+    'Reading Nook',
+  ]
+
+  it('flag OFF: the chain card has no /idioms anchor and renders a dimmed, non-navigating control', async () => {
+    const container = await renderLanding('/')
+    await flushMicrotasks()
+
+    const chainCard = gameCard(container, 'Idiom Chain')
+    expect(chainCard.querySelector('a[href="/idioms"]')).toBeNull()
+
+    const control = chainCard.querySelector<HTMLElement>('.lz-game-btn--disabled')
+    expect(control).not.toBeNull()
+    expect(control!.tagName).toBe('SPAN')
+    expect(control!.getAttribute('aria-disabled')).toBe('true')
+
+    // Clicking the dimmed control navigates nowhere (UrlProbe stays on /).
+    await act(async () => {
+      control!.click()
+      for (let i = 0; i < 5; i++) await Promise.resolve()
+    })
+    expect(container.querySelector('[data-testid="url-probe"]')?.textContent).toBe('/')
+  })
+
+  it('flag OFF: the "Under development" badge still renders on the chain card', async () => {
+    const container = await renderLanding('/')
+    const chainCard = gameCard(container, 'Idiom Chain')
+    const badge = Array.from(chainCard.querySelectorAll('*')).find(
+      (el) => el.children.length === 0 && el.textContent?.trim() === 'Under development',
+    )
+    expect(badge).toBeDefined()
+  })
+
+  it('flag OFF: every other game card still renders its enabled Play action', async () => {
+    const container = await renderLanding('/')
+    await flushMicrotasks()
+
+    for (const name of OTHER_GAMES) {
+      const card = gameCard(container, name)
+      const play = Array.from(card.querySelectorAll('button')).find(
+        (b) => b.textContent?.trim() === 'Play',
+      )
+      expect(play, `${name} Play button`).toBeDefined()
+      expect(play!.disabled, `${name} Play button must stay enabled`).toBe(false)
+    }
+  })
+
+  it('flag ON: the chain card links to /idioms (the same target as before CYJ-125)', async () => {
+    configState.idiomChainEnabled = true
+    const container = await renderLanding('/')
+    await flushMicrotasks()
+
+    const chainCard = gameCard(container, 'Idiom Chain')
+    const link = chainCard.querySelector('a[href="/idioms"]')
+    expect(link).not.toBeNull()
+    expect(link!.textContent?.trim()).toBe('Play multiplayer')
+    expect(chainCard.querySelector('.lz-game-btn--disabled')).toBeNull()
   })
 })

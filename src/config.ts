@@ -33,3 +33,6 @@ function resolveFunctionsUrl(): string {
 export const FUNCTIONS_URL: string = resolveFunctionsUrl()
 // Publishable anon key — public by design, like every VITE_* value above.
 export const SUPABASE_ANON_KEY: string = import.meta.env.VITE_SUPABASE_ANON_KEY ?? ''
+// CYJ-128: gates the Idiom Chain entry points (Landing plaza card, Lobby
+// Quick Play). Unset → OFF; only the literal string 'true' turns it on.
+export const IDIOM_CHAIN_ENABLED: boolean = import.meta.env.VITE_IDIOM_CHAIN_ENABLED === 'true'

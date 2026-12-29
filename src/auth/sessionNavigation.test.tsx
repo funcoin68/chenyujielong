@@ -16,6 +16,9 @@ import { PROFILE } from '../mock/data'
 const configState = vi.hoisted(() => ({
   functionsUrl: 'https://fn.example',
   anonKey: 'anon-key-123',
+  // CYJ-128: these suites navigate Landing → Lobby → Enter Room through the
+  // Quick Play entry, i.e. they exercise the flag-ON (pre-CYJ-128) behavior.
+  idiomChainEnabled: true,
 }))
 vi.mock('../config', () => ({
   get FUNCTIONS_URL() {
@@ -23,6 +26,9 @@ vi.mock('../config', () => ({
   },
   get SUPABASE_ANON_KEY() {
     return configState.anonKey
+  },
+  get IDIOM_CHAIN_ENABLED() {
+    return configState.idiomChainEnabled
   },
 }))
 
@@ -149,6 +155,7 @@ afterEach(async () => {
   })
   vi.unstubAllGlobals()
   configState.functionsUrl = 'https://fn.example'
+  configState.idiomChainEnabled = true
 })
 
 describe('session navigation — cached /me across screens (CYJ-26)', () => {

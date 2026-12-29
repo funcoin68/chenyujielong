@@ -6,6 +6,7 @@ import PinyinPop from '../PinyinPop'
 import WordFactory from '../WordFactory'
 import DictationPro from '../DictationPro'
 import ReadingNook from '../ReadingNook'
+import { IDIOM_CHAIN_ENABLED } from '../../config'
 
 interface Game {
   id: string
@@ -308,6 +309,24 @@ export function GamePlaza({
               >
                 Play
               </button>
+            ) : g.id === 'chain' ? (
+              // CYJ-128: Idiom Chain is gated behind the IDIOM_CHAIN_ENABLED
+              // flag (default OFF). Flag ON keeps the pre-CYJ-125 /idioms
+              // click-through; flag OFF renders a dimmed, non-navigating
+              // control (a span — no href, no handler) so the entry point is
+              // visibly disabled rather than silently missing.
+              IDIOM_CHAIN_ENABLED ? (
+                <a href="/idioms" className="push-btn lz-game-btn">
+                  Play multiplayer
+                </a>
+              ) : (
+                <span
+                  aria-disabled="true"
+                  className="push-btn lz-game-btn lz-game-btn--disabled"
+                >
+                  Play multiplayer
+                </span>
+              )
             ) : g.status === 'live' ? (
               <a href="/idioms" className="push-btn lz-game-btn">
                 Play multiplayer
