@@ -44,3 +44,17 @@ describe('FUNCTIONS_URL resolution (CYJ-10)', () => {
     expect(FUNCTIONS_URL).toBe('')
   })
 })
+
+describe('IDIOM_CHAIN_ENABLED (CYJ-128)', () => {
+  it('defaults to OFF when VITE_IDIOM_CHAIN_ENABLED is unset', async () => {
+    vi.stubEnv('VITE_IDIOM_CHAIN_ENABLED', undefined)
+    const { IDIOM_CHAIN_ENABLED } = await loadConfig()
+    expect(IDIOM_CHAIN_ENABLED).toBe(false)
+  })
+
+  it('is ON when VITE_IDIOM_CHAIN_ENABLED is "true"', async () => {
+    vi.stubEnv('VITE_IDIOM_CHAIN_ENABLED', 'true')
+    const { IDIOM_CHAIN_ENABLED } = await loadConfig()
+    expect(IDIOM_CHAIN_ENABLED).toBe(true)
+  })
+})
