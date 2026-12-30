@@ -41,6 +41,9 @@ env:
 # TERM) now guarantees the step exits before the hard kill, and a bounded
 # continuation loop (max 3 budgets, then Needs human refinement) keeps fixing
 # as fresh rounds on the preserved branch instead of one unbounded burn.
+# v4.14 bug #51 (run 52802045599): the watchdog fired on time but the step
+# still died — the runner's `bash -eo pipefail` aborted at the failing pipeline
+# before the rc handling ran. The pipeline is now wrapped in set +e / set -e.
 name: stage5-implement
 on:
   workflow_dispatch:
@@ -129,6 +132,12 @@ jobs:
           # a stubborn CLI 60s later. 5m of margin keeps us clear of the 45m
           # hard kill so the log flushes and the handoff steps below run.
           SOFT_S=$(( 40 * 60 ))
+          # bug #51: the runner shell runs with -eo pipefail, so when this
+          # pipeline exits 124 (watchdog TERM), errexit would abort the step AT
+          # THE PIPELINE — before the rc handling below (run 52802045599: the
+          # watchdog fired on time, the step still died, the continuation never
+          # dispatched). Disable errexit around the pipeline, capture, re-enable.
+          set +e
           timeout --signal=TERM --kill-after=60s "$SOFT_S" \
             claude -p --permission-mode bypassPermissions --model "${{ vars.FRONTIER_MODEL || 'kimi-for-coding' }}" \
               --append-system-prompt "$(cat agent/implementation-instructions.md)" \
@@ -136,6 +145,7 @@ jobs:
           APPROVED PROPOSAL (your spec):
           $(cat /tmp/proposal.md)" 2>&1 | tee /tmp/implement.log   # bug #40: tee so the empty-diff path can dump what the agent actually did
           RC=${PIPESTATUS[0]}
+          set -e
           echo "claude exit code: $RC (124 = TERM at soft budget, 137 = SIGKILL backstop)"
           if [ "$RC" -eq 124 ] || [ "$RC" -eq 137 ]; then
             echo "::warning::implement hit the 40m soft budget — partial work is preserved by the next step and a bounded continuation round keeps fixing (bug #50)"
