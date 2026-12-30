@@ -245,7 +245,7 @@ describe('awardXpDecision (CYJ-84 AC #5 — server-derived CharQuest set difficu
         completed: false,
         characters: [],
         complexities: [],
-        storyId: '11111111-2222-3333-4444-555555555555',
+        storyId: STORY,
         storyTier: 5,
       }),
     ).toEqual({ setKey: null, setDifficulty: null, xpAwarded: 0 })
