@@ -217,7 +217,6 @@ describe('awardXpDecision (CYJ-84 AC #5 — server-derived CharQuest set difficu
   })
 
   it('awards 15 / 25 / 40 XP for completed reading_nook rounds by story tier, with the story id as set_key (CYJ-127)', () => {
-    const STORY = '11111111-2222-3333-4444-555555555555'
     for (const [tier, difficulty, xp] of [
       [1, 'easy', 15],
       [2, 'easy', 15],
