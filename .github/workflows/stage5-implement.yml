@@ -36,12 +36,18 @@ env:
 # /tmp/implement.log uploads as an artifact on every outcome, and a final
 # preserve step pushes partial work to agent/<ticket> whenever the normal push
 # didn't run, so the bug-#21 resume path continues instead of restarting.
+# v4.13 bug #50 (run 52766591802): the CLI hung INSIDE one stalled call —
+# 45m, zero file changes, turn cap never fired. A 40m soft watchdog (timeout
+# TERM) now guarantees the step exits before the hard kill, and a bounded
+# continuation loop (max 3 budgets, then Needs human refinement) keeps fixing
+# as fresh rounds on the preserved branch instead of one unbounded burn.
 name: stage5-implement
 on:
   workflow_dispatch:
     inputs:
       ticket_key:          { required: true, type: string }
       proposal_comment_id: { required: true, type: string }
+      round:               { required: false, type: string, default: "0" }   # bug #50: continuation-round counter
 
 permissions: { contents: read }   # GITHUB_TOKEN stays read-only; push uses AGENT_PUSH_TOKEN (agent/* only)
 
@@ -101,7 +107,8 @@ jobs:
           python scripts/verify_pinned.py "${{ inputs.ticket_key }}" /tmp/proposal.md
           python scripts/assemble_context.py /tmp/ticket.json > /tmp/context.md
 
-      - name: Implement (kimi-for-coding, normal mode, hard timeout)
+      - id: implement
+        name: Implement (kimi-for-coding, normal mode, soft budget + hard backstop)
         if: steps.dup.outputs.exists != 'true'
         env:
           ANTHROPIC_BASE_URL: https://api.kimi.ai/coding
@@ -109,14 +116,33 @@ jobs:
           CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1"
           # bug #49: cap the agentic loop so a stuck agent stops in minutes at a
           # graceful turn-cap result instead of burning the full budget to the
-          # 45m SIGKILL (run 52545924802). This is the NORMAL bound; the hard
-          # timeout below survives only as a backstop for hung network calls.
+          # 45m SIGKILL (run 52545924802). This is the NORMAL bound; the soft
+          # watchdog below survives as the backstop for hung network calls,
+          # which turn caps cannot interrupt (run 52766591802: 45m, zero file
+          # changes — one stalled call from the start).
           CLAUDE_CODE_MAX_TURNS: "${{ vars.MAX_IMPLEMENT_TURNS || '100' }}"
         timeout-minutes: 45
         run: |
-          claude -p --permission-mode bypassPermissions --model "${{ vars.FRONTIER_MODEL || 'kimi-for-coding' }}"             --append-system-prompt "$(cat agent/implementation-instructions.md)"             "$(cat /tmp/context.md)
+          set -o pipefail
+          # bug #50: OS-level soft watchdog INSIDE the step. TERM at the 40m
+          # budget guarantees termination even mid-call; --kill-after SIGKILLs
+          # a stubborn CLI 60s later. 5m of margin keeps us clear of the 45m
+          # hard kill so the log flushes and the handoff steps below run.
+          SOFT_S=$(( 40 * 60 ))
+          timeout --signal=TERM --kill-after=60s "$SOFT_S" \
+            claude -p --permission-mode bypassPermissions --model "${{ vars.FRONTIER_MODEL || 'kimi-for-coding' }}" \
+              --append-system-prompt "$(cat agent/implementation-instructions.md)" \
+              "$(cat /tmp/context.md)
           APPROVED PROPOSAL (your spec):
           $(cat /tmp/proposal.md)" 2>&1 | tee /tmp/implement.log   # bug #40: tee so the empty-diff path can dump what the agent actually did
+          RC=${PIPESTATUS[0]}
+          echo "claude exit code: $RC (124 = TERM at soft budget, 137 = SIGKILL backstop)"
+          if [ "$RC" -eq 124 ] || [ "$RC" -eq 137 ]; then
+            echo "::warning::implement hit the 40m soft budget — partial work is preserved by the next step and a bounded continuation round keeps fixing (bug #50)"
+            echo "budget_exhausted=true" >> "$GITHUB_OUTPUT"
+            exit 0   # planned budget boundary, not a failure
+          fi
+          exit "$RC"
 
       - name: Upload implement log (debug evidence)
         if: always()                    # bug #49: killed steps lose /tmp with the runner
@@ -128,13 +154,13 @@ jobs:
           if-no-files-found: ignore
 
       - name: Run repo verification
-        if: steps.dup.outputs.exists != 'true'
+        if: ${{ steps.dup.outputs.exists != 'true' && steps.implement.outputs.budget_exhausted != 'true' }}
         run: |
           ${{ vars.TEST_COMMAND || 'npm test' }}
           ${{ vars.LINT_COMMAND || 'npm run lint' }}
 
       - name: "Containment: revert any .github/ edits (bug #32)"
-        if: steps.dup.outputs.exists != 'true'
+        if: ${{ steps.dup.outputs.exists != 'true' && steps.implement.outputs.budget_exhausted != 'true' }}
         run: |
           # Agents never touch pipeline infrastructure. The AGENT_PUSH_TOKEN lacks
           # the workflow scope, so a push carrying .github/ changes is rejected
@@ -147,7 +173,7 @@ jobs:
 
       - id: push
         name: Push branch + open PR
-        if: steps.dup.outputs.exists != 'true'
+        if: ${{ steps.dup.outputs.exists != 'true' && steps.implement.outputs.budget_exhausted != 'true' }}
         env:
           GH_TOKEN: ${{ secrets.AGENT_PUSH_TOKEN }}
           JIRA_BASE_URL: ${{ vars.JIRA_BASE_URL }}
@@ -205,3 +231,18 @@ jobs:
           git commit -m "wip: ${{ inputs.ticket_key }} partial agent run (preserved after failure)"
           git push -u origin "agent/${{ inputs.ticket_key }}"
           echo "::warning::Partial agent work pushed to agent/${{ inputs.ticket_key }} — re-dispatch stage5-implement to RESUME from it (bug #21). Do not restart from scratch."
+
+      - name: Continue implementation (bounded) or hand to human
+        if: ${{ always() && steps.dup.outputs.exists != 'true' && steps.implement.outputs.budget_exhausted == 'true' && steps.push.conclusion != 'success' }}
+        env:
+          DISPATCH_TOKEN: ${{ secrets.DISPATCH_TOKEN }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TICKET: ${{ inputs.ticket_key }}
+          PROPOSAL_COMMENT_ID: ${{ inputs.proposal_comment_id }}
+          ROUND: ${{ inputs.round }}
+          JIRA_BASE_URL: ${{ vars.JIRA_BASE_URL }}
+          JIRA_USER_EMAIL: ${{ vars.JIRA_USER_EMAIL }}
+          JIRA_TOKEN: ${{ secrets.JIRA_TOKEN }}
+        run: python scripts/continue_implement.py
+        # bug #50: only fires when the soft watchdog cut the run AND no PR was
+        # opened. Round cap (3 budgets total) lives in continue_implement.py.
