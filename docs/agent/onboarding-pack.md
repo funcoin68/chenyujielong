@@ -2,7 +2,7 @@
 <!-- GENERATED FILE — do not edit by hand. Narrative sections come from
      docs/agent/pack-curated.md; mechanical sections from git. Regenerate:
      python scripts/build_context_pack.py (nightly workflow opens the PR). -->
-<!-- source commit: a32b298 · generated: 2026-12-29 · pack owner: funcoin68 -->
+<!-- source commit: 66fd873 · generated: 2026-12-30 · pack owner: funcoin68 -->
 
 ## 0. Mission
 成语接龙 (Chinese idiom-chain) multiplayer web game — players take turns
@@ -111,15 +111,15 @@ Trust the mechanical migrations list below over this prose.
 
 ## 7. Hotspots & ownership
 App code (most-changed first, last 90d — high churn = review carefully, keep tests close):
-- `src/screens/landing/Landing.test.tsx` — 69 commits
-- `src/screens/Lobby.tsx` — 26 commits
-- `src/screens/landing/Landing.css` — 26 commits
-- `src/screens/Lobby.test.tsx` — 23 commits
+- `src/screens/landing/Landing.test.tsx` — 70 commits
+- `src/screens/Lobby.tsx` — 27 commits
+- `src/screens/landing/Landing.css` — 27 commits
+- `src/screens/Lobby.test.tsx` — 24 commits
 - `src/lib/charquest/nextSetDecision.test.ts` — 23 commits
 - `supabase/functions/char-quest/index.ts` — 19 commits
 - `src/screens/landing/CharQuest.tsx` — 19 commits
+- `src/screens/landing/GamePlaza.tsx` — 18 commits
 - `src/screens/PinyinPop.test.tsx` — 18 commits
-- `src/screens/landing/GamePlaza.tsx` — 17 commits
 - `supabase/functions/room-authority/index.ts` — 17 commits
 - `src/screens/landing/Landing.tsx` — 16 commits
 - `src/screens/landing/ForParents.test.tsx` — 15 commits
@@ -128,7 +128,7 @@ App code (most-changed first, last 90d — high churn = review carefully, keep t
 - `src/App.tsx` — 12 commits
 
 Pipeline infrastructure (churn here = pipeline debugging, not app risk):
-- `docs/agent/onboarding-pack.md` — 18 commits
+- `docs/agent/onboarding-pack.md` — 19 commits
 - `.github/workflows/stage5-implement.yml` — 11 commits
 - `scripts/post_proposal.py` — 9 commits
 - `.github/workflows/stage7-fix.yml` — 9 commits
@@ -137,6 +137,10 @@ Pipeline infrastructure (churn here = pipeline debugging, not app risk):
 Ownership: single service `idiom-game` (repo-registry.yaml), owner funcoin68, risk tier 3. `.github/workflows/` is human-owned — workflow diffs from an agent are auto-reverted.
 
 ## 8. Recent decisions (rolling, last 90 days, from git log)
+- 2026-12-29 — CYJ-128 checkpoint 3: gate the Lobby Quick Play entry behind the flag
+- 2026-12-29 — CYJ-128 checkpoint 2: gate the Landing plaza Idiom Chain card behind the flag
+- 2026-12-29 — CYJ-128 checkpoint 1: failing-first config tests + IDIOM_CHAIN_ENABLED flag (default OFF)
+- 2026-12-29 — chore: regenerate onboarding pack (2026-12-29)
 - 2026-12-28 — agent: address review comments (round 1)
 - 2026-12-28 — CYJ-126 checkpoint 4: weeks_back RPC parameter — migration + Edge Function parse (400 on bad input)
 - 2026-12-28 — CYJ-126 checkpoint 3: Last week control + in-card report view (WeeklyQuestCard/LastWeekReport/WeeklyQuestRows)
@@ -153,10 +157,6 @@ Ownership: single service `idiom-game` (repo-registry.yaml), owner funcoin68, ri
 - 2026-12-26 — CYJ-122 checkpoint 1: failing-first tests — weekly card rounding/streak/row-mapping, fetchWeeklyProgress contract, ForParents guest/signed-in/boundary suites
 - 2026-12-26 — agent: address review comments (round 1)
 - 2026-12-26 — CYJ-121 checkpoint 2: hero headline EN+CN, HowItWorks reading framing, footer tagline
-- 2026-12-26 — CYJ-121 checkpoint 1: failing-first tests — hero headline EN+CN, parent pain-point copy, reading-first idle lock
-- 2026-12-26 — CYJ-120 checkpoint 2: back-to-Landing link in the lobby header via the existing btn-text primitive
-- 2026-12-26 — CYJ-120 checkpoint 1: failing-first tests — lobby header must render a back-to-Landing affordance whose click navigates to /
-- 2026-12-26 — CYJ-119 checkpoint 3: Landing + Lobby subscribe to onSessionChange — in-place flip to guest state on sign-out
 
 ## 9. Open risks / known debt
 - Persistence exists for AUTH only (users/sessions): game state is still
