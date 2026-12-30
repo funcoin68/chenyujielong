@@ -1,165 +1,273 @@
 /**
- * Reading Nook 阅读小书屋 logic (CYJ-109). Client-only fixtures + selection:
- * no network, storage, speech, or timers; randomness is injectable for
- * deterministic tests (buildDictationRun precedent). pickReadingSet validates
- * the deck loudly — a malformed fixture throws instead of silently starting a
- * short or broken session (rule 12). Never shared with Deno.
+ * Reading Nook 阅读小书屋 rule logic (CYJ-127). Transport-free so Vitest and
+ * the Deno Edge Function share it verbatim (explicit .ts extensions): XP →
+ * tier resolution, story/question validation, story selection, and the
+ * POST /result payload parser. Replaces CYJ-109's client-only fixture deck
+ * (no "never shared with Deno" constraint anymore) — content lives in the
+ * reading_nook_* Postgres tables seeded by migration
+ * 20261230000002_reading_nook_seed.sql, and every malformed payload is a
+ * loud throw / {ok:false}, never a silent half-session (rule 12).
  */
+import { LEVEL_THRESHOLDS, MAX_XP } from './progress/learnerLevel.ts'
+
+/** Questions per story, keyed by complexity tier (DB CHECK + deferred trigger enforce the same counts). */
+export const QUESTION_COUNT_BY_TIER = { 1: 2, 2: 3, 3: 4, 4: 4, 5: 5, 6: 6 } as const
+export const READING_NOOK_TIER_MIN = 1
+export const READING_NOOK_TIER_MAX = 6
+export const READING_NOOK_OPTIONS_PER_QUESTION = 4
 
 export interface ReadingQuestion {
-  /** Comprehension question about the passage, in Chinese. */
+  /** 1-based slot within the story; POST /result keys are q1..qN by position. */
+  position: number
+  /** Comprehension question about the passage, in Chinese only. */
   prompt: string
   /** Answer choices; the correct one sits at correctIndex. */
   options: readonly string[]
-  /** Index into options of the correct answer. */
+  /** Index into options of the correct answer (0–3). */
   correctIndex: number
 }
 
-export interface ReadingSet {
+/** A validated story with its questions, as served by GET /story. */
+export interface ReadingStory {
   id: string
   title: string
-  passage: string
+  body: string
+  tier: number
   questions: readonly ReadingQuestion[]
 }
 
-export const READING_NOOK_SET_COUNT = 3
-export const READING_NOOK_QUESTIONS_PER_SET = 3
+// The AC's no-pinyin / no-English rule as one testable invariant: any Latin
+// letter anywhere in served content is malformed (migration CHECK constraints
+// enforce the same regex in the DB; CJK punctuation and digits pass).
+const LATIN_RE = /[A-Za-z]/
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+const SCORE_PATTERN = /^\d+\/\d+$/
 
-export const READING_NOOK_SETS: readonly ReadingSet[] = [
-  {
-    id: 'school-day',
-    title: '小明的学校',
-    passage: '小明每天早上去学校。他最喜欢上语文课，因为可以读很多有趣的故事。放学后，他和同学一起踢足球。',
-    questions: [
-      {
-        prompt: '小明最喜欢什么课？',
-        options: ['语文课', '数学课', '英语课', '体育课'],
-        correctIndex: 0,
-      },
-      {
-        prompt: '放学以后，小明做什么？',
-        options: ['和同学一起踢足球', '回家看电视', '去图书馆看书', '在家弹钢琴'],
-        correctIndex: 0,
-      },
-      {
-        prompt: '小明什么时候去学校？',
-        options: ['每天早上', '中午', '下午', '晚上'],
-        correctIndex: 0,
-      },
-    ],
-  },
-  {
-    id: 'birthday-cake',
-    title: '小红的生日',
-    passage: '今天是小红的生日。妈妈给她做了一个大蛋糕，上面有五根蜡烛。晚上，全家人一起为她唱生日歌，小红开心极了。',
-    questions: [
-      {
-        prompt: '谁给小红做了蛋糕？',
-        options: ['妈妈', '爸爸', '奶奶', '姐姐'],
-        correctIndex: 0,
-      },
-      {
-        prompt: '蛋糕上面有什么？',
-        options: ['五根蜡烛', '七根蜡烛', '很多水果', '一朵花'],
-        correctIndex: 0,
-      },
-      {
-        prompt: '小红的心情怎么样？',
-        options: ['开心极了', '有点难过', '非常生气', '很害怕'],
-        correctIndex: 0,
-      },
-    ],
-  },
-  {
-    id: 'kitten-and-goldfish',
-    title: '小猫和金鱼',
-    passage: '我家有一只小猫，它叫花花。花花最喜欢趴在鱼缸旁边看金鱼游来游去。有一天，金鱼跳出水面，花花吓得跑开了。',
-    questions: [
-      {
-        prompt: '小猫叫什么名字？',
-        options: ['花花', '白白', '咪咪', '球球'],
-        correctIndex: 0,
-      },
-      {
-        prompt: '花花最喜欢看什么？',
-        options: ['金鱼游来游去', '小鸟飞来飞去', '蝴蝶在花丛中飞', '小狗跑来跑去'],
-        correctIndex: 0,
-      },
-      {
-        prompt: '金鱼跳出水面以后，花花怎么样了？',
-        options: ['吓得跑开了', '高兴地跳了起来', '静静地睡着了', '把金鱼吃了'],
-        correctIndex: 0,
-      },
-    ],
-  },
-]
+/**
+ * CYJ-127 tier curve: the learner's whole level (CYJ-110 threshold table,
+ * reused — rule 7, no invented second curve) IS the tier, capped at 6.
+ * Bands: 0–99 → 1, 100–249 → 2, 250–449 → 3, 450–699 → 4, 700–1199 → 5,
+ * 1200+ → 6. Every non-negative XP resolves to a tier; non-finite input
+ * clamps to 0 exactly like learnerLevelForXp.
+ */
+export function readingNookTierForXp(totalXp: number): number {
+  const clamped = Number.isFinite(totalXp) ? Math.min(MAX_XP, Math.max(0, Math.round(totalXp))) : 0
+  let level = 1
+  for (const threshold of LEVEL_THRESHOLDS) {
+    if (clamped >= threshold) level += 1
+  }
+  return Math.min(READING_NOOK_TIER_MAX, level)
+}
 
-function isValidQuestion(question: unknown, seenPrompts: Set<string>): question is ReadingQuestion {
-  if (typeof question !== 'object' || question === null) return false
+function assertChineseOnly(label: string, value: string): void {
+  if (LATIN_RE.test(value)) {
+    throw new Error(`${label} must be Chinese only — no pinyin or English text`)
+  }
+}
+
+function validateQuestion(question: unknown, expectedPosition: number): ReadingQuestion {
+  if (typeof question !== 'object' || question === null) {
+    throw new Error('every question must be an object')
+  }
   const q = question as Record<string, unknown>
   if (
-    typeof q.prompt !== 'string' ||
-    q.prompt.trim().length === 0 ||
-    seenPrompts.has(q.prompt) ||
-    !Array.isArray(q.options) ||
-    q.options.length < 2 ||
-    q.options.some((o) => typeof o !== 'string' || o.trim().length === 0) ||
-    new Set(q.options).size !== q.options.length ||
+    typeof q.position !== 'number' ||
+    !Number.isInteger(q.position) ||
+    q.position !== expectedPosition
+  ) {
+    throw new Error(
+      `question positions must run 1..N in order — expected position ${expectedPosition}`,
+    )
+  }
+  if (typeof q.prompt !== 'string' || q.prompt.trim().length === 0) {
+    throw new Error('question prompt must be non-empty')
+  }
+  assertChineseOnly('question prompt', q.prompt)
+  if (!Array.isArray(q.options) || q.options.length !== READING_NOOK_OPTIONS_PER_QUESTION) {
+    throw new Error(`every question needs exactly ${READING_NOOK_OPTIONS_PER_QUESTION} options`)
+  }
+  if (q.options.some((o) => typeof o !== 'string' || o.trim().length === 0)) {
+    throw new Error('question options must be non-empty text')
+  }
+  if (new Set(q.options).size !== q.options.length) {
+    throw new Error('question options must be distinct')
+  }
+  for (const option of q.options) {
+    assertChineseOnly('question option', option as string)
+  }
+  if (
     typeof q.correctIndex !== 'number' ||
     !Number.isInteger(q.correctIndex) ||
     q.correctIndex < 0 ||
-    q.correctIndex >= q.options.length
+    q.correctIndex >= READING_NOOK_OPTIONS_PER_QUESTION
   ) {
-    return false
+    throw new Error(`correctIndex must be an integer in 0..${READING_NOOK_OPTIONS_PER_QUESTION - 1}`)
   }
-  seenPrompts.add(q.prompt)
-  return true
-}
-
-function isValidSet(set: unknown, seenIds: Set<string>): set is ReadingSet {
-  if (typeof set !== 'object' || set === null) return false
-  const s = set as Record<string, unknown>
-  if (
-    typeof s.id !== 'string' ||
-    s.id.trim().length === 0 ||
-    seenIds.has(s.id) ||
-    typeof s.title !== 'string' ||
-    s.title.trim().length === 0 ||
-    typeof s.passage !== 'string' ||
-    s.passage.trim().length === 0 ||
-    !Array.isArray(s.questions)
-  ) {
-    return false
+  return {
+    position: q.position,
+    prompt: q.prompt,
+    options: Object.freeze([...(q.options as string[])]),
+    correctIndex: q.correctIndex,
   }
-  seenIds.add(s.id)
-  const seenPrompts = new Set<string>()
-  const valid = s.questions.filter((q) => isValidQuestion(q, seenPrompts))
-  return valid.length === s.questions.length && valid.length === READING_NOOK_QUESTIONS_PER_SET
 }
 
 /**
- * Randomly selects ONE passage set for a session. Validates the whole deck
- * first and throws loudly on anything malformed — exactly three sets, each
- * with a non-empty passage and exactly three distinct questions with distinct
- * options and an in-range correctIndex (rule 12).
+ * Validates one story payload (DB row + joined questions, or a GET /story
+ * wire body). Throws loudly on anything malformed: empty text, Latin letters
+ * (pinyin/English), tier outside 1–6, a question count that does not match
+ * the tier, non-contiguous positions, not-exactly-4 or duplicate options, or
+ * an out-of-range correctIndex.
  */
-export function pickReadingSet(
-  sets: readonly ReadingSet[] = READING_NOOK_SETS,
+export function validateStory(input: unknown): ReadingStory {
+  if (typeof input !== 'object' || input === null) {
+    throw new Error('story must be an object')
+  }
+  const s = input as Record<string, unknown>
+  if (typeof s.id !== 'string' || s.id.trim().length === 0) {
+    throw new Error('story id must be non-empty text')
+  }
+  if (typeof s.title !== 'string' || s.title.trim().length === 0) {
+    throw new Error('story title must be non-empty')
+  }
+  assertChineseOnly('story title', s.title)
+  if (typeof s.body !== 'string' || s.body.trim().length === 0) {
+    throw new Error('story body must be non-empty')
+  }
+  assertChineseOnly('story body', s.body)
+  if (
+    typeof s.tier !== 'number' ||
+    !Number.isInteger(s.tier) ||
+    s.tier < READING_NOOK_TIER_MIN ||
+    s.tier > READING_NOOK_TIER_MAX
+  ) {
+    throw new Error(`story tier must be an integer in ${READING_NOOK_TIER_MIN}..${READING_NOOK_TIER_MAX}`)
+  }
+  const expectedCount = QUESTION_COUNT_BY_TIER[s.tier as keyof typeof QUESTION_COUNT_BY_TIER]
+  if (!Array.isArray(s.questions) || s.questions.length !== expectedCount) {
+    throw new Error(`a tier ${s.tier} story needs exactly ${expectedCount} questions`)
+  }
+  const questions = s.questions.map((q, i) => validateQuestion(q, i + 1))
+  return { id: s.id, title: s.title, body: s.body, tier: s.tier, questions }
+}
+
+/**
+ * Uniformly picks ONE story from a tier's candidate pool (pickReadingSet
+ * precedent, CYJ-109). Validates every candidate first and throws loudly on
+ * an empty pool, a story from another tier sneaking in, or any malformed
+ * row — the Edge Function maps the throw to a loud 500, never a 200 with a
+ * null/short story (rule 12). `rand` is injectable for deterministic tests.
+ */
+export function pickStory(
+  candidates: readonly unknown[],
+  tier: number,
   rand: () => number = Math.random,
-): ReadingSet {
-  if (!Array.isArray(sets) || sets.length !== READING_NOOK_SET_COUNT) {
-    throw new Error(
-      `Reading Nook needs exactly ${READING_NOOK_SET_COUNT} passage sets, got ${
-        Array.isArray(sets) ? sets.length : 'none'
-      }`,
-    )
+): ReadingStory {
+  if (
+    !Number.isInteger(tier) ||
+    tier < READING_NOOK_TIER_MIN ||
+    tier > READING_NOOK_TIER_MAX
+  ) {
+    throw new Error(`tier must be an integer in ${READING_NOOK_TIER_MIN}..${READING_NOOK_TIER_MAX}`)
   }
-  const seenIds = new Set<string>()
-  if (sets.some((set) => !isValidSet(set, seenIds))) {
-    throw new Error(
-      'Reading Nook passage sets are malformed — every set needs a non-empty passage and exactly 3 distinct questions with distinct options and an in-range correctIndex',
-    )
+  if (!Array.isArray(candidates) || candidates.length === 0) {
+    throw new Error(`Reading Nook has no stories for tier ${tier}`)
   }
-  const index = Math.min(sets.length - 1, Math.floor(rand() * sets.length))
-  return sets[index]
+  const stories = candidates.map(validateStory)
+  if (stories.some((story) => story.tier !== tier)) {
+    throw new Error(`the tier ${tier} story pool contains a story from another tier`)
+  }
+  const index = Math.min(stories.length - 1, Math.floor(rand() * stories.length))
+  return stories[index]
+}
+
+export interface ParsedReadingNookResult {
+  story_id: string
+  timestamp: string
+  /** q1..qN (N = the story's tier question count) mapped to 'y' | 'n'. */
+  result: Record<string, 'y' | 'n'>
+  score: string
+}
+
+export type ParseReadingNookResultBodyResult =
+  | { ok: true; result: ParsedReadingNookResult }
+  | { ok: false; reason: string }
+
+// The server knows the story's tier, so the expected key set is exact —
+// anything else is a 400, never a DB error or a silently partial save.
+const MAX_QUESTIONS_PER_RESULT = 50
+
+/**
+ * Validates the POST /result payload: { story_id, timestamp, result, score }.
+ * result keys must be EXACTLY q1..qN where N is the story's tier question
+ * count (the Edge Function passes it in after verifying the story row), each
+ * value 'y'|'n', and score must agree ("N/M" with N = the 'y' count, M = the
+ * key count) so a stored row can never contradict its own payload.
+ */
+export function parseReadingNookResultBody(
+  input: unknown,
+  expectedCount: number,
+): ParseReadingNookResultBodyResult {
+  if (
+    typeof expectedCount !== 'number' ||
+    !Number.isInteger(expectedCount) ||
+    expectedCount < 1 ||
+    expectedCount > MAX_QUESTIONS_PER_RESULT
+  ) {
+    return { ok: false, reason: 'question count is invalid' }
+  }
+  if (typeof input !== 'object' || input === null || Array.isArray(input)) {
+    return { ok: false, reason: 'request body must be a JSON object' }
+  }
+  const body = input as Record<string, unknown>
+
+  if (typeof body.story_id !== 'string' || !UUID_RE.test(body.story_id)) {
+    return { ok: false, reason: 'story_id must be a story uuid' }
+  }
+
+  if (
+    typeof body.timestamp !== 'string' ||
+    body.timestamp === '' ||
+    Number.isNaN(Date.parse(body.timestamp))
+  ) {
+    return { ok: false, reason: 'timestamp must be a parseable date string' }
+  }
+
+  if (typeof body.result !== 'object' || body.result === null || Array.isArray(body.result)) {
+    return { ok: false, reason: "result must be an object mapping each question to 'y' or 'n'" }
+  }
+  const entries = Object.entries(body.result as Record<string, unknown>)
+  if (entries.length !== expectedCount) {
+    return {
+      ok: false,
+      reason: `result must map exactly ${expectedCount} questions (q1..q${expectedCount})`,
+    }
+  }
+  const expectedKeys = new Set(Array.from({ length: expectedCount }, (_, i) => `q${i + 1}`))
+  const result: Record<string, 'y' | 'n'> = {}
+  for (const [key, outcome] of entries) {
+    if (!expectedKeys.has(key)) {
+      return { ok: false, reason: `result keys must be exactly q1..q${expectedCount}` }
+    }
+    if (outcome !== 'y' && outcome !== 'n') {
+      return { ok: false, reason: "each result value must be 'y' or 'n'" }
+    }
+    result[key] = outcome
+  }
+
+  if (typeof body.score !== 'string' || !SCORE_PATTERN.test(body.score)) {
+    return { ok: false, reason: 'score must be text in "N/M" form (e.g. "3/4")' }
+  }
+  const [correct, total] = body.score.split('/').map(Number)
+  const yCount = entries.filter(([, outcome]) => outcome === 'y').length
+  if (correct !== yCount || total !== expectedCount) {
+    return {
+      ok: false,
+      reason: `score must match the result object (${yCount}/${expectedCount})`,
+    }
+  }
+
+  return {
+    ok: true,
+    result: { story_id: body.story_id, timestamp: body.timestamp, result, score: body.score },
+  }
 }

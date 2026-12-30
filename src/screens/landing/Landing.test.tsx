@@ -3863,11 +3863,11 @@ describe('CYJ-104 Game Plaza Dictation Pro', () => {
   })
 })
 
-// ---- CYJ-109: Reading Nook flips from Coming soon to a live local
-// reading-comprehension mock in the shared locked Modal (CYJ-104 Dictation
-// Pro pattern); the route stays a deep link only. ----
+// ---- CYJ-109/CYJ-127: Reading Nook is a live, real backed quest in the
+// shared locked Modal (CYJ-104 Dictation Pro pattern); the route stays a
+// deep link only. Guests see the sign-in panel inside the modal. ----
 
-describe('CYJ-109 Game Plaza Reading Nook', () => {
+describe('CYJ-109/CYJ-127 Game Plaza Reading Nook', () => {
   function findButton(root: ParentNode, label: string) {
     return Array.from(root.querySelectorAll('button')).find(
       (b) => b.textContent?.trim() === label,
@@ -3906,7 +3906,7 @@ describe('CYJ-109 Game Plaza Reading Nook', () => {
     return container
   }
 
-  it('AC #1: the single Reading Nook card is live and Play opens the locked modal showing the start view', async () => {
+  it('AC #1: the single Reading Nook card is live and Play opens the locked modal showing the guest sign-in panel', async () => {
     const container = await renderWithReadingRoute('/')
     await flushMicrotasks()
 
@@ -3915,7 +3915,8 @@ describe('CYJ-109 Game Plaza Reading Nook', () => {
     const card = cards[0]
     expect(card.querySelector('.game-chip')?.textContent).toBe('Live')
     expect(findButton(card, 'Notify me')).toBeUndefined()
-    // Local-only game: Play is NOT gated on the session check resolving.
+    // Play is NOT gated on the session check resolving — the screen's own
+    // boot resolves the session and renders the guest panel inside the modal.
     const play = findButton(card, 'Play')!
     expect(play).toBeDefined()
     expect(play.disabled).toBe(false)
@@ -3930,9 +3931,10 @@ describe('CYJ-109 Game Plaza Reading Nook', () => {
     expect(dialog).not.toBeNull()
     expect(dialog.querySelector('.modal-title')?.textContent).toBe('Reading Nook 阅读小书屋')
     expect(dialog.querySelector('.modal-close')).toBeNull()
-    // Start view with the Start reading action.
-    expect(dialog.querySelector('.rn-intro')).not.toBeNull()
-    expect(findButton(dialog, 'Start reading')).toBeDefined()
+    // CYJ-127: signed-out learners get the visible sign-in panel (the old
+    // local start view required a session).
+    expect(dialog.querySelector('.rn-panel')?.textContent).toContain('Sign in to read stories')
+    expect(findButton(dialog, 'Sign in with Google')).toBeDefined()
 
     await act(async () => {
       findButton(dialog, 'End Game')!.click()
@@ -3968,7 +3970,45 @@ describe('CYJ-109 Game Plaza Reading Nook', () => {
     expect(urlOf(container)).toBe('/')
   })
 
-  it('a full session in the modal reaches the results review without any navigation', async () => {
+  it('a full signed-in session in the modal reaches the results review without any navigation', async () => {
+    // CYJ-127: the real quest — signed-in fetch router serving /auth/me, the
+    // story, and the result save.
+    const story = {
+      id: '11111111-2222-3333-4444-555555555555',
+      title: '小明的学校',
+      body: '小明早上去学校。小明最喜欢上语文课。放学后，小明和小红一起踢足球。',
+      tier: 2,
+      questions: [
+        { position: 1, prompt: '谁早上去学校？', options: ['小明', '小红', '小刚', '小燕'], correctIndex: 0 },
+        { position: 2, prompt: '小明最喜欢什么课？', options: ['数学课', '语文课', '英语课', '体育课'], correctIndex: 1 },
+        { position: 3, prompt: '放学后小明做什么？', options: ['看书', '画画', '踢足球', '唱歌'], correctIndex: 2 },
+      ],
+    }
+    let savedResults = 0
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((input: RequestInfo | URL) => {
+        const url = String(input)
+        if (url.endsWith('/auth/me')) {
+          return Promise.resolve(
+            new Response(
+              JSON.stringify({ user: { id: 'u1', email: 'j@example.com', display_name: 'Jane', avatar_url: null } }),
+              { status: 200 },
+            ),
+          )
+        }
+        if (url.endsWith('/reading-nook/story')) {
+          return Promise.resolve(new Response(JSON.stringify({ story }), { status: 200 }))
+        }
+        if (url.endsWith('/reading-nook/result')) {
+          savedResults += 1
+          return Promise.resolve(
+            new Response(JSON.stringify({ recorded: 3, sessionId: 'gr-1', xpAwarded: 25 }), { status: 201 }),
+          )
+        }
+        return Promise.reject(new Error(`unexpected request: ${url}`))
+      }),
+    )
     const container = await renderWithReadingRoute('/')
     await flushMicrotasks()
     await act(async () => {
@@ -3998,8 +4038,13 @@ describe('CYJ-109 Game Plaza Reading Nook', () => {
         for (let i = 0; i < 5; i++) await Promise.resolve()
       })
     }
-    expect(dialog.querySelector('.rn-score')?.textContent).toContain('/')
+    // The modal clicked the first option every time — only question 1's
+    // correct answer sits there, so the fetched round scores 1 / 3.
+    expect(dialog.querySelector('.rn-score')?.textContent).toContain('1 / 3')
     expect(dialog.querySelectorAll('.rn-review-item')).toHaveLength(3)
+    // The finished round saved exactly once through the shared game_results path.
+    expect(savedResults).toBe(1)
+    expect(dialog.querySelector('.rn-save-status')?.textContent).toContain('Results saved')
     // Back to Game Plaza closes the modal back on the landing page.
     await act(async () => {
       findButton(dialog, 'Back to Game Plaza')!.click()

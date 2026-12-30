@@ -10,7 +10,16 @@ const validBody = {
 
 describe('parseResultBody (CYJ-45)', () => {
   it('mirrors the game_type PG enum (new values require a migration)', () => {
-    expect(GAME_TYPES).toEqual(['char_quest', 'pinyin_quest', 'pinyin_pop', 'word_factory', 'dictation_pro'])
+    expect(GAME_TYPES).toEqual([
+      'char_quest',
+      'pinyin_quest',
+      'pinyin_pop',
+      'word_factory',
+      'dictation_pro',
+      // Added by 20261230000000_reading_nook_game_type (CYJ-127); order must
+      // match the PG enum's declaration order.
+      'reading_nook',
+    ])
   })
 
   // CYJ-105: Dictation Pro completed runs persist under their own enum value.
