@@ -30,6 +30,12 @@ env:
 # and hard-failed (PR #6) before a human could paste the real body. open_pr.py now
 # validates a non-empty modules: line BEFORE opening: a missing declaration fails
 # stage 5 loudly here, not as a red CI run minutes later.
+# v4.12 bug #49 (run 52545924802): a looping agent rode the unbounded loop to
+# the 45m SIGKILL and lost everything — no branch push, no log, full re-spend
+# on retry. CLAUDE_CODE_MAX_TURNS now bounds turns (var MAX_IMPLEMENT_TURNS),
+# /tmp/implement.log uploads as an artifact on every outcome, and a final
+# preserve step pushes partial work to agent/<ticket> whenever the normal push
+# didn't run, so the bug-#21 resume path continues instead of restarting.
 name: stage5-implement
 on:
   workflow_dispatch:
@@ -101,11 +107,25 @@ jobs:
           ANTHROPIC_BASE_URL: https://api.kimi.ai/coding
           ANTHROPIC_API_KEY: ${{ secrets.KIMI_CODE_API_KEY }}
           CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1"
+          # bug #49: cap the agentic loop so a stuck agent stops in minutes at a
+          # graceful turn-cap result instead of burning the full budget to the
+          # 45m SIGKILL (run 52545924802). This is the NORMAL bound; the hard
+          # timeout below survives only as a backstop for hung network calls.
+          CLAUDE_CODE_MAX_TURNS: "${{ vars.MAX_IMPLEMENT_TURNS || '100' }}"
         timeout-minutes: 45
         run: |
           claude -p --permission-mode bypassPermissions --model "${{ vars.FRONTIER_MODEL || 'kimi-for-coding' }}"             --append-system-prompt "$(cat agent/implementation-instructions.md)"             "$(cat /tmp/context.md)
           APPROVED PROPOSAL (your spec):
           $(cat /tmp/proposal.md)" 2>&1 | tee /tmp/implement.log   # bug #40: tee so the empty-diff path can dump what the agent actually did
+
+      - name: Upload implement log (debug evidence)
+        if: always()                    # bug #49: killed steps lose /tmp with the runner
+        uses: actions/upload-artifact@v4
+        with:
+          name: stage5-implement-log
+          path: /tmp/implement.log
+          retention-days: 14
+          if-no-files-found: ignore
 
       - name: Run repo verification
         if: steps.dup.outputs.exists != 'true'
@@ -125,7 +145,8 @@ jobs:
             git restore --source=HEAD --staged --worktree -- .github/
           fi
 
-      - name: Push branch + open PR
+      - id: push
+        name: Push branch + open PR
         if: steps.dup.outputs.exists != 'true'
         env:
           GH_TOKEN: ${{ secrets.AGENT_PUSH_TOKEN }}
@@ -157,3 +178,30 @@ jobs:
           git push --force-with-lease -u origin "agent/${{ inputs.ticket_key }}"
           python scripts/open_pr.py --ticket "${{ inputs.ticket_key }}"             --base main --head "agent/${{ inputs.ticket_key }}" --body-file /tmp/pr_body.md   # bug #41: agent-written body; placeholder modules:[] fails the scope guard on arrival
           python scripts/jira_transition.py "${{ inputs.ticket_key }}" "In review"             --comment "Implementation PR opened. Status: In review."
+
+      - name: Preserve partial work (turn-cap / timeout / verify failure)
+        if: ${{ always() && steps.dup.outputs.exists != 'true' && steps.push.conclusion != 'success' }}
+        env:
+          GH_TOKEN: ${{ secrets.AGENT_PUSH_TOKEN }}
+        run: |
+          # bug #49: the agent burned its budget and was killed -> without this
+          # step its work vanish with the runner and the next dispatch restarts
+          # from zero (double spend). Push whatever exists so the bug-#21 resume
+          # path CONTINUES from real progress. .github/ reverted inline: a push
+          # carrying .github/ changes is rejected wholesale (bug #32), which
+          # would fail the preservation push itself.
+          if git status --porcelain -- .github/ | grep .; then
+            echo "::warning::Agent modified .github/ — reverting before preserving."
+            git restore --source=HEAD --staged --worktree -- .github/ 2>/dev/null || true
+            # untracked agent-created .github/ files survive restore — drop them
+            # (containment, bug #32; a push carrying .github/ is rejected wholesale)
+            git clean -fd -- .github/ 2>/dev/null || true
+          fi
+          if [ -z "$(git status --porcelain)" ]; then
+            echo "nothing to preserve (working tree clean — agent made no file changes)"
+            exit 0
+          fi
+          git add -A
+          git commit -m "wip: ${{ inputs.ticket_key }} partial agent run (preserved after failure)"
+          git push -u origin "agent/${{ inputs.ticket_key }}"
+          echo "::warning::Partial agent work pushed to agent/${{ inputs.ticket_key }} — re-dispatch stage5-implement to RESUME from it (bug #21). Do not restart from scratch."
