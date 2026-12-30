@@ -298,14 +298,15 @@ describe('dayRatePercent (CYJ-122 AC #3 tooltips)', () => {
   })
 })
 
-describe('CARD_QUESTS (CYJ-123)', () => {
-  it('lists all five quest rows in GAME_TYPES display order — no Idiom row', () => {
+describe('CARD_QUESTS (CYJ-123, CYJ-127)', () => {
+  it('lists all six quest rows in GAME_TYPES display order — no Idiom row', () => {
     expect(CARD_QUESTS.map((q) => q.label)).toEqual([
       'CharQuest',
       'Pinyin Quest',
       'PinyinPop',
       'Word Factory',
       'DictationPro',
+      'Reading Nook',
     ])
     expect(CARD_QUESTS.map((q) => q.game)).toEqual([
       'char_quest',
@@ -313,6 +314,7 @@ describe('CARD_QUESTS (CYJ-123)', () => {
       'pinyin_pop',
       'word_factory',
       'dictation_pro',
+      'reading_nook',
     ])
   })
 

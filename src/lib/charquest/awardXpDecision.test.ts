@@ -4,9 +4,12 @@ import {
   awardXpDecision,
   canonicalSetKey,
   difficultyForComplexities,
+  readingNookDifficultyForTier,
   sumXpAwarded,
   wordFactoryDifficultyForComplexities,
 } from './awardXpDecision.ts'
+
+const STORY = '11111111-2222-3333-4444-555555555555'
 
 describe('awardXpDecision (CYJ-84 AC #5 — server-derived CharQuest set difficulty)', () => {
   it('prices easy / medium / hard first-time sets at 15 / 25 / 40 XP', () => {
@@ -200,6 +203,65 @@ describe('awardXpDecision (CYJ-84 AC #5 — server-derived CharQuest set difficu
         completed: false,
         characters: ['常常', '打电话'],
         complexities: [1, 3],
+      }),
+    ).toEqual({ setKey: null, setDifficulty: null, xpAwarded: 0 })
+  })
+
+  it('maps Reading Nook tiers 1–6 onto easy / medium / hard bands (CYJ-127)', () => {
+    expect(readingNookDifficultyForTier(1)).toBe('easy')
+    expect(readingNookDifficultyForTier(2)).toBe('easy')
+    expect(readingNookDifficultyForTier(3)).toBe('medium')
+    expect(readingNookDifficultyForTier(4)).toBe('medium')
+    expect(readingNookDifficultyForTier(5)).toBe('hard')
+    expect(readingNookDifficultyForTier(6)).toBe('hard')
+  })
+
+  it('awards 15 / 25 / 40 XP for completed reading_nook rounds by story tier, with the story id as set_key (CYJ-127)', () => {
+    const STORY = '11111111-2222-3333-4444-555555555555'
+    for (const [tier, difficulty, xp] of [
+      [1, 'easy', 15],
+      [2, 'easy', 15],
+      [3, 'medium', 25],
+      [4, 'medium', 25],
+      [5, 'hard', 40],
+      [6, 'hard', 40],
+    ] as const) {
+      expect(
+        awardXpDecision({
+          gameType: 'reading_nook',
+          completed: true,
+          characters: [],
+          complexities: [],
+          storyId: STORY,
+          storyTier: tier,
+        }),
+      ).toEqual({ setKey: STORY, setDifficulty: difficulty, xpAwarded: xp })
+    }
+  })
+
+  it('awards 0 XP and NULL set metadata for an incomplete reading_nook round or a missing story reference (CYJ-127)', () => {
+    expect(
+      awardXpDecision({
+        gameType: 'reading_nook',
+        completed: false,
+        characters: [],
+        complexities: [],
+        storyId: '11111111-2222-3333-4444-555555555555',
+        storyTier: 5,
+      }),
+    ).toEqual({ setKey: null, setDifficulty: null, xpAwarded: 0 })
+    // A missing/invalid story reference can never price a real award.
+    expect(
+      awardXpDecision({ gameType: 'reading_nook', completed: true, characters: [], complexities: [] }),
+    ).toEqual({ setKey: null, setDifficulty: null, xpAwarded: 0 })
+    expect(
+      awardXpDecision({
+        gameType: 'reading_nook',
+        completed: true,
+        characters: [],
+        complexities: [],
+        storyId: STORY,
+        storyTier: 7,
       }),
     ).toEqual({ setKey: null, setDifficulty: null, xpAwarded: 0 })
   })

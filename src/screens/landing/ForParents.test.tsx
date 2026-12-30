@@ -491,8 +491,8 @@ describe('ForParents weekly card — signed-in real data (CYJ-122 AC #1–#4, CY
     expect(card.textContent).not.toMatch(/Idiom/i)
     const rows = card.querySelectorAll('.lz-skills > div')
     // CYJ-124: every supported game always has a row; PinyinPop has no
-    // answers this week → 0%, same styling as a played row (5 rows).
-    expect(rows).toHaveLength(5)
+    // answers this week → 0%, same styling as a played row (6 rows).
+    expect(rows).toHaveLength(6)
     // Each rate comes from summing that game's tallies across the week — a
     // blended pool would collapse these into one number (CYJ-123 AC #4/#5).
     expect(rowRates(card)).toEqual({
@@ -501,6 +501,7 @@ describe('ForParents weekly card — signed-in real data (CYJ-122 AC #1–#4, CY
       PinyinPop: '0%',
       'Word Factory': '25%',
       DictationPro: '75%',
+      'Reading Nook': '0%',
     })
     expect(container.querySelector('#progress')!.textContent).not.toMatch(/Idiom/i)
   })
@@ -524,13 +525,14 @@ describe('ForParents weekly card — signed-in real data (CYJ-122 AC #1–#4, CY
     await flush()
 
     const card = findWeeklyCard(container)
-    expect(card.querySelectorAll('.lz-skills > div')).toHaveLength(5)
+    expect(card.querySelectorAll('.lz-skills > div')).toHaveLength(6)
     expect(rowRates(card)).toEqual({
       CharQuest: '0%',
       'Pinyin Quest': '50%',
       PinyinPop: '0%',
       'Word Factory': '25%',
       DictationPro: '0%',
+      'Reading Nook': '0%',
     })
   })
 
@@ -575,14 +577,15 @@ describe('ForParents weekly card — signed-in real data (CYJ-122 AC #1–#4, CY
     const card = findWeeklyCard(container)
     expect(card.textContent).toContain('0-day streak')
     expect(card.querySelectorAll('.lz-week-check--on')).toHaveLength(0)
-    // CYJ-124: even an all-empty week renders all five rows at 0%.
-    expect(card.querySelectorAll('.lz-skills > div')).toHaveLength(5)
+    // CYJ-124: even an all-empty week renders all six rows at 0%.
+    expect(card.querySelectorAll('.lz-skills > div')).toHaveLength(6)
     expect(rowRates(card)).toEqual({
       CharQuest: '0%',
       'Pinyin Quest': '0%',
       PinyinPop: '0%',
       'Word Factory': '0%',
       DictationPro: '0%',
+      'Reading Nook': '0%',
     })
   })
 
@@ -708,7 +711,7 @@ describe('ForParents last-week report (CYJ-126)', () => {
     null,
   ]
   // Last week: CharQuest Tue 3/4 = 75%, PinyinPop Sun 1/2 = 50%; the other
-  // three games have no completed rounds → 0%, never omitted (AC #3).
+  // four games have no completed rounds → 0%, never omitted (AC #3).
   const LAST_WEEK: WeeklyQuestDay[] = [
     null,
     { char_quest: { rounds: 1, correct: 3, answers: 4 } },
@@ -766,14 +769,15 @@ describe('ForParents last-week report (CYJ-126)', () => {
     })()
     expect(card.textContent).toContain('Last week')
     expect(card.textContent).toContain(expectedRange)
-    // AC #3: all five games listed; unplayed → 0%, never omitted.
-    expect(card.querySelectorAll('.lz-skills > div')).toHaveLength(5)
+    // AC #3: all six games listed; unplayed → 0%, never omitted.
+    expect(card.querySelectorAll('.lz-skills > div')).toHaveLength(6)
     expect(rowRates(card)).toEqual({
       CharQuest: '75%',
       'Pinyin Quest': '0%',
       PinyinPop: '50%',
       'Word Factory': '0%',
       DictationPro: '0%',
+      'Reading Nook': '0%',
     })
     // The last-week report has no streak chip or day squares of the current view.
     expect(card.textContent).not.toContain('streak')
@@ -830,6 +834,7 @@ describe('ForParents last-week report (CYJ-126)', () => {
       PinyinPop: '0%',
       'Word Factory': '0%',
       DictationPro: '0%',
+      'Reading Nook': '0%',
     })
     expect(Array.from(card.querySelectorAll('.lz-week-check'))).toHaveLength(7)
   })
