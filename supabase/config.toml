@@ -24,3 +24,6 @@ verify_jwt = false
 [functions.dictation-pro]
 # Session-cookie auth via the shared resolver (same rationale as word-factory).
 verify_jwt = false
+[functions.reading-nook]
+# Session-cookie auth via the shared resolver (same rationale as dictation-pro).
+verify_jwt = false
