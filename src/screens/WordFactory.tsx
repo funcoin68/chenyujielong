@@ -550,12 +550,13 @@ export default function WordFactory({
         </div>
       )}
 
-      {/* CYJ-62/CYJ-91 (PinyinPop precedent): End Game sits below the play area
-          in EVERY phase (boot, loading, error, playing, over) so the locked
-          GamePlaza modal can never trap a learner on a load error. Confirming
-          exits via onExit without ever entering phase 'over', so the save
-          effect cannot fire (nothing persists). */}
-      {embedded && onExit && (
+      {/* CYJ-62/CYJ-91 (PinyinPop precedent): End Game sits below the play
+          area in every phase except 'over' (boot, loading, error, playing) so
+          the locked GamePlaza modal can never trap a learner on a load error
+          (CYJ-131: the completion view renders exactly Play Again + Return
+          to Game Plaza). Confirming exits via onExit without ever entering
+          phase 'over', so the save effect cannot fire (nothing persists). */}
+      {embedded && onExit && phase !== 'over' && (
         <div className="wf-end">
           <button
             type="button"

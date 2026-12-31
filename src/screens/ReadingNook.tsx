@@ -35,8 +35,8 @@ type Phase = 'boot' | 'guest' | 'intro' | 'loading' | 'playing' | 'over' | 'erro
  * partial first-award index). No src/mock/data.ts, no local fallback deck.
  *
  * `embedded` (GamePlaza Modal) renders a <div> instead of a <main> so the
- * landing page keeps a single <main> landmark, and wires Back to Game Plaza /
- * End Game to `onExit` (CYJ-104 DictationPro contract).
+ * landing page keeps a single <main> landmark, and wires Return to Game
+ * Plaza / End Game to `onExit` (CYJ-104 DictationPro contract).
  */
 export default function ReadingNook({
   embedded = false,
@@ -459,25 +459,27 @@ export default function ReadingNook({
           <div className="rn-actions">
             {/* Full reset + a fresh tier-matched story, straight into a new round. */}
             <button type="button" className="btn btn-primary" onClick={readAgain}>
-              Read again
+              Play Again
             </button>
             {embedded && onExit ? (
               <button type="button" className="btn btn-outline" onClick={onExit}>
-                Back to Game Plaza
+                Return to Game Plaza
               </button>
             ) : (
               <Link to="/" className="btn btn-outline">
-                Back to Game Plaza
+                Return to Game Plaza
               </Link>
             )}
           </div>
         </div>
       )}
 
-      {/* End Game sits in EVERY phase so a locked GamePlaza modal can never
-          trap a learner; confirming exits via onExit without persisting
-          anything (CYJ-104 DictationPro precedent). */}
-      {embedded && onExit && (
+      {/* End Game sits in every phase except 'over' so a locked GamePlaza
+          modal can never trap a learner (CYJ-131: the completion view renders
+          exactly Play Again + Return to Game Plaza); confirming exits via
+          onExit without persisting anything (CYJ-104 DictationPro
+          precedent). */}
+      {embedded && onExit && phase !== 'over' && (
         <div className="rn-end">
           <button type="button" onClick={() => setConfirmEndOpen(true)} className="btn btn-outline">
             End Game

@@ -356,5 +356,16 @@ describe('CharQuest no pre-selected option (CYJ-112, CYJ-113)', () => {
     )
     await advanceQuestion()
     expect(container.querySelector('.cq-result')!.textContent).toContain('1 of 2 correct')
+
+    // CYJ-131: the completion view shows exactly Play again + Return to Game
+    // Plaza and no End Game control.
+    expect(
+      Array.from(container.querySelectorAll('.cq-result button')).map((b) => b.textContent?.trim()),
+    ).toEqual(['Play again', 'Return to Game Plaza'])
+    expect(
+      Array.from(container.querySelectorAll('button')).some(
+        (b) => b.textContent?.trim() === 'End Game',
+      ),
+    ).toBe(false)
   })
 })

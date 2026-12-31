@@ -342,6 +342,18 @@ describe('CYJ-104 Dictation Pro mock listening game', () => {
     expect(container.textContent).not.toContain('Question 11')
     expect(fetchSpy).not.toHaveBeenCalled()
 
+    // CYJ-131: the completion view shows exactly two actions and no End Game.
+    expect(
+      Array.from(container.querySelectorAll('button')).some(
+        (b) => b.textContent?.trim() === 'End Game',
+      ),
+    ).toBe(false)
+    expect(
+      Array.from(container.querySelectorAll('.dp-actions button')).map((b) =>
+        b.textContent?.trim(),
+      ),
+    ).toEqual(['Play Again', 'Return to Game Plaza'])
+
     await click(button(container, 'Play Again'))
     expect(progressOf(container)).toContain('Question 1 of 10')
     expect(slotsOf(container)).toEqual(Array.from(targetOf(container).word).map(() => ''))

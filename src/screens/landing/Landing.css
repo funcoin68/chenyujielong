@@ -608,7 +608,7 @@
 
 /* CYJ-46: every non-idle phase (loading/error/playing/over) expands the card
    to exactly 90vw × 90vh, viewport-anchored above the fixed header
-   (z-index: 50). "Take a break" and fresh Landing visits drop the class and
+   (z-index: 50). "Return to Game Plaza" and fresh Landing visits drop the class and
    restore the inline hero size. overflow-y absorbs tall content (the 375×667
    result phase); overflow-x stays hidden from .cq-card — never a horizontal
    scrollbar. */

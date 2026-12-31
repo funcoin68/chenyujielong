@@ -517,9 +517,11 @@ export default function DictationPro({
         </div>
       )}
 
-      {/* End Game sits in EVERY phase so a locked GamePlaza modal can never
-          trap a learner on a load error; confirming never enters 'over'. */}
-      {embedded && onExit && (
+      {/* End Game sits in every phase except 'over' so a locked GamePlaza
+          modal can never trap a learner on a load error (CYJ-131: the
+          completion view renders exactly Play Again + Return to Game Plaza);
+          confirming never enters 'over'. */}
+      {embedded && onExit && phase !== 'over' && (
         <div className="dp-end">
           <button type="button" onClick={openEndConfirm} className="btn btn-outline">
             End Game

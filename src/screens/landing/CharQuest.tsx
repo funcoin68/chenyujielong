@@ -126,7 +126,7 @@ export function CharQuest({
 
   const question = round[index]
   // CYJ-46: every non-idle phase (loading/error/playing/over) renders the
-  // card at 90% of the viewport; "Take a break" (phase → idle) and any fresh
+  // card at 90% of the viewport; "Return to Game Plaza" (phase → idle) and any fresh
   // Landing mount collapse it back to the inline hero size.
   const expanded = phase !== 'idle'
 
@@ -359,7 +359,7 @@ export function CharQuest({
     // phase → idle collapses the expanded card and — because the save effect
     // is gated on phase === 'over' — guarantees no result-save for the
     // abandoned round. Round state is left as-is; the next start() resets it
-    // (same precedent as "Take a break").
+    // (same precedent as "Return to Game Plaza").
     setPhase('idle')
   }
 
@@ -627,7 +627,7 @@ export function CharQuest({
                 onClick={() => setPhase('idle')}
                 className="push-btn push-btn--ghost"
               >
-                Take a break
+                Return to Game Plaza
               </button>
             </div>
           </div>

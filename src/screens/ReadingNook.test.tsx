@@ -342,24 +342,36 @@ describe('CYJ-127 Reading Nook screen (fetched content)', () => {
     expect(progressOf(container)).toContain('Question 1 of 3')
   })
 
-  it('Read again fetches a fresh story and resets to question 1', async () => {
-    const container = await renderGame()
+  it('Play Again fetches a fresh story and resets to question 1 (CYJ-131 labels)', async () => {
+    const container = await renderGame(true, vi.fn())
     await startReading(container)
     await answerFullRound(container, 3)
 
-    await click(button(container, 'Read again'))
+    // CYJ-131: the completion view shows exactly two actions and no End Game.
+    expect(
+      Array.from(container.querySelectorAll('button')).some(
+        (b) => b.textContent?.trim() === 'End Game',
+      ),
+    ).toBe(false)
+    expect(
+      Array.from(container.querySelectorAll('.rn-actions button, .rn-actions a')).map((b) =>
+        b.textContent?.trim(),
+      ),
+    ).toEqual(['Play Again', 'Return to Game Plaza'])
+
+    await click(button(container, 'Play Again'))
     expect(storyRequests().length).toBe(2)
     expect(progressOf(container)).toContain('Question 1 of 3')
     expect(container.querySelector('.rn-review')).toBeNull()
   })
 
-  it('Back to Game Plaza calls onExit when embedded', async () => {
+  it('Return to Game Plaza calls onExit when embedded', async () => {
     const onExit = vi.fn()
     const container = await renderGame(true, onExit)
     await startReading(container)
     await answerFullRound(container, 3)
 
-    await click(button(container, 'Back to Game Plaza'))
+    await click(button(container, 'Return to Game Plaza'))
     expect(onExit).toHaveBeenCalledTimes(1)
   })
 

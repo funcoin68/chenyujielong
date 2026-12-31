@@ -449,19 +449,20 @@ export default function PinyinPop({
             <button type="button" onClick={() => setRetryCount((c) => c + 1)} className="btn btn-primary">
               Play again
             </button>
-            {/* CYJ-78: "Take a break" matches Pinyin Quest (CharQuest.tsx).
-                Embedded: onExit collapses the game Modal — on the
-                /games/pinyin-pop deep link closePinyinPop also navigates
-                home, where a bare <Link to="/"> would leave the modal open.
-                Standalone: navigate home directly. No confirmation — unlike
-                End Game, the round is already over and saved. */}
+            {/* CYJ-78/CYJ-131: "Return to Game Plaza" matches every other
+                quest's completion view. Embedded: onExit collapses the game
+                Modal — on the /games/pinyin-pop deep link closePinyinPop also
+                navigates home, where a bare <Link to="/"> would leave the
+                modal open. Standalone: navigate home directly. No
+                confirmation — unlike End Game, the round is already over and
+                saved. */}
             {embedded && onExit ? (
               <button type="button" onClick={onExit} className="push-btn push-btn--ghost">
-                Take a break
+                Return to Game Plaza
               </button>
             ) : (
               <Link to="/" className="push-btn push-btn--ghost">
-                Take a break
+                Return to Game Plaza
               </Link>
             )}
           </div>
@@ -471,11 +472,12 @@ export default function PinyinPop({
       {/* CYJ-62/CYJ-91: End Game sits below the play area so the top status
           row fits a 390px modal without horizontal overflow. Quits the run
           via onExit without touching phase, so the phase==='over' save effect
-          cannot fire — nothing persists. Kept visible in all phases (boot,
-          loading, error, playing, over) so the non-dismissable embedded modal
-          can never trap the user on a load error. CYJ-74: the tap routes
+          cannot fire — nothing persists. Kept visible in every phase except
+          'over' (CYJ-131: the completion view renders exactly Play Again +
+          Return to Game Plaza) so the non-dismissable embedded modal can
+          still never trap the user on a load error. CYJ-74: the tap routes
           through the confirmation dialog below; only 确认 ("End game") quits. */}
-      {embedded && onExit && (
+      {embedded && onExit && phase !== 'over' && (
         <div className="pp-end">
           <button type="button" onClick={() => setConfirmEndOpen(true)} className="btn btn-outline">
             End Game
