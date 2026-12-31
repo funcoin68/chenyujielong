@@ -1534,7 +1534,16 @@ BEGIN
       FROM public.reading_nook_questions q
       JOIN public.reading_nook_stories s ON s.id = q.story_id
       WHERE s.tier = t;
-    IF question_count <> CASE t WHEN 1 THEN 100 WHEN 2 THEN 150 WHEN 3 THEN 200 WHEN 4 THEN 200 WHEN 5 THEN 250 WHEN 6 THEN 300 END THEN
+    IF question_count <> (
+      CASE t
+        WHEN 1 THEN 100
+        WHEN 2 THEN 150
+        WHEN 3 THEN 200
+        WHEN 4 THEN 200
+        WHEN 5 THEN 250
+        WHEN 6 THEN 300
+      END
+    ) THEN
       RAISE EXCEPTION 'reading_nook seed mismatch: wrong question count at tier %', t;
     END IF;
   END LOOP;
