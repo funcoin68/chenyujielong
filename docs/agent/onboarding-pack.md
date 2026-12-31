@@ -2,7 +2,7 @@
 <!-- GENERATED FILE — do not edit by hand. Narrative sections come from
      docs/agent/pack-curated.md; mechanical sections from git. Regenerate:
      python scripts/build_context_pack.py (nightly workflow opens the PR). -->
-<!-- source commit: 66fd873 · generated: 2026-12-30 · pack owner: funcoin68 -->
+<!-- source commit: c91f70f · generated: 2026-12-31 · pack owner: funcoin68 -->
 
 ## 0. Mission
 成语接龙 (Chinese idiom-chain) multiplayer web game — players take turns
@@ -17,8 +17,8 @@ game. Keep game code and pipeline code conceptually separate.
 - `src/screens/` (53 files) — Route-level screens (spec §3). AuthCallback.css, AuthCallback.test.tsx, AuthCallback.tsx, CharQuest.test.tsx, CharQuest.tsx, DictationPro.css, DictationPro.test.tsx, DictationPro.tsx … (+45)
 - `src/ui/` (14 files) — Reusable components (one CSS per component). ChainView.css, ChainView.tsx, CodeInput.css, CodeInput.tsx, IdiomTile.css, IdiomTile.test.tsx, IdiomTile.tsx, Modal.css … (+6)
 - `src/mock/` (1 files) — Fixture data — the entire current 'backend'. data.ts
-- `supabase/functions/` (7 files) — Edge Functions (Deno; transport-only, rules in src/lib). README.md, index.ts, index.ts, index.ts, index.ts, index.ts, index.ts
-- `scripts/` (33 files) — PIPELINE glue (stage 1-10) — not game code. _pipeline_lib.py, assemble_context.py, build_context_pack.py, build_outcome_record.py, build_review_packet.py, check_coverage_floor.py, check_diff_size.py, check_merge_eligibility.py … (+25)
+- `supabase/functions/` (8 files) — Edge Functions (Deno; transport-only, rules in src/lib). README.md, index.ts, index.ts, index.ts, index.ts, index.ts, index.ts, index.ts
+- `scripts/` (34 files) — PIPELINE glue (stage 1-10) — not game code. _pipeline_lib.py, assemble_context.py, build_context_pack.py, build_outcome_record.py, build_review_packet.py, check_coverage_floor.py, check_diff_size.py, check_merge_eligibility.py … (+26)
 - `.github/workflows/` (12 files) — PIPELINE workflows — human-owned, agents never edit. ci-pr-gates.yml, conflict-resolver.yml, onboarding-pack.yml, review-agent.yml, stage10-learn.yml, stage3-proposal.yml, stage3-respond.yml, stage5-implement.yml … (+4)
 - `docs/agent/` (4 files) — Agent memory (this pack, CORRECTIONS.md). CORRECTIONS.md, CYJ-6-implementation-notes.md, onboarding-pack.md, pack-curated.md
 - `agent/` (8 files) — Agent instruction prompts per stage. conflict-resolution-instructions.md, fix-instructions.md, implementation-instructions.md, proposal-instructions.md, proposal-template.md, review-functional.md, review-security.md, review-standards.md
@@ -60,7 +60,7 @@ apply (CLAUDE.md). Planned entities NOT yet migrated: rooms, players, moves.
 Trust the mechanical migrations list below over this prose.
 
 ### Migrations on disk (mechanical — regenerated every run; trust this over any prose above)
-- `supabase/migrations/` — 18 file(s): `20261122000000_auth_users_sessions.sql`, `20261123000000_rooms.sql`, `20261123000001_session_cap.sql`, `20261124000000_room_players.sql`, `20261208000000_chinese_characters.sql`, `20261208123732_char_quest.sql`, `20261208200000_game_results.sql`, `20261209022538_pinyin_quest_enum.sql`, `20261209120000_pinyin_pop_enum.sql`, `20261210200000_learner_xp.sql`, `20261213000000_word_factory.sql`, `20261213000001_word_factory_seed.sql`, `20261213000002_word_factory_game_type.sql`, `20261213000003_word_factory_english_meanings.sql`, `20261213000004_dictation_pro_game_type.sql`, `20261215083546_quest_set_context.sql`, `20261226000000_daily_quest_stats.sql`, `20261228000000_weekly_stats_weeks_back.sql`
+- `supabase/migrations/` — 21 file(s): `20261122000000_auth_users_sessions.sql`, `20261123000000_rooms.sql`, `20261123000001_session_cap.sql`, `20261124000000_room_players.sql`, `20261208000000_chinese_characters.sql`, `20261208123732_char_quest.sql`, `20261208200000_game_results.sql`, `20261209022538_pinyin_quest_enum.sql`, `20261209120000_pinyin_pop_enum.sql`, `20261210200000_learner_xp.sql`, `20261213000000_word_factory.sql`, `20261213000001_word_factory_seed.sql`, `20261213000002_word_factory_game_type.sql`, `20261213000003_word_factory_english_meanings.sql`, `20261213000004_dictation_pro_game_type.sql`, `20261215083546_quest_set_context.sql`, `20261226000000_daily_quest_stats.sql`, `20261228000000_weekly_stats_weeks_back.sql`, `20261230000000_reading_nook_game_type.sql`, `20261230000001_reading_nook_tables.sql`, `20261230000002_reading_nook_seed.sql`
 
 ## 4. API / interface contracts
 - POST /functions/v1/validate-move — body {previousIdiom: string, move: string}.
@@ -111,7 +111,7 @@ Trust the mechanical migrations list below over this prose.
 
 ## 7. Hotspots & ownership
 App code (most-changed first, last 90d — high churn = review carefully, keep tests close):
-- `src/screens/landing/Landing.test.tsx` — 70 commits
+- `src/screens/landing/Landing.test.tsx` — 71 commits
 - `src/screens/Lobby.tsx` — 27 commits
 - `src/screens/landing/Landing.css` — 27 commits
 - `src/screens/Lobby.test.tsx` — 24 commits
@@ -121,15 +121,15 @@ App code (most-changed first, last 90d — high churn = review carefully, keep t
 - `src/screens/landing/GamePlaza.tsx` — 18 commits
 - `src/screens/PinyinPop.test.tsx` — 18 commits
 - `supabase/functions/room-authority/index.ts` — 17 commits
+- `src/screens/landing/ForParents.test.tsx` — 16 commits
 - `src/screens/landing/Landing.tsx` — 16 commits
-- `src/screens/landing/ForParents.test.tsx` — 15 commits
 - `src/lib/charquest/nextSetDecision.ts` — 14 commits
 - `src/App.render.test.tsx` — 13 commits
 - `src/App.tsx` — 12 commits
 
 Pipeline infrastructure (churn here = pipeline debugging, not app risk):
-- `docs/agent/onboarding-pack.md` — 19 commits
-- `.github/workflows/stage5-implement.yml` — 11 commits
+- `docs/agent/onboarding-pack.md` — 20 commits
+- `.github/workflows/stage5-implement.yml` — 14 commits
 - `scripts/post_proposal.py` — 9 commits
 - `.github/workflows/stage7-fix.yml` — 9 commits
 - `.github/workflows/stage8b-qa-evidence.yml` — 9 commits
@@ -137,26 +137,26 @@ Pipeline infrastructure (churn here = pipeline debugging, not app risk):
 Ownership: single service `idiom-game` (repo-registry.yaml), owner funcoin68, risk tier 3. `.github/workflows/` is human-owned — workflow diffs from an agent are auto-reverted.
 
 ## 8. Recent decisions (rolling, last 90 days, from git log)
+- 2026-12-31 — Refactor question count validation for tiers
+- 2026-12-31 — Refactor condition for reading nook question count check
+- 2026-12-31 — Fix function definition syntax in SQL migration
+- 2026-12-30 — agent: address review comments (round 2)
+- 2026-12-30 — agent: address review comments (round 1)
+- 2026-12-30 — CYJ-127 checkpoint 4: enum-mirror test gains reading_nook; full suite green
+- 2026-12-30 — fix #51: capture the watchdog rc before errexit kills the step
+- 2026-12-30 — wip: CYJ-127 partial agent run (preserved after failure)
+- 2026-12-30 — CYJ-127 checkpoint 3: reading-nook Edge Function + verify_jwt pin
+- 2026-12-30 — CYJ-127 checkpoint 2: reading_nook migrations — enum, tables, 300-story seed
+- 2026-12-30 — CYJ-127 checkpoint 1: readingNook rule lib (tier curve, validator, pickStory, result parser) + XP/weekly-card wiring
+- 2026-12-30 — fix #50: 40m soft watchdog + bounded continuation for stage-5
+- 2026-12-30 — fix #49: bound stage-5 spend and preserve partial work on failure
+- 2026-12-30 — chore: regenerate onboarding pack (2026-12-30)
 - 2026-12-29 — CYJ-128 checkpoint 3: gate the Lobby Quick Play entry behind the flag
 - 2026-12-29 — CYJ-128 checkpoint 2: gate the Landing plaza Idiom Chain card behind the flag
 - 2026-12-29 — CYJ-128 checkpoint 1: failing-first config tests + IDIOM_CHAIN_ENABLED flag (default OFF)
 - 2026-12-29 — chore: regenerate onboarding pack (2026-12-29)
 - 2026-12-28 — agent: address review comments (round 1)
 - 2026-12-28 — CYJ-126 checkpoint 4: weeks_back RPC parameter — migration + Edge Function parse (400 on bad input)
-- 2026-12-28 — CYJ-126 checkpoint 3: Last week control + in-card report view (WeeklyQuestCard/LastWeekReport/WeeklyQuestRows)
-- 2026-12-28 — CYJ-126 checkpoint 2: previousWeekDates/formatWeekRange lib + fetchWeeklyProgress(weeksBack) + useLastWeekReport hook
-- 2026-12-28 — CYJ-126 checkpoint 1: failing-first tests — previous-week date window, weeks_back URL contract, last-week card suites
-- 2026-12-28 — CYJ-125 checkpoint 2: under-development badge on the Idiom Chain plaza card and lobby Quick Play entry
-- 2026-12-28 — CYJ-125 checkpoint 1: failing-first tests — Landing/Lobby under-development badge suites
-- 2026-12-28 — CYJ-124 checkpoint 2: weeklyRowRate helper + WeeklyQuestCard always renders all five rows (0% for unplayed)
-- 2026-12-28 — CYJ-124 checkpoint 1: failing-first tests — weeklyRowRate pins 0% for unplayed games; ForParents suites expect 5 rows
-- 2026-12-27 — CYJ-123: add Pinyin Quest and Word Factory rows to the weekly card
-- 2026-12-27 — chore: regenerate onboarding pack (2026-12-27)
-- 2026-12-26 — CYJ-122 checkpoint 3: GET /weekly read path in char-quest Edge Function (RPC transport + shared-lib validation)
-- 2026-12-26 — CYJ-122 checkpoint 2: weeklyCard decision lib, fetchWeeklyProgress client, useWeeklyProgress hook, WeeklyQuestCard + ForParents wiring
-- 2026-12-26 — CYJ-122 checkpoint 1: failing-first tests — weekly card rounding/streak/row-mapping, fetchWeeklyProgress contract, ForParents guest/signed-in/boundary suites
-- 2026-12-26 — agent: address review comments (round 1)
-- 2026-12-26 — CYJ-121 checkpoint 2: hero headline EN+CN, HowItWorks reading framing, footer tagline
 
 ## 9. Open risks / known debt
 - Persistence exists for AUTH only (users/sessions): game state is still
