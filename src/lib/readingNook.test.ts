@@ -194,7 +194,7 @@ describe('parseReadingNookResultBody (CYJ-127)', () => {
     ['non-object body', 'nope', 4],
     ['bad story_id', { ...validBody({ q1: 'y', q2: 'y' }, '2/2'), story_id: 'not-a-uuid' }, 2],
     ['unparseable timestamp', { ...validBody({ q1: 'y', q2: 'y' }, '2/2'), timestamp: 'later' }, 2],
-    ['non-y/n value', validBody({ q1: 'y', q2: 'maybe' }, '1/2'), 2],
+    ['non-y/n value', validBody({ q1: 'y', q2: 'maybe' } as unknown as Record<string, 'y' | 'n'>, '1/2'), 2],
     ['score that contradicts the result', validBody({ q1: 'y', q2: 'y' }, '1/2'), 2],
     ['score with a wrong denominator', validBody({ q1: 'y', q2: 'y' }, '2/3'), 2],
     ['malformed score text', validBody({ q1: 'y', q2: 'y' }, 'two'), 2],
