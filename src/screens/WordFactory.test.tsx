@@ -282,16 +282,23 @@ describe('Word Factory 10-question run (CYJ-95 / CYJ-96)', () => {
   })
 
   it('presents exactly 10 questions and shows 7 of 10 correct after a 7-right / 3-wrong run (AC #1, #3)', async () => {
-    const container = await renderGame()
+    const container = await renderGame(true, vi.fn())
     await playFullRun(container, 7)
 
     expect(container.querySelector('.wf-slots')).toBeNull()
     expect(container.querySelector('.wf-score')?.textContent).toMatch(/7\s*\/\s*10/)
     expect(container.querySelector('.wf-results')?.textContent).toMatch(/7 of 10 correct/)
     expect(controlButton(container, 'Play Again')).toBeDefined()
-    expect(container.querySelector('.wf-results a[href="/"]')?.textContent).toMatch(
-      /Return to Game Plaza/,
-    )
+    expect(controlButton(container, 'Return to Game Plaza')).toBeDefined()
+
+    // CYJ-131: the completion view shows exactly two actions and no End Game
+    // (embedded — the only variant that carries an End Game control at all).
+    expect(controlButton(container, 'End Game')).toBeUndefined()
+    expect(
+      Array.from(container.querySelectorAll('.wf-actions button, .wf-actions a')).map((b) =>
+        b.textContent?.trim(),
+      ),
+    ).toEqual(['Play Again', 'Return to Game Plaza'])
   })
 
   it('Play Again starts a fresh 10-question run with reset answers and score (AC #4)', async () => {

@@ -208,9 +208,9 @@ export function GamePlaza({
     if (location.pathname === '/games/reading-nook') navigate('/')
   }
   // CYJ-51: either playable quiz card (CYJ-49 Pinyin Quest, CYJ-51 Char
-  // Quest) mounts and auto-starts inside this section on Play; "Take a
-  // break" / a confirmed end collapse it back to its idle inline state. A
-  // single state guarantees only one plaza quiz is mounted at a time.
+  // Quest) mounts and auto-starts inside this section on Play; "Return to
+  // Game Plaza" / a confirmed end collapse it back to its idle inline state.
+  // A single state guarantees only one plaza quiz is mounted at a time.
   const [activeQuest, setActiveQuest] = useState<QuizDirection | null>(null)
   // CYJ-52: bumped on every Play click and used as the quiz's React key, so
   // Play after an end/exit always REMOUNTS a fresh instance (auto-start

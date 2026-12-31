@@ -1484,7 +1484,7 @@ describe('Char Quest next-set wiring (CYJ-43)', () => {
     expect(result!.textContent).toContain('30')
     // Both actions are plain in-flow buttons, present without hover.
     expect(findButton(container, 'Play again')).toBeDefined()
-    expect(findButton(container, 'Take a break')).toBeDefined()
+    expect(findButton(container, 'Return to Game Plaza')).toBeDefined()
   })
 
   // AC #5: a non-2xx save failure is a visible error with a retry control,
@@ -1554,9 +1554,9 @@ describe('Char Quest next-set wiring (CYJ-43)', () => {
     expect(container.querySelector('.cq-result')).not.toBeNull()
   })
 
-  // AC #3: "Take a break" leaves the result screen for the card's idle
+  // AC #3: "Return to Game Plaza" leaves the result screen for the card's idle
   // (Landing) state.
-  it('Take a break returns the card to the idle state', async () => {
+  it('Return to Game Plaza returns the card to the idle state', async () => {
     const fetchSpy = signedInFetchStub(() =>
       Promise.resolve(new Response(okBody(), { status: 200 })),
     )
@@ -1565,7 +1565,7 @@ describe('Char Quest next-set wiring (CYJ-43)', () => {
     expect(container.querySelector('.cq-result')).not.toBeNull()
 
     await act(async () => {
-      findButton(container, 'Take a break')!.click()
+      findButton(container, 'Return to Game Plaza')!.click()
       for (let i = 0; i < 10; i++) await Promise.resolve()
     })
 
@@ -1692,7 +1692,7 @@ describe('Char Quest enlarged play area (CYJ-46)', () => {
     // Both actions are plain in-flow buttons inside the expanded card —
     // rendered without any hover state.
     const playAgain = findButton(container, 'Play again')
-    const takeBreak = findButton(container, 'Take a break')
+    const takeBreak = findButton(container, 'Return to Game Plaza')
     expect(playAgain).toBeDefined()
     expect(takeBreak).toBeDefined()
     expect(expanded!.contains(playAgain!)).toBe(true)
@@ -1710,8 +1710,8 @@ describe('Char Quest enlarged play area (CYJ-46)', () => {
     expect(again!.querySelectorAll('.cq-option')).toHaveLength(4)
   })
 
-  // AC #5: "Take a break" collapses the card back to the inline idle size.
-  it('Take a break removes the expansion and restores the idle card', async () => {
+  // AC #5: "Return to Game Plaza" collapses the card back to the inline idle size.
+  it('Return to Game Plaza removes the expansion and restores the idle card', async () => {
     const container = await renderLanding('/')
     await flushMicrotasks()
     await startGuestRound(container)
@@ -1719,7 +1719,7 @@ describe('Char Quest enlarged play area (CYJ-46)', () => {
     expect(container.querySelector('.cq-card--expanded')).not.toBeNull()
 
     await act(async () => {
-      findButton(container, 'Take a break')!.click()
+      findButton(container, 'Return to Game Plaza')!.click()
       for (let i = 0; i < 10; i++) await Promise.resolve()
     })
 
@@ -1870,7 +1870,7 @@ describe('Char Quest end-game-early (CYJ-47)', () => {
     // The result screen keeps its existing actions and gains no End Game.
     expect(container.querySelector('.cq-result')).not.toBeNull()
     expect(findButton(container, 'Play again')).toBeDefined()
-    expect(findButton(container, 'Take a break')).toBeDefined()
+    expect(findButton(container, 'Return to Game Plaza')).toBeDefined()
     expect(findButton(container, 'End Game')).toBeUndefined()
   })
 
@@ -2735,7 +2735,7 @@ describe('Pinyin Quest (CYJ-49)', () => {
       expect(answerChars).toHaveLength(10)
       expect(new Set(answerChars).size).toBe(10)
       await act(async () => {
-        findButton(container, 'Take a break')!.click()
+        findButton(container, 'Return to Game Plaza')!.click()
         for (let i = 0; i < 10; i++) await Promise.resolve()
       })
     }
@@ -2745,9 +2745,9 @@ describe('Pinyin Quest (CYJ-49)', () => {
   })
 
   // AC #4/#5/#6: a completed guest round shows the result in the enlarged
-  // card, saves nothing, tracks its own best score, and Take a break
+  // card, saves nothing, tracks its own best score, and Return to Game Plaza
   // restores the original non-enlarged Landing layout.
-  it('guest completion: result in the enlarged card, no save call, own best key; Take a break restores the layout', async () => {
+  it('guest completion: result in the enlarged card, no save call, own best key; Return to Game Plaza restores the layout', async () => {
     const fetchSpy = defaultFetchStub()
     vi.stubGlobal('fetch', fetchSpy)
     const container = await renderLanding('/')
@@ -2777,7 +2777,7 @@ describe('Pinyin Quest (CYJ-49)', () => {
     expect(localStorage.getItem('miaoyu-charquest-best')).toBeNull()
 
     await act(async () => {
-      findButton(card, 'Take a break')!.click()
+      findButton(card, 'Return to Game Plaza')!.click()
       for (let i = 0; i < 10; i++) await Promise.resolve()
     })
 
@@ -2933,9 +2933,9 @@ describe('Pinyin Quest (CYJ-49)', () => {
   })
 
   // CYJ-52 AC #2 + CYJ-45 regression: after completing a round and exiting
-  // via Take a break, Play fetches a fresh question set and starts a new
+  // via Return to Game Plaza, Play fetches a fresh question set and starts a new
   // round; the completed session's single save is untouched.
-  it('Play after Take a break starts a fresh round with a fresh next-set fetch', async () => {
+  it('Play after Return to Game Plaza starts a fresh round with a fresh next-set fetch', async () => {
     const fetchSpy = signedInFetchStub()
     vi.stubGlobal('fetch', fetchSpy)
     const container = await renderLanding('/')
@@ -2961,7 +2961,7 @@ describe('Pinyin Quest (CYJ-49)', () => {
     expect(resultCallsOf(fetchSpy)).toHaveLength(1)
 
     await act(async () => {
-      findButton(plazaQuestCard(container)!, 'Take a break')!.click()
+      findButton(plazaQuestCard(container)!, 'Return to Game Plaza')!.click()
       for (let i = 0; i < 10; i++) await Promise.resolve()
     })
     expect(plazaQuestCard(container)!.querySelector('.cq-idle')).not.toBeNull()
@@ -4045,9 +4045,9 @@ describe('CYJ-109/CYJ-127 Game Plaza Reading Nook', () => {
     // The finished round saved exactly once through the shared game_results path.
     expect(savedResults).toBe(1)
     expect(dialog.querySelector('.rn-save-status')?.textContent).toContain('Results saved')
-    // Back to Game Plaza closes the modal back on the landing page.
+    // Return to Game Plaza closes the modal back on the landing page.
     await act(async () => {
-      findButton(dialog, 'Back to Game Plaza')!.click()
+      findButton(dialog, 'Return to Game Plaza')!.click()
       for (let i = 0; i < 5; i++) await Promise.resolve()
     })
     expect(dialogOf(container)).toBeNull()
@@ -4367,7 +4367,7 @@ describe('CYJ-79 age-neutral framing and private mastery', () => {
     expect(result.textContent).not.toMatch(/\bages?\s*\d+/i)
     // Existing round actions are untouched (AC #7).
     expect(result.textContent).toContain('Play again')
-    expect(result.textContent).toContain('Take a break')
+    expect(result.textContent).toContain('Return to Game Plaza')
   })
 })
 

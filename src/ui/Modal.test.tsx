@@ -1,6 +1,11 @@
-import { describe, it, expect } from 'vitest'
+// @vitest-environment jsdom
+import { describe, it, expect, afterEach } from 'vitest'
 import { renderToString } from 'react-dom/server'
+import { createRoot, type Root } from 'react-dom/client'
+import { act } from 'react'
 import { Modal } from './Modal'
+
+;(globalThis as unknown as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true
 
 describe('Modal (spec §5: Esc + backdrop close, labelled dialog)', () => {
   it('renders nothing when closed', () => {
@@ -44,5 +49,62 @@ describe('Modal (spec §5: Esc + backdrop close, labelled dialog)', () => {
     expect(html).not.toContain('modal-close')
     expect(html).toContain('role="dialog"')
     expect(html).toContain('body')
+  })
+})
+
+// CYJ-131: while open, the modal locks background document scroll; the lock is
+// released on close and on unmount (same capture/restore pattern as
+// CharQuest's expanded-card lock).
+describe('Modal scroll lock (CYJ-131)', () => {
+  const roots: Root[] = []
+
+  afterEach(() => {
+    for (const root of roots.splice(0)) {
+      act(() => root.unmount())
+    }
+    document.body.innerHTML = ''
+    document.body.style.overflow = ''
+  })
+
+  async function renderModal(open: boolean): Promise<Root> {
+    const container = document.createElement('div')
+    document.body.appendChild(container)
+    const root = createRoot(container)
+    roots.push(root)
+    await act(async () => {
+      root.render(
+        <Modal open={open} onClose={() => {}} title="Quest">
+          <p>body</p>
+        </Modal>,
+      )
+    })
+    return root
+  }
+
+  it('locks body scroll while open and restores it on close', async () => {
+    const root = await renderModal(true)
+    expect(document.body.style.overflow).toBe('hidden')
+
+    await act(async () => {
+      root.render(
+        <Modal open={false} onClose={() => {}} title="Quest">
+          <p>body</p>
+        </Modal>,
+      )
+    })
+    expect(document.body.style.overflow).toBe('')
+  })
+
+  it('releases the lock when the modal unmounts mid-open', async () => {
+    const root = await renderModal(true)
+    expect(document.body.style.overflow).toBe('hidden')
+
+    await act(async () => root.unmount())
+    expect(document.body.style.overflow).toBe('')
+  })
+
+  it('leaves body scroll untouched when never opened', async () => {
+    await renderModal(false)
+    expect(document.body.style.overflow).toBe('')
   })
 })

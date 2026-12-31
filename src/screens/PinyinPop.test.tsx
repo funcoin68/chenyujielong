@@ -1102,12 +1102,15 @@ describe('PinyinPop over screen (CYJ-78)', () => {
     return container
   }
 
-  const takeABreakButtonOf = (c: HTMLElement) =>
-    Array.from(c.querySelectorAll('button')).find((b) => b.textContent?.trim() === 'Take a break')
+  const returnToPlazaButtonOf = (c: HTMLElement) =>
+    Array.from(c.querySelectorAll('button')).find(
+      (b) => b.textContent?.trim() === 'Return to Game Plaza',
+    )
 
-  // AC #1/#2/#3: the over screen's plaza control is a "Take a break" pill in
-  // the Pinyin Quest ghost style; one tap exits with no confirmation dialog.
-  it('ends the run into a "Take a break" pill that exits in one tap with no dialog (AC #1/#2/#3)', async () => {
+  // AC #1/#2/#3: the over screen's plaza control is a "Return to Game Plaza"
+  // pill in the Pinyin Quest ghost style; one tap exits with no confirmation
+  // dialog. (Label per CYJ-131: both quest completion actions are normalized.)
+  it('ends the run into a "Return to Game Plaza" pill that exits in one tap with no dialog (AC #1/#2/#3)', async () => {
     stubFetch(true)
     const onExit = vi.fn()
     const container = await renderEmbedded(onExit)
@@ -1120,16 +1123,16 @@ describe('PinyinPop over screen (CYJ-78)', () => {
     expect(container.querySelector('.pp-over')).not.toBeNull()
 
     // AC #1: exact label, Pinyin Quest ghost-pill classes; old copy gone.
-    const breakBtn = takeABreakButtonOf(container)!
-    expect(breakBtn).toBeDefined()
-    expect(breakBtn.classList.contains('push-btn')).toBe(true)
-    expect(breakBtn.classList.contains('push-btn--ghost')).toBe(true)
+    const plazaBtn = returnToPlazaButtonOf(container)!
+    expect(plazaBtn).toBeDefined()
+    expect(plazaBtn.classList.contains('push-btn')).toBe(true)
+    expect(plazaBtn.classList.contains('push-btn--ghost')).toBe(true)
     expect(container.textContent).not.toContain('Back to the plaza')
     // The round is already over, so no confirmation dialog exists (AC #2).
     expect(container.querySelector('[role="dialog"]')).toBeNull()
 
     // AC #2: one tap calls onExit exactly once.
-    await click(breakBtn)
+    await click(plazaBtn)
     expect(onExit).toHaveBeenCalledTimes(1)
     expect(container.querySelector('[role="dialog"]')).toBeNull()
   })
@@ -1149,7 +1152,7 @@ describe('PinyinPop over screen (CYJ-78)', () => {
     expect(over.textContent).toContain('Mastery: 0 of 16 characters matched.')
     expect(over.textContent).toContain('Next step: practice 一 二 三 on your next run.')
     expect(over.textContent).not.toMatch(/\bages?\s*\d+/i)
-    expect(takeABreakButtonOf(container)).toBeDefined()
+    expect(returnToPlazaButtonOf(container)).toBeDefined()
   })
 })
 
@@ -1205,8 +1208,11 @@ describe('PinyinPop narrow-screen layout (CYJ-91)', () => {
     expect(resultCallsOf(spy)).toHaveLength(0)
   })
 
-  it('End Game follows the over panel on game over (AC #4)', async () => {
-    stubFetch(true)
+  // CYJ-131: the completion view renders exactly two actions — Play Again
+  // (a fresh set via a new next-set fetch, score and hearts reset) and
+  // Return to Game Plaza — and no End Game control.
+  it('over panel shows exactly two actions and no End Game (CYJ-131)', async () => {
+    const spy = stubFetch(true)
     const container = await renderEmbedded(vi.fn())
 
     const wrong = nonMatchingTile(container)
@@ -1215,8 +1221,32 @@ describe('PinyinPop narrow-screen layout (CYJ-91)', () => {
     await click(wrong)
 
     const over = container.querySelector('.pp-over')!
-    const end = endGameButtonOf(container)
-    expect(over.compareDocumentPosition(end) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(over).not.toBeNull()
+    // End Game is not rendered in the completion view.
+    expect(
+      Array.from(container.querySelectorAll('button')).some(
+        (b) => b.textContent?.trim() === 'End Game',
+      ),
+    ).toBe(false)
+    // Exactly two actions with the AC labels.
+    const actions = Array.from(
+      over.querySelectorAll('.pp-over-actions button, .pp-over-actions a'),
+    )
+    expect(actions.map((a) => a.textContent?.trim())).toEqual([
+      'Play again',
+      'Return to Game Plaza',
+    ])
+
+    // Play Again starts a fresh run: a new next-set fetch (not a replay of
+    // the just-finished set), with score and hearts reset.
+    const nextSetCalls = () =>
+      spy.mock.calls.filter(([u]) => String(u).includes('/char-quest/next-set')).length
+    const before = nextSetCalls()
+    await click(actions[0] as HTMLElement)
+    await flush()
+    expect(nextSetCalls()).toBe(before + 1)
+    expect(scoreLabelOf(container)).toBe('Score 0')
+    expect(heartsLabelOf(container)).toBe('Hearts 3')
   })
 
   it('End Game stays available in the error phase so the non-dismissable modal is never a trap (AC #4)', async () => {
