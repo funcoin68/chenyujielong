@@ -52,10 +52,9 @@ describe('Modal (spec §5: Esc + backdrop close, labelled dialog)', () => {
   })
 })
 
-// CYJ-131: while open, the modal locks background document scroll; the lock is
-// released on close and on unmount (same capture/restore pattern as
-// CharQuest's expanded-card lock).
-describe('Modal scroll lock (CYJ-131)', () => {
+// CYJ-132: per human direction, the modal never touches body overflow — the
+// main page behind it stays scrollable while a quest modal is open.
+describe('Modal does not lock body scroll (CYJ-132)', () => {
   const roots: Root[] = []
 
   afterEach(() => {
@@ -81,9 +80,14 @@ describe('Modal scroll lock (CYJ-131)', () => {
     return root
   }
 
-  it('locks body scroll while open and restores it on close', async () => {
+  it('keeps body scroll untouched while open (no CYJ-131 lock)', async () => {
+    await renderModal(true)
+    expect(document.body.style.overflow).toBe('')
+  })
+
+  it('leaves body scroll untouched after an open→close cycle', async () => {
     const root = await renderModal(true)
-    expect(document.body.style.overflow).toBe('hidden')
+    expect(document.body.style.overflow).toBe('')
 
     await act(async () => {
       root.render(
@@ -95,9 +99,9 @@ describe('Modal scroll lock (CYJ-131)', () => {
     expect(document.body.style.overflow).toBe('')
   })
 
-  it('releases the lock when the modal unmounts mid-open', async () => {
+  it('leaves body scroll untouched when the modal unmounts mid-open', async () => {
     const root = await renderModal(true)
-    expect(document.body.style.overflow).toBe('hidden')
+    expect(document.body.style.overflow).toBe('')
 
     await act(async () => root.unmount())
     expect(document.body.style.overflow).toBe('')

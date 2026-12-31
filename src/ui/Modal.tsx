@@ -37,19 +37,6 @@ export function Modal({ open, onClose, title, children, dismissable = true }: Mo
     }
   }, [open, onClose, dismissable])
 
-  // CYJ-131: lock background document scroll while open (same capture/restore
-  // pattern as CharQuest's expanded-card lock). The cleanup releases on close
-  // and on unmount; nested modals restore each other's value, so an inner
-  // confirm dialog never releases the outer lock early.
-  useEffect(() => {
-    if (!open) return
-    const previous = document.body.style.overflow
-    document.body.style.overflow = 'hidden'
-    return () => {
-      document.body.style.overflow = previous
-    }
-  }, [open])
-
   if (!open) return null
 
   return (
