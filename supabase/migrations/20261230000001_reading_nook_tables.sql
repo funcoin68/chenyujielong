@@ -51,17 +51,19 @@ BEGIN
   IF (
     SELECT count(*) FROM public.reading_nook_questions
     WHERE story_id = COALESCE(NEW.story_id, OLD.story_id)
-  ) <> CASE (
-    SELECT tier FROM public.reading_nook_stories
-    WHERE id = COALESCE(NEW.story_id, OLD.story_id)
-  )
-    WHEN 1 THEN 2
-    WHEN 2 THEN 3
-    WHEN 3 THEN 4
-    WHEN 4 THEN 4
-    WHEN 5 THEN 5
-    WHEN 6 THEN 6
-  END THEN
+  ) <> (
+    CASE (
+      SELECT tier FROM public.reading_nook_stories
+      WHERE id = COALESCE(NEW.story_id, OLD.story_id)
+    )
+      WHEN 1 THEN 2
+      WHEN 2 THEN 3
+      WHEN 3 THEN 4
+      WHEN 4 THEN 4
+      WHEN 5 THEN 5
+      WHEN 6 THEN 6
+    END
+  ) THEN
     RAISE EXCEPTION 'reading_nook story % question count does not match its tier', COALESCE(NEW.story_id, OLD.story_id);
   END IF;
   RETURN COALESCE(NEW, OLD);
