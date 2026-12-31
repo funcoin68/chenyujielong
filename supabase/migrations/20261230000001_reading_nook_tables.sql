@@ -46,7 +46,7 @@ CREATE INDEX "reading_nook_questions_story_id_idx" ON "public"."reading_nook_que
 -- set is visible. The seed's DO-block asserts the same counts independently,
 -- so a trigger bug can never pass silently (rule 12).
 CREATE OR REPLACE FUNCTION "public"."reading_nook_question_count_check"() RETURNS trigger
-LANGUAGE "plpgsql" AS $$
+LANGUAGE "plpgsql" AS $func$
 BEGIN
   IF (
     SELECT count(*) FROM public.reading_nook_questions
@@ -65,7 +65,7 @@ BEGIN
     RAISE EXCEPTION 'reading_nook story % question count does not match its tier', COALESCE(NEW.story_id, OLD.story_id);
   END IF;
   RETURN COALESCE(NEW, OLD);
-END $$;
+END $func$;
 
 CREATE CONSTRAINT TRIGGER "reading_nook_question_count"
   AFTER INSERT OR UPDATE OR DELETE ON "public"."reading_nook_questions"
