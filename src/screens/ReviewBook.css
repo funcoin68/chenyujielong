@@ -1,0 +1,208 @@
+/* Review Book 复习本 (CYJ-134) — CYJ-133 mockup content ported onto the live
+   CYJ-6 custom properties (the mockup's header instructs implementers to
+   re-derive from source). The .rb-due-badge styles the GamePlaza tile
+   (mockup tile markup), so it lives here next to the rest of the rb-*
+   surface. */
+
+.rb {
+  /* CYJ-91: border-box + min-width: 0 keep the flex column from stretching
+     past a narrow modal panel (no global box-sizing reset exists). */
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.rb-topbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.rb-title {
+  margin: 0;
+  font-size: 1.35rem;
+}
+
+.rb-progress {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--ink-secondary);
+}
+
+.rb-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  border: 1px solid var(--tile-outline);
+  border-radius: var(--radius-card);
+  background: var(--bg-canvas);
+  text-align: center;
+}
+
+.rb-prompt {
+  margin: 0;
+  font-family: var(--font-idiom);
+  font-size: 64px;
+  line-height: 1.2;
+  color: var(--ink-primary);
+}
+
+.rb-hint {
+  margin: 0;
+  font-size: 14px;
+  color: var(--ink-secondary);
+}
+
+.rb-reveal-btn {
+  border: 0;
+  background: none;
+  padding: var(--space-2) var(--space-4);
+  font: inherit;
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--brand-red);
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.rb-answer {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.rb-pinyin {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 700;
+  color: var(--brand-red);
+}
+
+.rb-meaning {
+  margin: 0;
+  font-size: 16px;
+  color: var(--ink-primary);
+}
+
+.rb-actions {
+  display: flex;
+  gap: var(--space-3);
+}
+
+.rb-actions .btn {
+  flex: 1;
+}
+
+/* ---- schedule summary ---- */
+
+.rb-summary {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border: 1px solid var(--tile-outline);
+  border-radius: var(--radius-card);
+  background: var(--bg-surface);
+}
+
+.rb-summary h3 {
+  margin: 0;
+  font-size: 15px;
+  color: var(--ink-primary);
+}
+
+.rb-summary dl {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: var(--space-1) var(--space-3);
+  margin: 0;
+  font-size: 14px;
+}
+
+.rb-summary dt {
+  color: var(--ink-secondary);
+}
+
+.rb-summary dd {
+  margin: 0;
+  font-weight: 700;
+  color: var(--ink-primary);
+  text-align: right;
+}
+
+.rb-stage-group {
+  display: contents;
+}
+
+.rb-stage {
+  grid-column: 1 / -1;
+  margin-top: var(--space-1);
+  padding-top: var(--space-2);
+  border-top: 1px dashed var(--tile-outline);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink-secondary);
+}
+
+/* ---- empty / nothing-due / session-complete views ---- */
+
+.rb-state-view {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-4) var(--space-3);
+  text-align: center;
+}
+
+.rb-state-view h3 {
+  margin: 0;
+  font-size: 20px;
+  color: var(--ink-primary);
+}
+
+.rb-state-view p {
+  margin: 0;
+  font-size: 15px;
+  color: var(--ink-secondary);
+}
+
+.rb-state-view .btn {
+  margin-top: var(--space-2);
+  width: 100%;
+}
+
+.rb-return {
+  width: 100%;
+}
+
+/* ---- GamePlaza tile badge (mockup tile markup, lz-* plaza tokens) ---- */
+
+/* The badge renders inside the GamePlaza tile markup, so it intentionally uses
+   the lz-* plaza token family (hoisted to :root in Landing.css, CYJ-38) rather
+   than this file's --ink-*/--brand-* tokens. */
+.rb-due-badge {
+  display: inline-flex;
+  align-items: center;
+  min-height: 28px;
+  margin-left: 0.5rem;
+  padding: 0 0.7rem;
+  vertical-align: middle;
+  border: 2px solid hsl(var(--lz-ink));
+  border-radius: 999px;
+  background: hsl(var(--lz-pink));
+  font-size: 0.78rem;
+  font-weight: 700;
+}

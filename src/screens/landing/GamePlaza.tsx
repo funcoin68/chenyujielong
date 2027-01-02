@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { CharQuest, type QuizDirection } from './CharQuest'
 import { Modal } from '../../ui/Modal'
@@ -6,6 +6,8 @@ import PinyinPop from '../PinyinPop'
 import WordFactory from '../WordFactory'
 import DictationPro from '../DictationPro'
 import ReadingNook from '../ReadingNook'
+import ReviewBook from '../ReviewBook'
+import { REVIEW_BOOK_FIXTURE, dueToday } from '../../lib/reviewBook'
 import { IDIOM_CHAIN_ENABLED } from '../../config'
 
 interface Game {
@@ -120,6 +122,24 @@ const GAMES: Game[] = [
       </svg>
     ),
   },
+  // CYJ-134: Review Book 复习本 opens the CYJ-133 mockup modal in place —
+  // no deep-link route (AC #4 forbids route navigation), placeholder data
+  // only, so Play is never gated on sessionReady.
+  {
+    id: 'review',
+    name: 'Review Book',
+    cn: '复习本',
+    desc: 'Every character you miss comes back here on a 1-day, then 3-day schedule — short, friendly flashcard sessions until it sticks.',
+    skill: 'Spaced repetition · Memory',
+    status: 'live',
+    accent: 'pink',
+    icon: (
+      <svg {...ICON_PROPS}>
+        <path d="M12 5c-2-1.5-4.5-2-8-2v15c3.5 0 6 .5 8 2 2-1.5 4.5-2 8-2V3c-3.5 0-6 .5-8 2Z" />
+        <path d="M12 5v15" />
+      </svg>
+    ),
+  },
   // CYJ-109: Reading Nook 阅读小书屋 flips from Coming soon to a live local
   // reading-comprehension mock in the locked shared Modal.
   {
@@ -207,6 +227,29 @@ export function GamePlaza({
     setReadingOpen(false)
     if (location.pathname === '/games/reading-nook') navigate('/')
   }
+  // CYJ-134: Review Book placeholder session — local open state, NO deep-link
+  // route (AC #4 forbids route navigation on open/close) and NO sessionReady
+  // gate (placeholder deck, AC #6: no network). The due-count badge starts at
+  // the fixture's due-today count and live-updates as cards are graded.
+  const [reviewOpen, setReviewOpen] = useState(false)
+  const [reviewDueCount, setReviewDueCount] = useState(
+    () => dueToday(REVIEW_BOOK_FIXTURE).length,
+  )
+  const closeReview = () => setReviewOpen(false)
+
+  // CYJ-134 AC #2/#3: consumer-side body scroll lock. CYJ-132 deliberately
+  // removed this lock from the shared Modal, so it must NOT return there —
+  // the consumer owns it. Every exit path (✕, Esc, backdrop, Return to Game
+  // Plaza) funnels through setReviewOpen(false) → effect cleanup → the saved
+  // overflow value restored; GamePlaza unmount restores too.
+  useEffect(() => {
+    if (!reviewOpen) return
+    const savedOverflow = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    return () => {
+      document.body.style.overflow = savedOverflow
+    }
+  }, [reviewOpen])
   // CYJ-51: either playable quiz card (CYJ-49 Pinyin Quest, CYJ-51 Char
   // Quest) mounts and auto-starts inside this section on Play; "Return to
   // Game Plaza" / a confirmed end collapse it back to its idle inline state.
@@ -250,6 +293,11 @@ export function GamePlaza({
             </div>
             <h3 className="lz-game-name">
               {g.name} <span className="lz-game-cn">{g.cn}</span>
+              {g.id === 'review' && (
+                // CYJ-134: numeric due-count badge (mockup tile markup),
+                // live-updated by ReviewBook's onDueCountChange.
+                <span className="rb-due-badge mono">Due {reviewDueCount}</span>
+              )}
             </h3>
             <p className="lz-game-desc">{g.desc}</p>
             <div className="lz-game-tags mono">
@@ -293,6 +341,16 @@ export function GamePlaza({
               <button
                 type="button"
                 onClick={() => setReadingOpen(true)}
+                className="push-btn lz-game-btn"
+              >
+                Play
+              </button>
+            ) : g.id === 'review' ? (
+              // CYJ-134: placeholder deck, local-only — never gated on
+              // sessionReady (AC #6 forbids network involvement).
+              <button
+                type="button"
+                onClick={() => setReviewOpen(true)}
                 className="push-btn lz-game-btn"
               >
                 Play
@@ -409,6 +467,17 @@ export function GamePlaza({
           dismissable={false}
         >
           <ReadingNook embedded onExit={closeReading} />
+        </Modal>
+      )}
+
+      {/* CYJ-134: the Review Book placeholder deck plays in the DISMISSABLE
+          shared Modal (default dismissable) — AC #3 explicitly requires the
+          ✕, Escape, AND backdrop paths to close it and restore scrolling,
+          unlike the four locked quest modals above. The in-content Return to
+          Game Plaza is a fourth exit. No deep link: closing never navigates. */}
+      {reviewOpen && (
+        <Modal open onClose={closeReview} title="Review Book 复习本">
+          <ReviewBook embedded onExit={closeReview} onDueCountChange={setReviewDueCount} />
         </Modal>
       )}
     </section>

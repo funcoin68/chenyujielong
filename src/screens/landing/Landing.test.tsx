@@ -3586,6 +3586,7 @@ describe('CYJ-95 Game Plaza Word Factory', () => {
       'Pinyin Pop',
       'Word Factory',
       'Dictation Pro',
+      'Review Book',
       'Reading Nook',
       'Idiom Chain',
     ])
@@ -4052,6 +4053,222 @@ describe('CYJ-109/CYJ-127 Game Plaza Reading Nook', () => {
     })
     expect(dialogOf(container)).toBeNull()
     expect(urlOf(container)).toBe('/')
+  })
+})
+
+// ---- CYJ-134: Review Book 复习本 — the CYJ-133 mockup modal wired into the
+// Game Plaza as the 6th tile. Consumer-side body scroll lock (CYJ-132 removed
+// it from the shared Modal, so it must not return there); the modal ships
+// dismissable per AC #3 (✕ / Esc / backdrop all close), unlike the four
+// locked quest modals. Placeholder data only: zero network calls.
+
+describe('CYJ-134 Game Plaza Review Book', () => {
+  function findButton(root: ParentNode, label: string) {
+    return Array.from(root.querySelectorAll('button')).find(
+      (b) => b.textContent?.trim() === label,
+    )
+  }
+
+  const gameCard = (container: HTMLElement, name: string) =>
+    Array.from(container.querySelectorAll('.lz-game-card')).find((c) =>
+      c.querySelector('.lz-game-name')?.textContent?.includes(name),
+    )!
+
+  const dialogOf = (container: HTMLElement) =>
+    container.querySelector<HTMLElement>('[role="dialog"]')
+
+  const urlOf = (container: HTMLElement) =>
+    container.querySelector('[data-testid="url-probe"]')!.textContent!
+
+  // Counting fetch stub: the initial Landing mount fires the /auth/me session
+  // check; AC #6 asserts NO further calls from opening, browsing, or closing
+  // the Review Book modal.
+  async function renderPlazaWithFetchSpy(): Promise<{ container: HTMLElement; fetchSpy: ReturnType<typeof vi.fn> }> {
+    const fetchSpy = vi.fn((input: RequestInfo | URL) => {
+      const url = String(input)
+      if (url.endsWith('/auth/me')) {
+        return Promise.resolve(
+          new Response(JSON.stringify({ error: 'no session' }), { status: 401 }),
+        )
+      }
+      return Promise.resolve(
+        new Response(JSON.stringify({ error: 'unauthorized' }), { status: 401 }),
+      )
+    })
+    vi.stubGlobal('fetch', fetchSpy)
+    const container = await renderLanding('/')
+    await flushMicrotasks()
+    return { container, fetchSpy }
+  }
+
+  async function openReviewBook(container: HTMLElement) {
+    await act(async () => {
+      findButton(gameCard(container, 'Review Book'), 'Play')!.click()
+      for (let i = 0; i < 5; i++) await Promise.resolve()
+    })
+  }
+
+  async function gradeDueCards(dialog: HTMLElement, count: number) {
+    for (let n = 0; n < count; n++) {
+      await act(async () => {
+        findButton(dialog, 'Tap to reveal')!.click()
+        for (let i = 0; i < 5; i++) await Promise.resolve()
+      })
+      await act(async () => {
+        findButton(dialog, 'Remembered')!.click()
+        for (let i = 0; i < 5; i++) await Promise.resolve()
+      })
+    }
+  }
+
+  it('AC #1: Review Book is the 6th tile between Dictation Pro and Reading Nook, live, with a Due 5 badge and an ungated Play', async () => {
+    const { container } = await renderPlazaWithFetchSpy()
+
+    const names = Array.from(
+      container.querySelectorAll('.lz-plaza-grid > .lz-game-card .lz-game-name'),
+    ).map((n) => n.firstChild?.textContent?.trim())
+    expect(names).toEqual([
+      'Char Quest',
+      'Pinyin Quest',
+      'Pinyin Pop',
+      'Word Factory',
+      'Dictation Pro',
+      'Review Book',
+      'Reading Nook',
+      'Idiom Chain',
+    ])
+
+    const card = gameCard(container, 'Review Book')
+    expect(card.querySelector('.game-chip')?.textContent).toBe('Live')
+    expect(card.querySelector('.rb-due-badge')?.textContent).toBe('Due 5')
+    // Placeholder deck: Play is never gated on the session check (AC #6).
+    expect(findButton(card, 'Play')!.disabled).toBe(false)
+    expect(card.textContent).toContain('Every character you miss comes back here')
+    expect(card.querySelector('.lz-tag')?.textContent).toBe('Spaced repetition · Memory')
+  })
+
+  it('AC #2 + #6: Play opens the modal on / with the body scroll-locked, and a full browse makes zero network calls', async () => {
+    const { container, fetchSpy } = await renderPlazaWithFetchSpy()
+    const callsAfterMount = fetchSpy.mock.calls.length
+    // CYJ-46 CharQuest's own plaza scroll lock can leak 'hidden' onto the
+    // shared jsdom body from an earlier test — normalize so the lock
+    // assertion below compares against a known prior value.
+    document.body.style.overflow = ''
+
+    await openReviewBook(container)
+    const dialog = dialogOf(container)!
+    expect(dialog).not.toBeNull()
+    expect(urlOf(container)).toBe('/')
+    expect(document.body.style.overflow).toBe('hidden')
+
+    // Browse the whole session: reveal + grade all 5 due cards.
+    await gradeDueCards(dialog, 5)
+    expect(dialog.textContent).toContain('Session complete')
+    // Badge live-updated to zero remaining due.
+    expect(gameCard(container, 'Review Book').querySelector('.rb-due-badge')?.textContent).toBe(
+      'Due 0',
+    )
+    expect(fetchSpy.mock.calls.length).toBe(callsAfterMount)
+    expect(document.body.style.overflow).toBe('hidden')
+  })
+
+  it('AC #5: flashcard flow and schedule summary match the CYJ-133 mockup; Play Again resets', async () => {
+    const { container } = await renderPlazaWithFetchSpy()
+    await openReviewBook(container)
+    const dialog = dialogOf(container)!
+
+    expect(dialog.querySelector('.modal-title')?.textContent).toBe('Review Book 复习本')
+    expect(dialog.querySelector('.rb-progress')?.textContent).toBe('Card 1 of 5 · 5 due')
+    expect(dialog.querySelector('.rb-prompt')?.textContent).toBe('龙')
+    // Answer hidden until the reveal.
+    expect(dialog.querySelector('.rb-pinyin')).toBeNull()
+
+    await act(async () => {
+      findButton(dialog, 'Tap to reveal')!.click()
+      for (let i = 0; i < 5; i++) await Promise.resolve()
+    })
+    expect(dialog.querySelector('.rb-pinyin')?.textContent).toBe('lóng')
+    expect(dialog.querySelector('.rb-meaning')?.textContent).toBe('dragon')
+
+    // Grade the first card; the queue advances with the remaining due count.
+    await act(async () => {
+      findButton(dialog, 'Remembered')!.click()
+      for (let i = 0; i < 5; i++) await Promise.resolve()
+    })
+    expect(dialog.querySelector('.rb-progress')?.textContent).toBe('Card 2 of 5 · 4 due')
+    expect(dialog.querySelector('.rb-prompt')?.textContent).toBe('学')
+
+    // Finish the session and check the mockup's schedule summary.
+    await gradeDueCards(dialog, 4)
+    expect(dialog.textContent).toContain('Session complete')
+    const rows = Array.from(dialog.querySelectorAll('.rb-summary dt')).map(
+      (dt) => `${dt.textContent}=${dt.nextElementSibling?.textContent}`,
+    )
+    expect(rows).toEqual([
+      'Total in book=20',
+      'Due today=5',
+      'due in 1 day=3',
+      'due in 2 days=2',
+      'due in 1 day=4',
+      'due in 3 days=6',
+    ])
+
+    await act(async () => {
+      findButton(dialog, 'Play Again')!.click()
+      for (let i = 0; i < 5; i++) await Promise.resolve()
+    })
+    expect(dialog.querySelector('.rb-progress')?.textContent).toBe('Card 1 of 5 · 5 due')
+  })
+
+  it('AC #3 + #4 (CYJ-132 regression guard): every exit path closes the modal, restores scrolling, and never navigates', async () => {
+    const { container } = await renderPlazaWithFetchSpy()
+    // Normalize away any 'hidden' leaked onto the shared jsdom body by an
+    // earlier plaza test (CYJ-46 CharQuest lock) — restore must bring back
+    // THIS prior value, whatever it is.
+    document.body.style.overflow = ''
+    const priorOverflow = document.body.style.overflow
+
+    const exits: Array<[string, (dialog: HTMLElement) => void]> = [
+      [
+        '✕ close button',
+        (dialog) => {
+          dialog.querySelector<HTMLButtonElement>('button.modal-close')!.click()
+        },
+      ],
+      [
+        'Escape',
+        () => {
+          document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
+        },
+      ],
+      [
+        'backdrop click',
+        () => {
+          container.querySelector<HTMLElement>('.modal-scrim')!.click()
+        },
+      ],
+      [
+        'Return to Game Plaza',
+        (dialog) => {
+          findButton(dialog, 'Return to Game Plaza')!.click()
+        },
+      ],
+    ]
+
+    for (const [name, exit] of exits) {
+      await openReviewBook(container)
+      const dialog = dialogOf(container)!
+      expect(dialog, `open before ${name}`).not.toBeNull()
+      expect(document.body.style.overflow, `locked before ${name}`).toBe('hidden')
+
+      await act(async () => {
+        exit(dialog)
+        for (let i = 0; i < 5; i++) await Promise.resolve()
+      })
+      expect(dialogOf(container), `closed via ${name}`).toBeNull()
+      expect(document.body.style.overflow, `overflow restored via ${name}`).toBe(priorOverflow)
+      expect(urlOf(container), `no navigation via ${name}`).toBe('/')
+    }
   })
 })
 
@@ -4775,7 +4992,8 @@ describe('Landing newsletter section removal (CYJ-106)', () => {
     expect(plaza).not.toBeNull()
     const grid = plaza.querySelector<HTMLElement>('.lz-plaza-grid')!
     expect(grid).not.toBeNull()
-    expect(grid.querySelectorAll('.lz-game-card')).toHaveLength(7)
+    // CYJ-134: eight tiles after Review Book joined the plaza.
+    expect(grid.querySelectorAll('.lz-game-card')).toHaveLength(8)
     const readingNook = Array.from(grid.querySelectorAll('.lz-game-card')).find((c) =>
       c.querySelector('.lz-game-name')?.textContent?.includes('Reading Nook'),
     )!
@@ -4801,13 +5019,14 @@ describe('Landing plaza CTA uniformity (CYJ-114 AC #1/#2)', () => {
   it('gives every game card exactly one CTA with the identical class list', async () => {
     // CYJ-128: with the flag OFF the Idiom Chain card's CTA is the dimmed
     // span (separately asserted in the CYJ-128 suite); this uniformity pin
-    // covers the seven live CTAs, so flip the flag ON before rendering.
+    // covers the eight live CTAs (CYJ-134 added Review Book), so flip the
+    // flag ON before rendering.
     configState.idiomChainEnabled = true
     const container = await renderLanding('/')
     const grid = container.querySelector<HTMLElement>('.lz-plaza-grid')!
     expect(grid).not.toBeNull()
     const cards = Array.from(grid.querySelectorAll<HTMLElement>(':scope > .lz-game-card'))
-    expect(cards).toHaveLength(7)
+    expect(cards).toHaveLength(8)
     const classLists = cards.map((card) => {
       const ctas = Array.from(card.querySelectorAll('button.lz-game-btn, a.lz-game-btn'))
       // AC #1/#2: exactly one primary CTA per card, and the CTA classes are
