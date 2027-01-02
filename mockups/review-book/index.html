@@ -1,0 +1,1073 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CYJ-133 Mockup — Review Book in Game Plaza</title>
+<style>
+  /* ==========================================================================
+     CYJ-133 static mockup — Review Book (复习本) in Game Plaza.
+     Self-contained: no external URLs, no fonts, no network. Token values and
+     markup are COPIES of src/index.css (CYJ-6 tokens), src/ui/Modal.css, and
+     src/screens/landing/Landing.css + GamePlaza.tsx (plaza tiles) at the time
+     of writing — this artifact intentionally does not depend on the Vite
+     build. The real implementation ticket must re-derive from source.
+     ========================================================================== */
+
+  /* ---- CYJ-6 design tokens (copied from src/index.css :root) ---- */
+  :root {
+    --bg-canvas: #fbf3e4;
+    --bg-canvas: oklch(0.97 0.02 90);
+    --bg-surface: #fffbf2;
+    --bg-surface: oklch(0.99 0.01 90);
+    --ink-primary: #3b2f2a;
+    --ink-primary: oklch(0.3 0.03 50);
+    --ink-secondary: #7a6a61;
+    --ink-secondary: oklch(0.5 0.03 60);
+    --brand-red: #e4573d;
+    --brand-red: oklch(0.62 0.19 35);
+    --brand-red-pressed: #c94832;
+    --brand-red-pressed: oklch(0.55 0.18 35);
+    --sun-yellow: #f5b942;
+    --sun-yellow: oklch(0.85 0.14 90);
+    --jade-green: #4caf7d;
+    --jade-green: oklch(0.68 0.13 160);
+    --sky-blue: #5b8def;
+    --sky-blue: oklch(0.65 0.12 240);
+    --tile-outline: #e3d5c0;
+    --tile-outline: oklch(0.85 0.03 70);
+    --scrim: rgba(43, 35, 32, 0.5);
+    --radius-chip: 8px;
+    --radius-card: 16px;
+    --radius-modal: 24px;
+    --space-1: 4px;
+    --space-2: 8px;
+    --space-3: 16px;
+    --space-4: 24px;
+    --space-5: 32px;
+    --spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+    --font-idiom: 'Songti SC', STSong, SimSun, NSimSun, 'Noto Serif CJK SC', 'Noto Serif SC', 'PingFang SC', 'Microsoft YaHei', 'Noto Sans SC', sans-serif;
+    --font-heading: 'Baloo 2', 'ZCOOL KuaiLe', 'PingFang SC', 'Microsoft YaHei', 'Noto Sans SC', sans-serif;
+    --font-body: 'Nunito', 'PingFang SC', 'Microsoft YaHei', 'Noto Sans SC', sans-serif;
+  }
+
+  /* ---- miaoyu plaza tokens (copied from Landing.css .miaoyu + :root) ---- */
+  :root {
+    --lz-bg: 0 0% 100%;
+    --lz-ink: 300 12% 6%;
+    --lz-pink: 317 100% 80%;
+    --lz-pink-hover: 317 100% 84%;
+    --lz-pink-deep: 317 84% 58%;
+    --lz-ink-soft: 300 4% 34%;
+    --lz-pink-ghost: 317 100% 96%;
+    --lz-muted: 300 6% 96%;
+    --lz-sun: 55 100% 62%;
+    --lz-sun-ghost: 55 100% 94%;
+    --font-display: 'Baloo 2', 'Noto Sans SC', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif;
+  }
+
+  html,
+  body {
+    min-height: 100vh;
+  }
+
+  body {
+    margin: 0;
+    background: hsl(var(--lz-bg));
+    color: hsl(var(--lz-ink));
+    font-family: var(--font-display);
+    font-size: 17px;
+    line-height: 1.65;
+  }
+
+  h1, h2, h3 {
+    font-family: var(--font-heading);
+    line-height: 1.2;
+  }
+
+  :focus-visible {
+    outline: 3px solid hsl(var(--lz-pink-deep));
+    outline-offset: 2px;
+    border-radius: 4px;
+  }
+
+  .mono {
+    font-family: 'Space Mono', 'Noto Sans SC', monospace;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
+  }
+
+  /* ---- mock-only state switcher (NOT part of the design) ---- */
+  .mock-controls {
+    position: fixed;
+    top: var(--space-3);
+    right: var(--space-3);
+    z-index: 30;
+    max-width: 260px;
+    padding: var(--space-2) var(--space-3);
+    border: 2px dashed hsl(var(--lz-pink-deep));
+    border-radius: var(--radius-card);
+    background: hsl(var(--lz-bg) / 0.95);
+    font-size: 13px;
+  }
+
+  .mock-controls-title {
+    margin: 0 0 var(--space-2);
+    font-weight: 900;
+    color: hsl(var(--lz-pink-deep));
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+  }
+
+  .mock-controls button {
+    margin: 0 var(--space-1) var(--space-1) 0;
+    padding: 0.3rem 0.7rem;
+    border: 2px solid hsl(var(--lz-ink));
+    border-radius: 999px;
+    background: hsl(var(--lz-bg));
+    font: inherit;
+    font-size: 12px;
+    font-weight: 700;
+    cursor: pointer;
+  }
+
+  .mock-controls button.is-active {
+    background: hsl(var(--lz-pink));
+  }
+
+  /* ---- plaza (mirrors Landing.css) ---- */
+  .lz-section {
+    margin: 0 auto;
+    max-width: 72rem;
+    padding: 4rem 1rem;
+  }
+
+  .lz-plaza-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 1rem;
+  }
+
+  .lz-eyebrow {
+    margin: 0;
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.3em;
+    text-transform: uppercase;
+    color: hsl(var(--lz-pink-deep));
+  }
+
+  .lz-h2 {
+    margin: 0.5rem 0 0;
+    font-size: clamp(2.25rem, 5vw, 3rem);
+    font-weight: 900;
+    letter-spacing: -0.02em;
+    line-height: 1.1;
+  }
+
+  .lz-plaza-lede {
+    margin: 0;
+    max-width: 24rem;
+    font-size: 15px;
+    line-height: 1.65;
+    color: hsl(var(--lz-ink-soft));
+  }
+
+  .lz-plaza-grid {
+    margin-top: 2.5rem;
+    display: grid;
+    gap: 1.5rem;
+  }
+
+  .game-card {
+    border: 2px solid hsl(var(--lz-ink));
+    border-radius: 1.4rem;
+    background: hsl(var(--lz-bg));
+    box-shadow: 7px 7px 0 0 hsl(var(--lz-ink));
+    transition: transform 150ms ease-out, box-shadow 150ms ease-out;
+  }
+
+  .game-card:hover {
+    transform: translate(-3px, -3px);
+    box-shadow: 10px 10px 0 0 hsl(var(--lz-ink));
+  }
+
+  .lz-game-card {
+    display: flex;
+    flex-direction: column;
+    padding: 1.5rem;
+  }
+
+  .lz-game-card-top {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+  }
+
+  .lz-game-icon {
+    display: flex;
+    height: 3.5rem;
+    width: 3.5rem;
+    align-items: center;
+    justify-content: center;
+    border: 2px solid hsl(var(--lz-ink));
+    border-radius: 1rem;
+  }
+
+  .lz-game-icon--pink { background: hsl(var(--lz-pink)); }
+  .lz-game-icon--sun { background: hsl(var(--lz-sun)); }
+
+  .lz-game-chips {
+    display: inline-flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    justify-content: flex-end;
+  }
+
+  .game-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    border: 2px solid hsl(var(--lz-ink));
+    border-radius: 999px;
+    padding: 0.25rem 0.85rem;
+    font-family: 'Space Mono', 'Noto Sans SC', monospace;
+    font-size: 0.78rem;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+    background: hsl(var(--lz-bg));
+    white-space: nowrap;
+  }
+
+  .lz-chip-live { background: hsl(var(--lz-sun)); }
+  .lz-chip-soon { background: hsl(var(--lz-pink-ghost)); }
+  .lz-dev-badge { background: hsl(var(--lz-pink-ghost)); }
+
+  /* CYJ-133: numeric due-count badge on the Review Book tile. */
+  .rb-due-badge {
+    display: inline-flex;
+    align-items: center;
+    min-height: 28px;
+    padding: 0 0.7rem;
+    border: 2px solid hsl(var(--lz-ink));
+    border-radius: 999px;
+    background: hsl(var(--lz-pink));
+    font-size: 0.78rem;
+    font-weight: 700;
+  }
+
+  .lz-game-name {
+    margin: 1rem 0 0;
+    font-size: 1.5rem;
+    font-weight: 900;
+    letter-spacing: -0.01em;
+  }
+
+  .lz-game-name .rb-due-badge {
+    margin-left: 0.5rem;
+    vertical-align: middle;
+  }
+
+  .lz-game-cn {
+    margin-left: 0.5rem;
+    vertical-align: middle;
+    font-size: 1rem;
+    font-weight: 700;
+    color: hsl(var(--lz-ink-soft));
+  }
+
+  .lz-game-desc {
+    margin: 0.5rem 0 0;
+    flex: 1;
+    font-size: 15px;
+    line-height: 1.65;
+    color: hsl(var(--lz-ink-soft));
+  }
+
+  .lz-game-tags {
+    margin-top: 1rem;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    font-size: 11px;
+    font-weight: 700;
+  }
+
+  .lz-tag {
+    border: 2px solid hsl(var(--lz-ink));
+    border-radius: 999px;
+    padding: 0.1rem 0.6rem;
+  }
+
+  .push-btn {
+    --push: 5px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    padding: 0.55rem 1.4rem;
+    font: inherit;
+    font-weight: 800;
+    font-size: 1rem;
+    border: 2px solid hsl(var(--lz-ink));
+    border-radius: 999px;
+    background: hsl(var(--lz-pink));
+    color: hsl(var(--lz-ink));
+    box-shadow: var(--push) var(--push) 0 0 hsl(var(--lz-ink));
+    transform: translate(0, 0);
+    transition: transform 120ms ease-out, box-shadow 120ms ease-out,
+      background-color 120ms ease-out;
+    cursor: pointer;
+    user-select: none;
+    text-decoration: none;
+  }
+
+  .push-btn:hover {
+    background: hsl(var(--lz-pink-hover));
+    transform: translate(2px, 2px);
+    box-shadow: 3px 3px 0 0 hsl(var(--lz-ink));
+  }
+
+  .push-btn:active {
+    transform: translate(var(--push), var(--push));
+    box-shadow: 0 0 0 0 hsl(var(--lz-ink));
+  }
+
+  .lz-game-btn {
+    box-sizing: border-box;
+    margin-top: 1.25rem;
+    width: 100%;
+    padding: 0.65rem;
+  }
+
+  .lz-game-btn--disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+
+  @media (min-width: 768px) {
+    .lz-plaza-grid { grid-template-columns: repeat(2, 1fr); }
+  }
+
+  @media (min-width: 1024px) {
+    .lz-plaza-grid { grid-template-columns: repeat(3, 1fr); }
+  }
+
+  /* ---- shared Modal (mirrors src/ui/Modal.css) ---- */
+  .modal-scrim {
+    position: fixed;
+    inset: 0;
+    z-index: 10;
+    display: none;
+    align-items: flex-end;
+    justify-content: center;
+    background: var(--scrim);
+  }
+
+  .modal-scrim.is-open {
+    display: flex;
+  }
+
+  .modal-panel {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+    box-sizing: border-box;
+    width: 100%;
+    max-width: 480px;
+    max-height: 85vh;
+    overflow-y: auto;
+    overflow-x: clip;
+    padding: var(--space-4);
+    background: var(--bg-surface);
+    border: 1px solid var(--tile-outline);
+    border-radius: var(--radius-modal) var(--radius-modal) 0 0;
+    outline: none;
+  }
+
+  .modal-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+  }
+
+  .modal-title {
+    margin: 0;
+    font-size: 24px;
+    color: var(--ink-primary);
+  }
+
+  .modal-body {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+  }
+
+  @media (min-width: 768px) {
+    .modal-scrim { align-items: center; }
+    .modal-panel { border-radius: var(--radius-modal); }
+  }
+
+  /* ---- Review Book modal content ---- */
+  .rb-progress {
+    margin: 0;
+    font-size: 13px;
+    font-weight: 700;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--ink-secondary);
+  }
+
+  .rb-card {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: var(--space-3);
+    padding: var(--space-4);
+    border: 1px solid var(--tile-outline);
+    border-radius: var(--radius-card);
+    background: var(--bg-canvas);
+    text-align: center;
+  }
+
+  .rb-prompt {
+    margin: 0;
+    font-family: var(--font-idiom);
+    font-size: 64px;
+    line-height: 1.2;
+    color: var(--ink-primary);
+  }
+
+  .rb-hint {
+    margin: 0;
+    font-size: 14px;
+    color: var(--ink-secondary);
+  }
+
+  .rb-reveal-btn {
+    border: 0;
+    background: none;
+    padding: var(--space-2) var(--space-4);
+    font: inherit;
+    font-size: 15px;
+    font-weight: 700;
+    color: var(--brand-red);
+    cursor: pointer;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+
+  .rb-answer {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-1);
+  }
+
+  .rb-pinyin {
+    margin: 0;
+    font-size: 22px;
+    font-weight: 700;
+    color: var(--brand-red);
+  }
+
+  .rb-meaning {
+    margin: 0;
+    font-size: 16px;
+    color: var(--ink-primary);
+  }
+
+  .rb-actions {
+    display: flex;
+    gap: var(--space-3);
+  }
+
+  .rb-actions .btn {
+    flex: 1;
+  }
+
+  /* ---- shared app button primitives (mirrors src/index.css .btn) ---- */
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-2);
+    min-height: 44px;
+    padding: 0 var(--space-4);
+    border: 0;
+    border-radius: var(--radius-card);
+    font-family: var(--font-body);
+    font-size: 16px;
+    font-weight: 600;
+    cursor: pointer;
+    text-decoration: none;
+    transition: transform 150ms var(--spring), background 150ms ease-out;
+  }
+
+  .btn:focus-visible {
+    outline: 2px solid var(--brand-red);
+    outline-offset: 2px;
+  }
+
+  .btn-primary {
+    background: var(--brand-red);
+    color: #fff;
+    box-shadow: 0 2px 0 var(--brand-red-pressed);
+  }
+
+  .btn-primary:active {
+    transform: translateY(2px);
+    box-shadow: none;
+  }
+
+  .btn-outline {
+    background: var(--bg-surface);
+    color: var(--ink-primary);
+    border: 1px solid var(--tile-outline);
+    box-shadow: 0 2px 0 var(--tile-outline);
+  }
+
+  .btn-outline:active {
+    transform: translateY(2px);
+    box-shadow: none;
+  }
+
+  /* ---- schedule summary ---- */
+  .rb-summary {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    padding: var(--space-3);
+    border: 1px solid var(--tile-outline);
+    border-radius: var(--radius-card);
+    background: var(--bg-surface);
+  }
+
+  .rb-summary h3 {
+    margin: 0;
+    font-size: 15px;
+    color: var(--ink-primary);
+  }
+
+  .rb-summary dl {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: var(--space-1) var(--space-3);
+    margin: 0;
+    font-size: 14px;
+  }
+
+  .rb-summary dt {
+    color: var(--ink-secondary);
+  }
+
+  .rb-summary dd {
+    margin: 0;
+    font-weight: 700;
+    color: var(--ink-primary);
+    text-align: right;
+  }
+
+  .rb-summary .rb-stage {
+    margin-top: var(--space-1);
+    padding-top: var(--space-2);
+    border-top: 1px dashed var(--tile-outline);
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--ink-secondary);
+  }
+
+  /* ---- empty / nothing-due / session-complete views ---- */
+  .rb-state-view {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: var(--space-2);
+    padding: var(--space-4) var(--space-3);
+    text-align: center;
+  }
+
+  .rb-state-view h3 {
+    margin: 0;
+    font-size: 20px;
+    color: var(--ink-primary);
+  }
+
+  .rb-state-view p {
+    margin: 0;
+    font-size: 15px;
+    color: var(--ink-secondary);
+  }
+
+  .rb-state-view .btn {
+    margin-top: var(--space-2);
+    width: 100%;
+  }
+
+  .rb-return {
+    width: 100%;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
+</style>
+</head>
+<body>
+
+  <!-- MOCK-ONLY state switcher: drives the four AC states. Not part of the design. -->
+  <div class="mock-controls">
+    <p class="mock-controls-title">Mock controls — not part of the design</p>
+    <div role="group" aria-label="Mock state">
+      <button type="button" data-state="due" class="is-active">Items due</button>
+      <button type="button" data-state="empty">Book empty</button>
+      <button type="button" data-state="none">Nothing due today</button>
+      <button type="button" data-state="complete">Session complete</button>
+    </div>
+    <button type="button" id="resetSession">Reset demo session</button>
+  </div>
+
+  <main>
+    <section id="games" class="lz-section">
+      <div class="lz-plaza-head">
+        <div>
+          <p class="lz-eyebrow mono">GAME PLAZA</p>
+          <h2 class="lz-h2">One plaza, every skill</h2>
+        </div>
+        <p class="lz-plaza-lede">
+          Characters, words, sounds, reading — the full loop of learning Chinese.
+          Start with characters and work your way up to the final boss: Idiom Chain.
+        </p>
+      </div>
+
+      <div class="lz-plaza-grid">
+        <!-- Tile markup mirrors GamePlaza.tsx GAMES[]. Icons: 24×24 stroke style. -->
+        <article class="game-card lz-game-card">
+          <div class="lz-game-card-top">
+            <span class="lz-game-icon lz-game-icon--sun">
+              <svg width="32" height="32" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true">
+                <rect x="4" y="3" width="16" height="18" rx="2" />
+                <path d="M8 8h8M8 12h8M8 16h5" />
+              </svg>
+            </span>
+            <span class="lz-game-chips">
+              <span class="game-chip lz-chip-live">Live</span>
+            </span>
+          </div>
+          <h3 class="lz-game-name">Char Quest <span class="lz-game-cn">识字大冒险</span></h3>
+          <p class="lz-game-desc">Pick the right character from pinyin, guess from pictures, and follow the level map from 100 characters all the way to 1,000. Try it right on this page!</p>
+          <div class="lz-game-tags mono">
+            <span class="lz-tag">Characters · Pinyin</span>
+          </div>
+          <button type="button" class="push-btn lz-game-btn">Play</button>
+        </article>
+
+        <article class="game-card lz-game-card">
+          <div class="lz-game-card-top">
+            <span class="lz-game-icon lz-game-icon--pink">
+              <svg width="32" height="32" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true">
+                <rect x="3" y="4" width="18" height="16" rx="2" />
+                <path d="M7 9h10M7 13h6" />
+              </svg>
+            </span>
+            <span class="lz-game-chips">
+              <span class="game-chip lz-chip-live">Live</span>
+            </span>
+          </div>
+          <h3 class="lz-game-name">Pinyin Quest <span class="lz-game-cn">拼音识字</span></h3>
+          <p class="lz-game-desc">The mirror of Char Quest: read the pinyin, pick the right character from four. Signed-in rounds adapt to your last five games. Try it right on this page!</p>
+          <div class="lz-game-tags mono">
+            <span class="lz-tag">Pinyin · Characters</span>
+          </div>
+          <button type="button" class="push-btn lz-game-btn">Play</button>
+        </article>
+
+        <article class="game-card lz-game-card">
+          <div class="lz-game-card-top">
+            <span class="lz-game-icon lz-game-icon--pink">
+              <svg width="32" height="32" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true">
+                <circle cx="7" cy="7" r="3" />
+                <circle cx="17" cy="7" r="3" />
+                <circle cx="7" cy="17" r="3" />
+                <circle cx="17" cy="17" r="3" />
+              </svg>
+            </span>
+            <span class="lz-game-chips">
+              <span class="game-chip lz-chip-live">Live</span>
+            </span>
+          </div>
+          <h3 class="lz-game-name">Pinyin Pop <span class="lz-game-cn">拼音消消乐</span></h3>
+          <p class="lz-game-desc">Pop every tile whose reading matches the target pinyin — tones matter! Clear the whole grid before your three hearts run out.</p>
+          <div class="lz-game-tags mono">
+            <span class="lz-tag">Pinyin · Tones</span>
+          </div>
+          <button type="button" class="push-btn lz-game-btn">Play</button>
+        </article>
+
+        <article class="game-card lz-game-card">
+          <div class="lz-game-card-top">
+            <span class="lz-game-icon lz-game-icon--sun">
+              <svg width="32" height="32" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M3 21V10l6 4V10l6 4V6h6v15H3Z" />
+              </svg>
+            </span>
+            <span class="lz-game-chips">
+              <span class="game-chip lz-chip-live">Live</span>
+            </span>
+          </div>
+          <h3 class="lz-game-name">Word Factory <span class="lz-game-cn">组词工厂</span></h3>
+          <p class="lz-game-desc">How many words can one character make? Fire up the word assembly line: turn 学 into 学生, 学习, 学校, 好学…</p>
+          <div class="lz-game-tags mono">
+            <span class="lz-tag">Vocabulary · Word building</span>
+          </div>
+          <button type="button" class="push-btn lz-game-btn">Play</button>
+        </article>
+
+        <article class="game-card lz-game-card">
+          <div class="lz-game-card-top">
+            <span class="lz-game-icon lz-game-icon--sun">
+              <svg width="32" height="32" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M12 3v10" />
+                <path d="M8 7a4 4 0 0 1 8 0v3a4 4 0 0 1-8 0" />
+                <path d="M5 11a7 7 0 0 0 14 0M12 18v3" />
+              </svg>
+            </span>
+            <span class="lz-game-chips">
+              <span class="game-chip lz-chip-live">Live</span>
+            </span>
+          </div>
+          <h3 class="lz-game-name">Dictation Pro <span class="lz-game-cn">听写小达人</span></h3>
+          <p class="lz-game-desc">Hear the word, write the character — like a tiny spelling bee. Missed characters auto-enter the review book and come back in 3 days.</p>
+          <div class="lz-game-tags mono">
+            <span class="lz-tag">Dictation · Memory</span>
+          </div>
+          <button type="button" class="push-btn lz-game-btn">Play</button>
+        </article>
+
+        <!-- CYJ-133: the new tile. Due-count badge updates live as the demo session grades cards. -->
+        <article class="game-card lz-game-card">
+          <div class="lz-game-card-top">
+            <span class="lz-game-icon lz-game-icon--pink">
+              <svg width="32" height="32" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M12 5c-2-1.5-4.5-2-8-2v15c3.5 0 6 .5 8 2 2-1.5 4.5-2 8-2V3c-3.5 0-6 .5-8 2Z" />
+                <path d="M12 5v15" />
+              </svg>
+            </span>
+            <span class="lz-game-chips">
+              <span class="game-chip lz-chip-live">Live</span>
+            </span>
+          </div>
+          <h3 class="lz-game-name">
+            Review Book <span class="lz-game-cn">复习本</span>
+            <span class="rb-due-badge mono" id="dueBadge">Due 5</span>
+          </h3>
+          <p class="lz-game-desc">Every character you miss comes back here on a 1-day, then 3-day schedule — short, friendly flashcard sessions until it sticks.</p>
+          <div class="lz-game-tags mono">
+            <span class="lz-tag">Spaced repetition · Memory</span>
+          </div>
+          <button type="button" class="push-btn lz-game-btn" id="openReviewBook">Play</button>
+        </article>
+
+        <article class="game-card lz-game-card">
+          <div class="lz-game-card-top">
+            <span class="lz-game-icon lz-game-icon--pink">
+              <svg width="32" height="32" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M12 5c-2-1.5-4.5-2-8-2v15c3.5 0 6 .5 8 2 2-1.5 4.5-2 8-2V3c-3.5 0-6 .5-8 2Z" />
+                <path d="M12 5v15" />
+              </svg>
+            </span>
+            <span class="lz-game-chips">
+              <span class="game-chip lz-chip-live">Live</span>
+            </span>
+          </div>
+          <h3 class="lz-game-name">Reading Nook <span class="lz-game-cn">阅读小书屋</span></h3>
+          <p class="lz-game-desc">Three-line stories with three questions each. The feeling of getting them all right is how reading confidence starts.</p>
+          <div class="lz-game-tags mono">
+            <span class="lz-tag">Reading comprehension</span>
+          </div>
+          <button type="button" class="push-btn lz-game-btn">Play</button>
+        </article>
+
+        <article class="game-card lz-game-card">
+          <div class="lz-game-card-top">
+            <span class="lz-game-icon lz-game-icon--pink">
+              <svg width="32" height="32" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M4 12h5l2-3 2 6 2-3h5" />
+              </svg>
+            </span>
+            <span class="lz-game-chips">
+              <span class="game-chip lz-chip-live">Live</span>
+              <span class="game-chip lz-dev-badge">Under development</span>
+            </span>
+          </div>
+          <h3 class="lz-game-name">Idiom Chain <span class="lz-game-cn">成语接龙</span></h3>
+          <p class="lz-game-desc">The final boss! Chain idioms by their last character — how many can you link in 60 seconds? Duo mode lets you race a partner.</p>
+          <div class="lz-game-tags mono">
+            <span class="lz-tag">Idioms · Reflexes</span>
+          </div>
+          <span class="push-btn lz-game-btn lz-game-btn--disabled" aria-disabled="true">Play multiplayer</span>
+        </article>
+      </div>
+    </section>
+  </main>
+
+  <!-- Locked shared Modal (dismissable={false} pattern: no ✕, no Esc, no
+       backdrop click — the only exit is "Return to Game Plaza"). CYJ-131:
+       no "End Game" control anywhere in this modal. -->
+  <div class="modal-scrim" id="modalScrim">
+    <div class="modal-panel" role="dialog" aria-modal="true" aria-labelledby="rbTitle" tabindex="-1" id="modalPanel">
+      <div class="modal-header">
+        <h2 id="rbTitle" class="modal-title">Review Book 复习本</h2>
+      </div>
+      <div class="modal-body" id="modalBody"><!-- rendered by script --></div>
+    </div>
+  </div>
+
+<script>
+  (function () {
+    'use strict';
+
+    // Demo deck: every item is a missed Dictation Pro character on a
+    // spaced-repetition schedule. stage 1 = comes back in 1 day;
+    // stage 3 = comes back in 3 days. dueIn = days until next due.
+    // Only dueIn === 0 items enter today's review queue.
+    var BASE_BOOK = [
+      { prompt: '龙', pinyin: 'lóng', meaning: 'dragon', stage: 1, dueIn: 0 },
+      { prompt: '学', pinyin: 'xué', meaning: 'to learn; to study', stage: 1, dueIn: 0 },
+      { prompt: '明', pinyin: 'míng', meaning: 'bright; clear', stage: 1, dueIn: 0 },
+      { prompt: '听', pinyin: 'tīng', meaning: 'to listen', stage: 1, dueIn: 0 },
+      { prompt: '写', pinyin: 'xiě', meaning: 'to write', stage: 1, dueIn: 0 },
+      { prompt: '猫', pinyin: 'māo', meaning: 'cat', stage: 1, dueIn: 1 },
+      { prompt: '狗', pinyin: 'gǒu', meaning: 'dog', stage: 1, dueIn: 1 },
+      { prompt: '鸟', pinyin: 'niǎo', meaning: 'bird', stage: 1, dueIn: 1 },
+      { prompt: '山', pinyin: 'shān', meaning: 'mountain', stage: 1, dueIn: 2 },
+      { prompt: '水', pinyin: 'shuǐ', meaning: 'water', stage: 1, dueIn: 2 },
+      { prompt: '花', pinyin: 'huā', meaning: 'flower', stage: 3, dueIn: 1 },
+      { prompt: '草', pinyin: 'cǎo', meaning: 'grass', stage: 3, dueIn: 1 },
+      { prompt: '树', pinyin: 'shù', meaning: 'tree', stage: 3, dueIn: 1 },
+      { prompt: '林', pinyin: 'lín', meaning: 'forest', stage: 3, dueIn: 1 },
+      { prompt: '日', pinyin: 'rì', meaning: 'sun; day', stage: 3, dueIn: 3 },
+      { prompt: '月', pinyin: 'yuè', meaning: 'moon; month', stage: 3, dueIn: 3 },
+      { prompt: '星', pinyin: 'xīng', meaning: 'star', stage: 3, dueIn: 3 },
+      { prompt: '云', pinyin: 'yún', meaning: 'cloud', stage: 3, dueIn: 3 },
+      { prompt: '雨', pinyin: 'yǔ', meaning: 'rain', stage: 3, dueIn: 3 },
+      { prompt: '雪', pinyin: 'xuě', meaning: 'snow', stage: 3, dueIn: 3 },
+    ];
+
+    // "Nothing due today": the whole book pushed one day out.
+    var NONE_BOOK = BASE_BOOK.map(function (item) {
+      return { prompt: item.prompt, pinyin: item.pinyin, meaning: item.meaning, stage: item.stage, dueIn: item.dueIn + 1 };
+    });
+
+    var BOOKS = {
+      due: BASE_BOOK,
+      empty: [],
+      none: NONE_BOOK,
+      complete: BASE_BOOK,
+    };
+
+    var mockState = 'due';
+    var graded = 0;        // cards graded in the current demo session
+    var revealed = false;  // current card flipped?
+    var savedOverflow = '';
+
+    var scrim = document.getElementById('modalScrim');
+    var panel = document.getElementById('modalPanel');
+    var body = document.getElementById('modalBody');
+    var badge = document.getElementById('dueBadge');
+
+    function book() { return BOOKS[mockState]; }
+
+    function dueToday(items) {
+      return items.filter(function (item) { return item.dueIn === 0; });
+    }
+
+    function remainingDue() {
+      return Math.max(0, dueToday(book()).length - graded);
+    }
+
+    function updateBadge() {
+      badge.textContent = 'Due ' + remainingDue();
+    }
+
+    // ---- modal open/close with CYJ-131 scroll lock (AC #3) ----
+    function openModal() {
+      savedOverflow = document.body.style.overflow;
+      document.body.style.overflow = 'hidden';
+      scrim.classList.add('is-open');
+      render();
+      panel.focus();
+    }
+
+    function closeModal() {
+      document.body.style.overflow = savedOverflow;
+      scrim.classList.remove('is-open');
+    }
+
+    // ---- schedule summary (AC #5): total, due today, per-stage per-day upcoming ----
+    function summaryHtml(items) {
+      var total = items.length;
+      var due = dueToday(items).length;
+      var rows = '';
+      [1, 3].forEach(function (stage) {
+        var byDay = {};
+        items.forEach(function (item) {
+          if (item.stage === stage && item.dueIn > 0) {
+            byDay[item.dueIn] = (byDay[item.dueIn] || 0) + 1;
+          }
+        });
+        var days = Object.keys(byDay).map(Number).sort(function (a, b) { return a - b; });
+        rows += '<div class="rb-stage">' + stage + '-day stage</div>';
+        if (days.length === 0) {
+          rows += '<dt>upcoming</dt><dd>none</dd>';
+        } else {
+          days.forEach(function (day) {
+            rows += '<dt>due in ' + day + ' day' + (day > 1 ? 's' : '') + '</dt><dd>' + byDay[day] + '</dd>';
+          });
+        }
+      });
+      return (
+        '<div class="rb-summary">' +
+          '<h3>Schedule</h3>' +
+          '<dl>' +
+            '<dt>Total in book</dt><dd>' + total + '</dd>' +
+            '<dt>Due today</dt><dd>' + due + '</dd>' +
+            rows +
+          '</dl>' +
+        '</div>'
+      );
+    }
+
+    function returnBtn() {
+      return '<button type="button" class="btn btn-outline rb-return" id="returnPlaza">Return to Game Plaza</button>';
+    }
+
+    // ---- per-state review view (AC #4) ----
+    function viewHtml(items) {
+      if (items.length === 0) {
+        // Book empty
+        return (
+          '<div class="rb-state-view">' +
+            '<h3>Your review book is empty</h3>' +
+            '<p>Missed characters from Dictation Pro auto-enter the book and come back for review.</p>' +
+            returnBtn() +
+          '</div>'
+        );
+      }
+      var due = dueToday(items);
+      if (due.length === 0) {
+        // Nothing due today
+        var nextIn = Math.min.apply(null, items.map(function (item) { return item.dueIn; }));
+        return (
+          '<div class="rb-state-view">' +
+            '<h3>Nothing due today</h3>' +
+            '<p>Nice — every card is resting. The next ' +
+              items.filter(function (item) { return item.dueIn === nextIn; }).length +
+              ' item(s) come back in ' + nextIn + ' day' + (nextIn > 1 ? 's' : '') + '.</p>' +
+            returnBtn() +
+          '</div>' +
+          summaryHtml(items)
+        );
+      }
+      if (graded >= due.length) {
+        // Session complete
+        return (
+          '<div class="rb-state-view">' +
+            '<h3>Session complete</h3>' +
+            '<p>All ' + due.length + ' of today&rsquo;s cards reviewed. Come back tomorrow for the next set.</p>' +
+            '<button type="button" class="btn btn-primary" id="playAgain">Play Again</button>' +
+            returnBtn() +
+          '</div>' +
+          summaryHtml(items)
+        );
+      }
+      // Items due: show exactly one due-today card at a time.
+      var card = due[graded];
+      var cardInner = revealed
+        ? '<div class="rb-answer">' +
+            '<p class="rb-pinyin">' + card.pinyin + '</p>' +
+            '<p class="rb-meaning">' + card.meaning + '</p>' +
+          '</div>' +
+          '<div class="rb-actions">' +
+            '<button type="button" class="btn btn-primary" id="gradeRemembered">Remembered</button>' +
+            '<button type="button" class="btn btn-outline" id="gradeLearning">Still learning</button>' +
+          '</div>'
+        : '<p class="rb-hint">Think of the reading and meaning, then reveal.</p>' +
+          '<button type="button" class="rb-reveal-btn" id="revealCard">Tap to reveal</button>';
+      return (
+        '<p class="rb-progress mono">Card ' + (graded + 1) + ' of ' + due.length + ' · ' + remainingDue() + ' due</p>' +
+        '<div class="rb-card">' +
+          '<p class="rb-prompt">' + card.prompt + '</p>' +
+          cardInner +
+        '</div>' +
+        summaryHtml(items) +
+        returnBtn()
+      );
+    }
+
+    function render() {
+      body.innerHTML = viewHtml(book());
+      updateBadge();
+      wire(body.querySelector('#revealCard'), function () { revealed = true; render(); });
+      wire(body.querySelector('#gradeRemembered'), function () { graded += 1; revealed = false; render(); });
+      wire(body.querySelector('#gradeLearning'), function () { graded += 1; revealed = false; render(); });
+      wire(body.querySelector('#playAgain'), function () { graded = 0; revealed = false; render(); });
+      wire(body.querySelector('#returnPlaza'), closeModal);
+    }
+
+    function wire(el, fn) {
+      if (el) el.addEventListener('click', fn);
+    }
+
+    document.getElementById('openReviewBook').addEventListener('click', openModal);
+
+    // Mock state switcher (not part of the design).
+    Array.prototype.forEach.call(
+      document.querySelectorAll('.mock-controls [data-state]'),
+      function (btn) {
+        btn.addEventListener('click', function () {
+          mockState = btn.getAttribute('data-state');
+          Array.prototype.forEach.call(
+            document.querySelectorAll('.mock-controls [data-state]'),
+            function (b) { b.classList.toggle('is-active', b === btn); }
+          );
+          graded = mockState === 'complete' ? dueToday(book()).length : 0;
+          revealed = false;
+          if (scrim.classList.contains('is-open')) render();
+          else updateBadge();
+        });
+      }
+    );
+
+    document.getElementById('resetSession').addEventListener('click', function () {
+      graded = 0;
+      revealed = false;
+      if (scrim.classList.contains('is-open')) render();
+      else updateBadge();
+    });
+  })();
+</script>
+</body>
+</html>
