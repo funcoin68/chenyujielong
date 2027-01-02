@@ -190,6 +190,9 @@
 
 /* ---- GamePlaza tile badge (mockup tile markup, lz-* plaza tokens) ---- */
 
+/* The badge renders inside the GamePlaza tile markup, so it intentionally uses
+   the lz-* plaza token family (hoisted to :root in Landing.css, CYJ-38) rather
+   than this file's --ink-*/--brand-* tokens. */
 .rb-due-badge {
   display: inline-flex;
   align-items: center;
