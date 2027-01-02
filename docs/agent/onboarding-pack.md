@@ -2,7 +2,7 @@
 <!-- GENERATED FILE — do not edit by hand. Narrative sections come from
      docs/agent/pack-curated.md; mechanical sections from git. Regenerate:
      python scripts/build_context_pack.py (nightly workflow opens the PR). -->
-<!-- source commit: c91f70f · generated: 2026-12-31 · pack owner: funcoin68 -->
+<!-- source commit: b1e8f47 · generated: 2027-01-02 · pack owner: funcoin68 -->
 
 ## 0. Mission
 成语接龙 (Chinese idiom-chain) multiplayer web game — players take turns
@@ -111,24 +111,24 @@ Trust the mechanical migrations list below over this prose.
 
 ## 7. Hotspots & ownership
 App code (most-changed first, last 90d — high churn = review carefully, keep tests close):
-- `src/screens/landing/Landing.test.tsx` — 71 commits
+- `src/screens/landing/Landing.test.tsx` — 72 commits
+- `src/screens/landing/Landing.css` — 28 commits
 - `src/screens/Lobby.tsx` — 27 commits
-- `src/screens/landing/Landing.css` — 27 commits
 - `src/screens/Lobby.test.tsx` — 24 commits
 - `src/lib/charquest/nextSetDecision.test.ts` — 23 commits
+- `src/screens/landing/CharQuest.tsx` — 20 commits
+- `src/screens/PinyinPop.test.tsx` — 19 commits
+- `src/screens/landing/GamePlaza.tsx` — 19 commits
 - `supabase/functions/char-quest/index.ts` — 19 commits
-- `src/screens/landing/CharQuest.tsx` — 19 commits
-- `src/screens/landing/GamePlaza.tsx` — 18 commits
-- `src/screens/PinyinPop.test.tsx` — 18 commits
 - `supabase/functions/room-authority/index.ts` — 17 commits
 - `src/screens/landing/ForParents.test.tsx` — 16 commits
 - `src/screens/landing/Landing.tsx` — 16 commits
 - `src/lib/charquest/nextSetDecision.ts` — 14 commits
 - `src/App.render.test.tsx` — 13 commits
-- `src/App.tsx` — 12 commits
+- `src/screens/PinyinPop.tsx` — 12 commits
 
 Pipeline infrastructure (churn here = pipeline debugging, not app risk):
-- `docs/agent/onboarding-pack.md` — 20 commits
+- `docs/agent/onboarding-pack.md` — 21 commits
 - `.github/workflows/stage5-implement.yml` — 14 commits
 - `scripts/post_proposal.py` — 9 commits
 - `.github/workflows/stage7-fix.yml` — 9 commits
@@ -137,6 +137,11 @@ Pipeline infrastructure (churn here = pipeline debugging, not app risk):
 Ownership: single service `idiom-game` (repo-registry.yaml), owner funcoin68, risk tier 3. `.github/workflows/` is human-owned — workflow diffs from an agent are auto-reverted.
 
 ## 8. Recent decisions (rolling, last 90 days, from git log)
+- 2026-12-31 — CYJ-132: remove CYJ-131 body-scroll lock from shared Modal
+- 2026-12-31 — CYJ-131: drop End Game from quest completion views; lock scroll in Modal
+- 2026-12-31 — agent: address review comments (round 1)
+- 2026-12-31 — CYJ-130: cast the deliberately-malformed 'maybe' fixture in readingNook.test.ts
+- 2026-12-31 — chore: regenerate onboarding pack (2026-12-31)
 - 2026-12-31 — Refactor question count validation for tiers
 - 2026-12-31 — Refactor condition for reading nook question count check
 - 2026-12-31 — Fix function definition syntax in SQL migration
@@ -152,11 +157,6 @@ Ownership: single service `idiom-game` (repo-registry.yaml), owner funcoin68, ri
 - 2026-12-30 — fix #49: bound stage-5 spend and preserve partial work on failure
 - 2026-12-30 — chore: regenerate onboarding pack (2026-12-30)
 - 2026-12-29 — CYJ-128 checkpoint 3: gate the Lobby Quick Play entry behind the flag
-- 2026-12-29 — CYJ-128 checkpoint 2: gate the Landing plaza Idiom Chain card behind the flag
-- 2026-12-29 — CYJ-128 checkpoint 1: failing-first config tests + IDIOM_CHAIN_ENABLED flag (default OFF)
-- 2026-12-29 — chore: regenerate onboarding pack (2026-12-29)
-- 2026-12-28 — agent: address review comments (round 1)
-- 2026-12-28 — CYJ-126 checkpoint 4: weeks_back RPC parameter — migration + Edge Function parse (400 on bad input)
 
 ## 9. Open risks / known debt
 - Persistence exists for AUTH only (users/sessions): game state is still
